@@ -12,6 +12,23 @@ lost or locked in a format only it can read.
 **Status:** usable end to end for a household. Pre-1.0: expect breaking changes
 between releases, and keep your own backup of the library folder.
 
+## Install
+
+On a Linux home server with Docker:
+
+```bash
+mkdir -p ~/homecloud && cd ~/homecloud
+curl -LO https://raw.githubusercontent.com/lewisjohnvillamor/HomeCloud/main/deploy/compose.yml
+curl -L -o .env https://raw.githubusercontent.com/lewisjohnvillamor/HomeCloud/main/deploy/.env.example
+# edit .env: your library folder, the address you'll use, a database password
+docker compose up -d
+```
+
+That runs the web app, the API and PostgreSQL, with FFmpeg, Tesseract, ONNX
+Runtime and the YOLOX-s model included (and off until you turn them on).
+[`deploy/README.md`](deploy/README.md) covers updates, backups, HTTPS and
+choosing a different object model.
+
 ## What works today
 
 **Files**
@@ -92,9 +109,10 @@ between releases, and keep your own backup of the library folder.
 
 **Not built yet:** open-ended semantic search ("sunset by the lake"), faces and
 people, Ask Your Library, video transcoding for playback, offline sync, WebDAV,
-OIDC sign-in, and packaged releases. See `ROADMAP.md`.
+OIDC sign-in, ARM (Raspberry Pi) images, and native packages without Docker.
+See `ROADMAP.md`.
 
-## Quick start (development)
+## Development
 
 You need Rust (the version is pinned by `rust-toolchain.toml`), Node.js 22+,
 pnpm 10+, and Docker (only for PostgreSQL; the API and web app run natively).
@@ -237,7 +255,9 @@ make e2e-full    # full-stack journeys: real API, real PostgreSQL, built web app
 `cargo test --workspace` runs the database tests when `DATABASE_URL` points at a
 PostgreSQL server it may create and drop databases on. Without it they skip and
 say so. The real-model tests run when `HOMECLOUD_OBJECT_MODEL` is set.
-`make e2e-full` recreates the `homecloud_e2e` database first, because the
+`scripts/smoke-test-package.sh` starts the Docker package from locally built
+images and checks setup, scanning, search and AI availability; CI runs it on
+every pull request. `make e2e-full` recreates the `homecloud_e2e` database first, because the
 journeys start at first-run setup. CI (`.github/workflows/ci.yml`) runs exactly
 these commands.
 
@@ -255,7 +275,9 @@ crates/
   ai/                optional local AI: OCR, object labels
   domain/            shared identifiers and invariants
 migrations/          PostgreSQL schema, applied at startup
-scripts/             developer and operator scripts
+deploy/              Docker Compose install: compose.yml, .env.example, README
+docker/              Dockerfiles for the API and web images
+scripts/             developer and operator scripts, the package smoke test
 docs/adr/            architecture decisions
 docs/superpowers/plans/  implementation plans
 ```
@@ -273,10 +295,10 @@ docs/superpowers/plans/  implementation plans
 | Search | PostgreSQL full-text search |
 | Local AI | Tesseract for OCR; ONNX Runtime for object labels |
 | Auth | Argon2id passwords, WebAuthn passkeys, session cookies |
-| Packaging | Native binaries; Docker Compose for PostgreSQL in development |
+| Packaging | Docker Compose: API and web images on GitHub's container registry, published on each `v*` tag (ADR 0007) |
 
 Planned, not built: an S3-compatible backend, OIDC, vector search for semantic
-queries, and packaged releases.
+queries, ARM images, and native packages.
 
 ## Principles
 
@@ -306,4 +328,6 @@ queries, and packaged releases.
 - `ENGINEERING_STANDARDS.md`, `CONTRIBUTING.md`,
   `SKILLS_AND_AGENT_WORKFLOW.md`: how work is done here.
 - `ROADMAP.md`: phases and release gates.
-- `docs/adr/`: binding decisions, including 0005 and 0006 on the object models.
+- `deploy/README.md`: installing, updating and backing up with Docker Compose.
+- `docs/adr/`: binding decisions, including 0005 and 0006 on the object models
+  and 0007 on packaging.
