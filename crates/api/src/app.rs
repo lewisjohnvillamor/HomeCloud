@@ -100,7 +100,10 @@ impl AppState {
             db,
             inner: Arc::new(Inner {
                 storage_root: settings.storage_root,
-                secure_cookies: settings.production,
+                secure_cookies: cookies_are_secure(
+                    settings.production,
+                    settings.public_origin.as_deref(),
+                ),
                 origin_policy: OriginPolicy {
                     trusted,
                     // Development proxies the web app from another port;
@@ -467,4 +470,40 @@ pub fn router(state: AppState) -> Router {
 /// clients never have to parse two error formats.
 async fn not_found() -> ApiError {
     ApiError::not_found()
+}
+
+/// Whether the session cookie is marked `Secure`.
+///
+/// Follows the address people actually use when one is configured: a
+/// `Secure` cookie is never sent over plain HTTP, so marking it on a home
+/// network reached at `http://192.168.1.10:3000` made signing in silently
+/// fail. Without a public origin, production means HTTPS is in front.
+fn cookies_are_secure(production: bool, public_origin: Option<&str>) -> bool {
+    match public_origin {
+        Some(origin) => origin.starts_with("https://"),
+        None => production,
+    }
+}
+
+#[cfg(test)]
+mod cookie_tests {
+    use super::cookies_are_secure;
+
+    #[test]
+    fn an_https_address_gets_secure_cookies_in_any_environment() {
+        assert!(cookies_are_secure(true, Some("https://home.example")));
+        assert!(cookies_are_secure(false, Some("https://home.example")));
+    }
+
+    #[test]
+    fn a_plain_http_address_can_still_sign_in() {
+        // A household server on its LAN address, with no TLS in front.
+        assert!(!cookies_are_secure(true, Some("http://192.168.1.10:3000")));
+    }
+
+    #[test]
+    fn without_an_address_production_assumes_https() {
+        assert!(cookies_are_secure(true, None));
+        assert!(!cookies_are_secure(false, None));
+    }
 }
