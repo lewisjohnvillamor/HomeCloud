@@ -1,223 +1,105 @@
 # Project HomeCloud
 
-> **Working title.** A cutting-edge, open-source personal cloud built around one principle: **your files remain yours, on storage you control**.
+> **Working title.** An open-source personal cloud built around one principle:
+> **your files remain yours, on storage you control**.
 
-Project HomeCloud combines the best ideas from Google Drive, Google Photos, local-first computing, modern media libraries, and private AI into one self-hosted experience. It is designed for a home PC, mini-PC, NAS, workstation, or server and is accessible from phones, tablets, laptops, desktops, and TVs.
+HomeCloud brings together the good parts of Google Drive, Google Photos and a
+media library in one self-hosted app for a home PC, mini-PC, NAS or server. It
+works from phones, tablets, laptops and TVs. Your photos and documents stay
+ordinary files in ordinary folders: delete HomeCloud tomorrow and nothing is
+lost or locked in a format only it can read.
 
-## Product Promise
+**Status:** usable end to end for a household. Pre-1.0: expect breaking changes
+between releases, and keep your own backup of the library folder.
 
-- **Your filesystem is the source of truth.** Originals remain ordinary files and folders whenever the filesystem backend is used.
-- **No cloud account required.** A fully local deployment works without a third-party SaaS dependency.
-- **Fast enough to feel native.** Rust handles indexing, transfer orchestration, media metadata, sync primitives, authorization, and high-throughput APIs.
-- **Private intelligence.** Search, OCR, embeddings, face clustering, scene classification, and memory generation can run locally.
-- **Every screen matters.** Desktop, mobile, tablet, TV, keyboard, touch, remote control, and casting are first-class experiences.
-- **Progressive complexity.** One-user Docker Compose first; multi-user and multi-node scale without requiring a rewrite.
+## What works today
 
-## The Experience
+**Files**
+- Browse, upload, download (with byte ranges, so videos seek), new folder,
+  rename, move, copy, and delete to a trash folder that keeps files on disk.
+  Each row shows Download and Share, and everything else is under More.
+- Uploads never overwrite. A name that is taken is saved beside the original,
+  and the transfer tray says which name it landed under. Large files go in
+  chunks and pick up where they stopped after a dropped connection.
+- **History:** replacing a file through HomeCloud keeps what it was, so you can
+  read it back or restore it. A file changed by another program is not kept,
+  because it changed before any scan saw it.
+- **Duplicates:** files that are byte-for-byte identical, found by hashing in
+  the background. Exact matches only, and nothing is deleted for you.
+- A library can span more than one disk, for example an external drive mounted
+  inside it. Moves, trash and versions still work across the boundary.
 
-### Drive
-Universal file browser, instant previews, resumable uploads, downloads, version history, trash, favorites, tags, comments, share links, full-text search, offline access, WebDAV, and optional S3-compatible access.
+**Photos**
+- A timeline grouped by when each picture was *taken* (from the camera's own
+  metadata, since copying files rewrites their dates). Thumbnails follow the way
+  the camera was held, and videos get a poster frame when FFmpeg is installed.
+- **Albums**, shared by the whole library, arranged in your order, and owning
+  no bytes. **Favourites**, personal to each person.
+- **Places:** photos plotted by where they were taken. It's a coordinate plot,
+  not a street map, because asking a tile service for map squares tells that
+  service where your photos are.
+- **Memories:** on this day, trips worked out from dates and coordinates, and
+  recently added. These are plain arithmetic, so they work with AI switched off.
+  Dismissing a memory hides the memory, never the photos.
+- **Phone backup:** open `/backup` on a phone and choose photos, and only the
+  ones the library doesn't already hold are sent. It's a page you open, not a
+  background service, because a web page can't read a camera roll while it's
+  closed.
 
-### Photos
-Timeline, albums, people, places, map, favorites, RAW/Live Photo support, duplicate detection, motion media, automatic mobile backup, editing metadata, and non-destructive organization.
+**Search**
+- Finds files by name, by the text inside documents (plain text and PDF), and
+  with private AI turned on, by the words in a picture and the things in a
+  photo. Photo results show a thumbnail. A match the model made is labelled
+  "Recognised in the photo", because it's an inference, not a fact.
 
-### Memories
-Daily/weekly/yearly resurfacing, trips, people, places, events, seasonal collections, “on this day,” cinematic slideshows, music-optional presentation mode, and TV-first playback.
+**Sharing and people**
+- **Share links** to a file, folder or album. They're read-only, optionally
+  expire and optionally need a password, and can be revoked at any time. A
+  protected link reveals nothing, not even the name, until the password is
+  given. A shared album opens as a photo grid in its arranged order and shows
+  nothing else in the library.
+- **Asking for files:** a link that lets someone send files *into* one folder
+  without an account, without seeing what's already there, and up to a limit
+  you set.
+- **People:** invite with a one-time link. Members can read and add files, and
+  only the owner manages membership. Removing someone ends their sessions
+  immediately.
 
-### Ask Your Library
-Private natural-language search such as:
+**Living room**
+- `/tv` is a remote-first photo wall and slideshow: arrow keys move, Enter plays
+  or pauses, Escape goes back. When left alone it becomes a photo frame with a
+  drifting clock (so nothing burns into an OLED panel).
+- A TV pairs with a short code or QR square instead of a password form. It
+  gets a credential that shows one library's photos and nothing else.
 
-- “Show the photos from our Tokyo trip where we were near a train station.”
-- “Find the PDF invoice from March that mentions a generator.”
-- “Show large videos I have not watched in a year.”
-- “What folders are consuming the most redundant storage?”
+**Private AI (off by default)**
+- An owner-only switch in More, with three levels:
+  - **Off:** nothing runs.
+  - **Read text in pictures:** OCR with Tesseract.
+  - **Also recognise what is in photos:** object labels from a local model.
+- Everything runs on the server's processor and nothing leaves the machine.
+- Turning a level off deletes what it wrote. Your files are never touched.
+- A server without the tools installed says so, instead of offering a switch
+  that does nothing.
 
-AI features must degrade gracefully when no local model is configured.
+**Accounts and security**
+- Argon2id passwords, passkeys (when `HOMECLOUD_PUBLIC_ORIGIN` is set), and a
+  recovery code shown once at setup, because there is no email reset on a
+  server in someone's house.
+- `HttpOnly` session cookies and throttled sign-in.
+- Library membership is checked by the server on every route, every path is
+  kept inside the library folder, and symlinks are never followed.
 
-### Devices
-Each device is visible as a storage/compute participant. Users can understand where data exists, which items are available offline, backup health, and redundancy without learning storage jargon.
+**Not built yet:** open-ended semantic search ("sunset by the lake"), faces and
+people, Ask Your Library, video transcoding for playback, offline sync, WebDAV,
+OIDC sign-in, and packaged releases. See `ROADMAP.md`.
 
-### Living Room
-A `/tv` interface with large controls, remote/keyboard navigation, QR pairing, albums, memories, photo frame mode, and slideshow casting.
+## Quick start (development)
 
-## Non-Negotiable Principles
-
-1. **No data lock-in.** Metadata can enrich data; it must not become required to recover originals.
-2. **Local-first by default.** Internet access enhances sharing and remote access but is not needed for core local use.
-3. **Security is a product feature.** Passkeys, least privilege, revocable links, audit trails, encryption choices, and safe defaults.
-4. **Fast perceived performance.** Optimistic UI, streaming results, thumbnail pyramids, range requests, virtualized lists, prefetching, and background indexing.
-5. **Accessible from day one.** Keyboard, screen reader, focus states, reduced motion, touch target sizing, and TV remote behavior are acceptance criteria.
-6. **Open protocols where practical.** WebDAV, S3-compatible optional backend, OpenID Connect, WebAuthn/passkeys, standard media formats, and documented APIs.
-7. **Modular monolith before microservices.** Operational simplicity wins until measurement proves a split is needed.
-
-## Reference Stack
-
-| Layer | Default |
-|---|---|
-| Core API | Rust, Axum, Tokio |
-| Data access | SQLx |
-| Metadata DB | PostgreSQL |
-| Local cache / ephemeral coordination | in-process + optional Redis only when justified |
-| Files | Native filesystem backend by default |
-| Optional object backend | S3-compatible storage such as RustFS |
-| Hashing | BLAKE3 |
-| Frontend | Next.js + React + TypeScript |
-| UI | Tailwind CSS + accessible headless primitives |
-| PWA | Service worker, background/resumable transfer strategy |
-| Media | FFmpeg workers + image/video thumbnail pipeline |
-| Search | PostgreSQL FTS initially; pluggable vector/semantic index |
-| Local AI | provider abstraction for local OCR/embedding/vision models |
-| Auth | Passkeys/WebAuthn + secure session cookies; optional OIDC |
-| Packaging | Docker Compose first; native binary/desktop packaging later |
-
-## Repository Shape
-
-```text
-apps/
-  web/                 # Next.js/PWA product and TV UI
-crates/
-  api/                 # Axum HTTP/WebSocket API
-  auth/                # sessions, passkeys, OIDC, permissions
-  catalog/             # files, folders, metadata, indexing
-  storage/             # filesystem + S3 backend abstraction
-  media/               # photos/video metadata and derivatives
-  search/              # text, metadata, semantic query orchestration
-  sync/                # device state, change feed, conflict primitives
-  sharing/             # public/private links and capability grants
-  jobs/                # durable job contracts and workers
-  domain/              # shared domain types and invariants
-  observability/       # tracing, metrics, audit events
-services/
-  worker-media/        # optional split deployment later
-  worker-ai/           # local AI worker; part of MVP capability, runtime-optional
-infra/
-  docker/
-  migrations/
-docs/
-  adr/
-  superpowers/plans/
-```
-
-## What Works Today
-
-A single-user deployment is usable end to end:
-
-- **First run** — open the app, create the owner account, and the server
-  indexes the library folder it was pointed at.
-- **Files** — browse folders, upload (streamed, never overwriting), download
-  (with byte ranges, so media seeks), create folders, rename, move, and delete
-  to a trash folder that keeps your files on disk. A large file is sent in
-  chunks and picked up again where it stopped, so one dropped connection does
-  not mean starting a 40 GB video over; a photo still goes in one request,
-  because three round trips to move two megabytes helps nobody.
-- **Phone backup** — open `/backup` on a phone, choose your photographs, and
-  only the ones this library does not already hold are sent. The second run is
-  the point: selecting the same ten thousand pictures again next month sends
-  the handful taken since. It is **not** a background service — a web page
-  cannot read a camera roll while it is closed, so this needs opening, and the
-  page says so rather than implying otherwise. A photograph you deleted here
-  does not come back on the next backup.
-- **Transfers** — sending files shows a tray naming each one, how far it has
-  got, and what became of it. Nothing is overwritten, so a name that was
-  already taken is saved beside the original and the tray says which name it
-  landed under; a file that failed says so and stays on screen until it is
-  dismissed, rather than disappearing while you look away.
-- **Photos** — images and videos, grouped by the month the picture was *taken*
-  — read from the camera's own metadata, because copying a folder to a new disk
-  rewrites every file date — served as generated thumbnails (a poster frame for
-  a video) so a large library loads on a phone. Thumbnails respect the way the
-  camera was held, so a portrait photo is not a sideways tile.
-  Both preview inline in the file list too. Video previews need FFmpeg on the
-  server; without it everything else still works and videos simply have no
-  preview.
-- **Albums and favorites** — star a picture and it is yours: in a shared
-  library, what someone stars is theirs alone. Albums are the opposite — a set
-  the whole library shares, arranged in the order you put them in. Neither owns
-  any bytes, so deleting an album keeps every photo in it, and renaming or
-  moving a file leaves both intact.
-- **Search** — finds a file by its name *or* by the text inside it (plain text
-  and PDF today), with a snippet showing the matching passage.
-- **People** — invite someone to the library with a one-time link; they create
-  their own account and can then read and add files. Only the owner manages
-  membership, and removing someone ends their sessions immediately.
-- **Private AI, off by default** — a switch in More, owner-only. Turned on, it
-  reads the words in scans and screenshots so you can search for what is
-  written in a picture. It runs on the processor you already have, nothing
-  leaves the machine, and turning it off deletes everything it wrote. A server
-  without the recogniser installed says so rather than offering a switch that
-  does nothing.
-- **Photo understanding** — a further step on the same switch. It looks at each
-  photo for everyday things (people, dogs, bicycles, cake: the 80 everyday
-  object types the model was trained on) so a search for "dog", "puppies" or
-  "sofa" finds pictures nobody named. A hit says "recognised in the photo",
-  because it is the model's reading, not a fact. Needs a model the operator
-  installs (see *Photo understanding* below); without one the choice is shown
-  as unavailable and nothing else changes.
-- **Memories** — what you took on this day in earlier years, trips away from
-  home worked out from capture dates and coordinates, and what arrived
-  recently. Deterministic arithmetic, so it works with AI switched off. Any
-  memory can be dismissed, and dismissing one hides the memory rather than the
-  photographs.
-- **Places** — photos plotted by where the camera said they were taken. A
-  coordinate plot rather than a street map, and deliberately so: asking a tile
-  service for the squares around a coordinate tells that service where your
-  photos are. A shared link never carries a location.
-- **Duplicates** — files that are byte-for-byte the same, wherever they sit,
-  found by hashing every file in the background. Exact matches only: files that
-  merely look alike are a job for the AI half of the product, and calling
-  anything less than identical a duplicate would invite someone to delete a
-  photo they wanted. Nothing is removed for you.
-- **History** — replacing a file through HomeCloud keeps what it was, so you
-  can read it back or put it back. A file changed with another program is not
-  kept: it had already changed before any scan saw it, and claiming otherwise
-  would be a promise the product cannot keep.
-- **Asking for files** — the mirror image of a share: a link that lets someone
-  send files *into* one folder without an account, without seeing what is
-  already in it, and without reaching anything else. Each link carries its own
-  limits on how many files and how many bytes it will ever accept.
-- **Sharing an album** — a link to the set someone arranged, not to the folder
-  its pictures happen to sit in. A visitor sees the album's name and its photos
-  in order, and nothing else in the library — not even the folders they live in.
-- **Sharing** — create a read-only public link to one file or folder, with an
-  optional expiry and an optional password, revocable at any moment. A link
-  grants nothing else: no browsing, no uploads, no other item. A protected
-  link discloses nothing at all — not even the file's name — until the
-  password is given.
-- **Photo frame** — leave `/tv` on a screen and it becomes a photo frame: one
-  picture at a time, changing slowly, with a faint clock that drifts around so
-  nothing burns into an OLED panel. It starts itself after a few minutes of
-  quiet, because a photo frame you have to switch on every morning is not a
-  photo frame, and any key on the remote leaves it.
-- **Living room** — `/tv` is a remote-first photo wall and slideshow: arrows to
-  move, Enter to play or pause, Escape to go back. It shows deterministic
-  collections (on this day, recently added) that need no AI. A television with
-  no keyboard shows a short code and a QR square instead of a password form;
-  someone signed in approves it from their phone, and the screen gets a
-  credential that can show photos from one library and nothing else. Paired
-  screens are listed in More and can be disconnected there.
-- **More** — rescan the library, manage people, disconnect televisions, audit
-  and revoke shared and upload links, restore from trash, replace your recovery
-  code, sign out.
-- **Passkeys** — register a device as a passkey and sign in with it instead of
-  a password. Needs `HOMECLOUD_PUBLIC_ORIGIN` set, because WebAuthn binds a
-  credential to a domain; without it the option is hidden rather than broken.
-- **Recovery** — a recovery code is generated at setup and shown once. There is
-  no email reset on a server in someone's house, so the code is the way back in
-  after a forgotten password: it sets a new password, ends every existing
-  session, and is replaced with a fresh one in the same step.
-- **Security** — Argon2id passwords, `HttpOnly` session cookies, throttled
-  sign-in, server-enforced library membership on every route, canonical-root
-  containment, and no symlink following.
-
-Not yet built: video transcoding for playback, offline sync,
-and the rest of the local AI features — open-ended semantic search, faces, and
-Ask Your Library. See `ROADMAP.md`.
-
-## Local Development
-
-Prerequisites: Rust (version pinned by `rust-toolchain.toml`), Node.js 22+,
-pnpm 10+, and Docker (for PostgreSQL only — the API and web app run
-natively). FFmpeg is optional and only used for video poster frames.
+You need Rust (the version is pinned by `rust-toolchain.toml`), Node.js 22+,
+pnpm 10+, and Docker (only for PostgreSQL; the API and web app run natively).
+FFmpeg and Tesseract are optional, for video posters and reading text in
+pictures.
 
 ```bash
 make setup     # install web dependencies, create .env from .env.example
@@ -225,65 +107,124 @@ make db-up     # start PostgreSQL and wait for it to accept connections
 make dev       # run the API and the web app together
 ```
 
-Ports: web app on <http://127.0.0.1:3000>, API on <http://127.0.0.1:8080>,
-PostgreSQL on `127.0.0.1:5432` (loopback only). The web dev server proxies
-`/api` and `/health` to the API, so the browser always talks to one origin.
+Open <http://127.0.0.1:3000> and create the owner account. The server indexes
+the folder `HOMECLOUD_STORAGE_ROOT` points at (default `./data/library`).
 
-`HOMECLOUD_API_ORIGIN` is read when the web app builds, not when it starts:
-`next build` compiles the proxy rules into the build output. A deployment
-behind a real reverse proxy does not need it — both apps are served from one
-origin — but a build made for one API port cannot be pointed at another
-without rebuilding.
-
-Verify the stack:
+The web app runs on port 3000, the API on 8080, and PostgreSQL on 5432 (all
+loopback only). The web dev server proxies `/api` and `/health` to the API, so
+the browser talks to one origin. To use an existing PostgreSQL server, point
+`HOMECLOUD_DATABASE_URL` at it and skip `make db-up`.
 
 ```bash
-curl http://127.0.0.1:8080/health/live      # {"status":"ok"}
 curl http://127.0.0.1:8080/health/ready     # {"status":"ready"} once the DB is up
 curl http://127.0.0.1:3000/api/v1/bootstrap # {"needs_owner":true} on a fresh install
 ```
 
-The API applies pending migrations at startup and skips already-applied
-ones, so restarting never reinitialises existing data. `make db-reset`
-deletes the development database and its volume; nothing else does.
+The API applies pending migrations at startup and skips ones already applied,
+so restarting never reinitialises data. `make db-reset` deletes the development
+database. Nothing else does.
 
-If you prefer to run PostgreSQL yourself, point `HOMECLOUD_DATABASE_URL`
-at it and skip `make db-up`. All configuration is documented in
-`.env.example`.
+## Configuration
 
-### Photo understanding (optional)
+All settings are environment variables, documented in `.env.example`:
 
-Recognising what is in photos uses the YOLOX-s model through ONNX Runtime,
-both installed by the operator. Neither is needed to build or run HomeCloud.
-ADR 0005 explains the choice.
+| Variable | Default | What it does |
+|---|---|---|
+| `HOMECLOUD_DATABASE_URL` | required | PostgreSQL connection string |
+| `HOMECLOUD_STORAGE_ROOT` | `./data/library` | The library folder |
+| `HOMECLOUD_LISTEN_ADDR` | `127.0.0.1:8080` | Where the API listens; exposing it is your decision |
+| `HOMECLOUD_ENV` | `development` | `production` tightens cookies and origin checks |
+| `HOMECLOUD_PUBLIC_ORIGIN` | — | The address people use; needed for passkeys |
+| `HOMECLOUD_TRUSTED_ORIGINS` | — | Extra origins, for a proxy that rewrites `Host` |
+| `HOMECLOUD_DATABASE_MAX_CONNECTIONS` | `8` | Pool size, 1–128 |
+| `HOMECLOUD_OBJECT_MODEL` | — | Object model file, for photo understanding |
+| `HOMECLOUD_ONNXRUNTIME` | system loader | ONNX Runtime library, if not installed system-wide |
+
+`HOMECLOUD_API_ORIGIN` is read when the web app is *built*: `next build` bakes
+the proxy rules in. Behind a real reverse proxy that serves both apps from one
+origin you don't need it.
+
+## Photo understanding (optional)
+
+Recognising what is in photos needs two things the operator installs: an
+object model file and ONNX Runtime. Neither is needed to build or run
+HomeCloud.
+
+### Choose a model
+
+Measured on 300 COCO photos through HomeCloud's own pipeline, on 2 threads of a
+4-core machine (ADR 0006 has the method):
+
+| Model | Time per photo | Download | Labels right | Visible things found | Pick it when |
+|---|---|---|---|---|---|
+| **YOLOX-s** | 114 ms | 35 MB | 92.2% | 79.2% | You want the default |
+| **D-FINE-N** | 89 ms | 15 MB | 93.1% | 76.0% | The server is a NAS or small board |
+| **D-FINE-S** | 185 ms | 42 MB | 93.7% | 80.4% | You have a desktop CPU and want the best labels |
+
+All three are Apache-2.0, run on the processor only, recognise the same 80
+everyday things (people, pets, vehicles, food, furniture, and so on) and are
+picked up automatically: HomeCloud reads which kind of model a file is.
+Switching models relabels the library on the next scans.
+
+**YOLOX-s** is published as ONNX by its authors:
 
 ```bash
 mkdir -p ~/homecloud-models && cd ~/homecloud-models
-
-# The model: Apache-2.0, 35 MB.
 curl -LO https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx
 sha256sum yolox_s.onnx
 # c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063
-
-# The runtime: any release from 1.20 on. 1.26 is the last built against
-# CUDA 12, which matters only if you later want an older NVIDIA card.
-curl -L https://github.com/microsoft/onnxruntime/releases/download/v1.26.0/onnxruntime-linux-x64-1.26.0.tgz | tar xz
 ```
 
-Then, in `.env`, with absolute paths (`~` and `$HOME` are not expanded there):
+**D-FINE** is exported once from the official weights, on any machine with
+Python. It's reproducible, so your file's checksum will match:
 
 ```bash
-HOMECLOUD_OBJECT_MODEL=/home/you/homecloud-models/yolox_s.onnx
-HOMECLOUD_ONNXRUNTIME=/home/you/homecloud-models/onnxruntime-linux-x64-1.26.0/lib/libonnxruntime.so
+python3 -m venv .venv && . .venv/bin/activate
+pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0
+pip install transformers==5.25.0 onnx onnxscript
+python3 scripts/export-object-model.py n   # dfine_n_coco.onnx  eba1cdfa…46434f
+python3 scripts/export-object-model.py s   # dfine_s_coco.onnx  a0ce6d87…feca5ab
 ```
 
-Restart the API. It logs `photo understanding enabled` with the model's stamp,
-or says why not. The owner then chooses **Also recognise what is in photos** in
-More, and the next scan starts labelling, newest photos first, up to ten
-minutes per scan. Expect roughly 50–150 ms per photo on a recent six-core
-desktop processor; it runs on the processor only, using half its cores.
+Don't use the onnx-community conversion of D-FINE-N found online. It predates
+a fix to the upstream weights and finds almost nothing.
 
-## Developer Commands
+### Install ONNX Runtime
+
+Any release from 1.20 on works. Either take the release archive from
+<https://github.com/microsoft/onnxruntime/releases> (`onnxruntime-linux-x64-<version>.tgz`,
+library in `lib/`), or use the copy inside the Python package:
+
+```bash
+pip download onnxruntime --no-deps -d /tmp/ort && cd /tmp/ort && unzip -o onnxruntime-*.whl
+ls onnxruntime/capi/libonnxruntime.so.*
+```
+
+To use an older NVIDIA card later, pin a release built against CUDA 12 (1.26 or
+earlier). This release is processor-only.
+
+### Turn it on
+
+In `.env`, with absolute paths (`~` and `$HOME` are not expanded there):
+
+```bash
+HOMECLOUD_OBJECT_MODEL=/home/you/homecloud-models/dfine_n_coco.onnx
+HOMECLOUD_ONNXRUNTIME=/home/you/homecloud-models/libonnxruntime.so.1.26.0
+```
+
+Restart the API. It logs `photo understanding enabled` with the model's name
+and kind, or says why not. As owner, choose **Also recognise what is in
+photos** in More. The settings screen shows which model is in use. Each scan
+then labels photos newest first, for up to ten minutes, using half the
+processor so uploads and previews stay quick.
+
+To compare models on your own hardware, run:
+
+```bash
+cargo run --release -p homecloud-ai --example object_benchmark -- <model.onnx> <manifest.tsv> <images/> [libonnxruntime.so]
+```
+
+## Developer commands
 
 ```bash
 make check       # everything CI runs except the browser tests
@@ -293,52 +234,76 @@ make e2e         # Playwright UI checks, desktop and mobile viewports
 make e2e-full    # full-stack journeys: real API, real PostgreSQL, built web app
 ```
 
-`make e2e-full` recreates the `homecloud_e2e` database before it runs, because
-the journeys start at first-run setup. Point it at a different server with
-`HOMECLOUD_E2E_ADMIN_URL` and `HOMECLOUD_E2E_DATABASE_URL`.
+`cargo test --workspace` runs the database tests when `DATABASE_URL` points at a
+PostgreSQL server it may create and drop databases on. Without it they skip and
+say so. The real-model tests run when `HOMECLOUD_OBJECT_MODEL` is set.
+`make e2e-full` recreates the `homecloud_e2e` database first, because the
+journeys start at first-run setup. CI (`.github/workflows/ci.yml`) runs exactly
+these commands.
 
-`cargo test --workspace` runs database integration tests when `DATABASE_URL`
-points at a PostgreSQL server it may create and drop databases on; without
-it those tests skip and say so. CI always sets it.
+## Repository layout
 
-CI (`.github/workflows/ci.yml`) runs exactly these commands; a check that
-fails locally fails in CI.
+```text
+apps/web/            Next.js app: the product UI, public share pages, and /tv
+crates/
+  api/               Axum HTTP API, scan pipeline, settings, sharing, uploads
+  auth/              passwords, sessions, passkeys
+  catalog/           files and folders in PostgreSQL, scanning, hashing
+  storage/           filesystem access, confined to the library root
+  media/             EXIF, thumbnails, video posters
+  search/            text extraction and the ranked search query
+  ai/                optional local AI: OCR, object labels
+  domain/            shared identifiers and invariants
+migrations/          PostgreSQL schema, applied at startup
+scripts/             developer and operator scripts
+docs/adr/            architecture decisions
+docs/superpowers/plans/  implementation plans
+```
 
-## Documentation Map
+## Stack
 
-- `PRODUCT_SPEC.md` — scope, personas, requirements, acceptance criteria.
-- `EXPERIENCE_SPEC.md` — cutting-edge UX and interaction system.
-- `ARCHITECTURE.md` — system architecture and component boundaries.
-- `STORAGE_AND_SYNC.md` — filesystem model, indexing, hashes, devices, conflicts.
-- `DATA_MODEL.md` — initial PostgreSQL schema and invariants.
-- `API_CONTRACT.md` — API style, core resources, transfers, realtime events.
-- `AI_AND_SEARCH.md` — private AI and semantic search design.
-- `SECURITY_AND_PRIVACY.md` — threat model and controls.
-- `ENGINEERING_STANDARDS.md` — coding, test, performance, observability standards.
-- `SKILLS_AND_AGENT_WORKFLOW.md` — required AI-agent methodology.
-- `ROADMAP.md` — phased delivery and release gates.
-- `CONTRIBUTING.md` — contributor workflow.
-- `SECURITY.md` — vulnerability reporting and security policy.
-- `docs/adr/` — binding architecture decisions.
-- `docs/superpowers/plans/2026-08-29-foundation-mvp.md` — first implementation plan.
-- `docs/superpowers/plans/2026-08-29-mvp-final-ai.md` — final MVP private AI implementation plan.
+| Layer | Today |
+|---|---|
+| API | Rust, Axum, Tokio, SQLx |
+| Metadata | PostgreSQL (originals are never stored in it) |
+| Files | Native filesystem, confined to one library root |
+| Hashing | BLAKE3 |
+| Web | Next.js, React, TypeScript, CSS Modules with design tokens |
+| Media | `image` crate for thumbnails, FFmpeg for video posters |
+| Search | PostgreSQL full-text search |
+| Local AI | Tesseract for OCR; ONNX Runtime for object labels |
+| Auth | Argon2id passwords, WebAuthn passkeys, session cookies |
+| Packaging | Native binaries; Docker Compose for PostgreSQL in development |
 
-## Definition of v1
+Planned, not built: an S3-compatible backend, OIDC, vector search for semantic
+queries, and packaged releases.
 
-v1 is not “every Google feature.” It is a polished personal cloud with:
+## Principles
 
-- filesystem-backed library and external folder import;
-- files/folders, previews, upload/download, trash, versioning, share links;
-- photo timeline, albums, favorites, EXIF, map metadata, memories, slideshow;
-- mobile-friendly PWA with automatic/manual backup workflow;
-- TV/presentation mode;
-- filename/metadata/full-text search;
-- local OCR, text/image embeddings, semantic search, and Ask Your Library;
-- passkeys and secure session management;
-- background indexer, media derivative workers, and bounded local AI jobs;
-- backup/export/restore documentation;
-- observability and upgrade-safe migrations.
+1. **No lock-in.** Metadata enriches files and is never needed to recover them.
+2. **Local-first.** The internet helps with sharing and remote access, and
+   nothing core depends on it.
+3. **AI is optional.** Every core feature works with AI off. AI output is
+   derived, labelled as inferred, and deleted when switched off.
+4. **Security is a feature.** Least privilege, revocable links, and safe
+   defaults.
+5. **Accessible from day one.** Keyboard, screen reader, focus, touch targets,
+   reduced motion and TV remotes are acceptance criteria.
+6. **A modular monolith.** One server process until measurement proves a split
+   is needed.
 
-AI is deliberately the **final MVP milestone**: phases 0–5 establish trustworthy storage, files, sharing, photos, memories, and TV; phase 6 adds private intelligence without making AI a dependency for data access. Post-MVP device/offline federation work begins after that gate.
+## Documentation
 
-See `ROADMAP.md` for sequencing.
+- `PRODUCT_SPEC.md`: scope, personas, requirements.
+- `EXPERIENCE_SPEC.md`: interaction design across devices.
+- `ARCHITECTURE.md`: components and boundaries.
+- `STORAGE_AND_SYNC.md`: the filesystem model, indexing and hashes.
+- `DATA_MODEL.md`: the PostgreSQL schema.
+- `API_CONTRACT.md`: the HTTP API.
+- `AI_AND_SEARCH.md`: private AI and search, with implementation status.
+- `SECURITY_AND_PRIVACY.md` and `SECURITY.md`: threat model, controls,
+  reporting.
+- `ENGINEERING_STANDARDS.md`, `CONTRIBUTING.md`,
+  `SKILLS_AND_AGENT_WORKFLOW.md`: how work is done here.
+- `ROADMAP.md`: phases and release gates.
+- `docs/adr/`: binding decisions, including 0005 and 0006 on the object models.
