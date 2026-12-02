@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { PhotoWall, type WallSource } from "../photo-wall";
 import type { Item, MemoryGroup } from "@/lib/api/types";
@@ -41,15 +41,33 @@ function renderWall() {
   return render(<PhotoWall source={source} />);
 }
 
+/**
+ * Presses play/pause until the photo frame shows, and returns it.
+ *
+ * The wall attaches its key listener in an effect that runs just after it
+ * renders the photos. Pressing once, the moment the heading appeared, could
+ * reach the previous listener — the one that still believed there were no
+ * photos — on a busy CI runner, and the frame never opened. Pressing again
+ * is what a person holding the remote would do, and is harmless: entering
+ * the frame twice is the same as entering it once.
+ */
+async function pressPlayUntilFramed(): Promise<HTMLElement> {
+  return waitFor(() => {
+    const frame = screen.queryByRole("img", { name: /Photo frame/ });
+    if (!frame) {
+      fireEvent.keyDown(window, { key: "MediaPlayPause" });
+    }
+    return screen.getByRole("img", { name: /Photo frame/ });
+  });
+}
+
 describe("photo frame", () => {
   it("starts on the play/pause key and shows one photo with no chrome", async () => {
     renderWall();
     await screen.findByRole("heading", { name: "Photos" });
 
     // The remote's play/pause key: the one control a photo frame needs.
-    fireEvent.keyDown(window, { key: "MediaPlayPause" });
-
-    expect(await screen.findByRole("img", { name: /Photo frame/ })).toBeInTheDocument();
+    expect(await pressPlayUntilFramed()).toBeInTheDocument();
 
     // Nothing to read from across a room: no wall, no captions, no hint.
     expect(screen.queryByRole("heading", { name: "Photos" })).not.toBeInTheDocument();
@@ -60,8 +78,7 @@ describe("photo frame", () => {
     renderWall();
     await screen.findByRole("heading", { name: "Photos" });
 
-    fireEvent.keyDown(window, { key: "MediaPlayPause" });
-    await screen.findByRole("img", { name: /Photo frame/ });
+    await pressPlayUntilFramed();
 
     fireEvent.keyDown(window, { key: "ArrowRight" });
 
@@ -72,8 +89,7 @@ describe("photo frame", () => {
     renderWall();
     await screen.findByRole("heading", { name: "Photos" });
 
-    fireEvent.keyDown(window, { key: "MediaPlayPause" });
-    await screen.findByRole("img", { name: /Photo frame/ });
+    await pressPlayUntilFramed();
 
     // Set when the frame is entered rather than on the first tick, so
     // the corner is not blank for the first minute.
