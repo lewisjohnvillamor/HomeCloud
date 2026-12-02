@@ -820,6 +820,8 @@ export type AiSettings = {
   ocrAvailable: boolean;
   /** Whether an object model loaded, so photos can be searched by content. */
   objectsAvailable: boolean;
+  /** The model file's name, when one loaded. */
+  objectsModel: string | null;
   /** The most this deployment can honour, whatever was asked for. */
   supportedProfile: "off" | "text" | "photos" | "people";
   /** Pictures waiting to be read, so enabling is not a silent commitment. */
@@ -842,6 +844,7 @@ export function parseAiSettings(value: unknown): AiSettings | undefined {
     profile: parseProfile(raw.profile),
     ocrAvailable: raw.ocr_available === true,
     objectsAvailable: raw.objects_available === true,
+    objectsModel: text(raw.objects_model),
     supportedProfile: parseProfile(raw.supported_profile),
     pendingItems: typeof raw.pending_items === "number" ? raw.pending_items : 0,
     objectsPending: typeof raw.objects_pending === "number" ? raw.objects_pending : 0,

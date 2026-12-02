@@ -32,6 +32,10 @@ pub struct AiSettingsView {
     /// Whether an object model loaded, so photographs can be searched for
     /// what is in them.
     pub objects_available: bool,
+    /// Which model file, by name, so an owner can see what is doing the
+    /// looking. The file name only: never the path on the server.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub objects_model: Option<String>,
     /// The most this deployment can honour, so the interface can say
     /// plainly that a choice will not take effect yet.
     pub supported_profile: &'static str,
@@ -130,6 +134,10 @@ async fn view(state: &AppState, library: LibraryId, profile: Profile) -> AiSetti
         profile: profile.as_str(),
         ocr_available: capabilities.ocr,
         objects_available: capabilities.objects,
+        objects_model: state
+            .objects()
+            .and_then(|detector| detector.model().split_once('#'))
+            .map(|(name, _)| name.to_owned()),
         supported_profile: capabilities.supported().as_str(),
         // Text nobody can read is not waiting to be read. Without this, a
         // server with a model but no recogniser promised work it would
