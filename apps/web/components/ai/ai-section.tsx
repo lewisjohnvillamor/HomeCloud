@@ -37,7 +37,7 @@ const CHOICES = [
     profile: "photos" as const,
     label: "Also recognise what is in photos",
     detail:
-      "Everything above, and looks at each photo for everyday things — people, dogs, cars, cake — so a search for “dog” finds pictures nobody named. Needs a desktop-class processor; a first pass over a large library takes a while. Nothing leaves this server.",
+      "Everything above, and looks at each photo for everyday things — people, dogs, cars, cake — so a search for “dog” finds pictures nobody named. Runs on the processor, a little at a time after each scan, so a first pass over a large library takes a while. Nothing leaves this server.",
   },
 ];
 
@@ -136,6 +136,13 @@ export function AiSection({ library, isOwner }: { library: string; isOwner: bool
           {settings.pendingItems} {settings.pendingItems === 1 ? "picture" : "pictures"} still
           to read. They are read a hundred at a time after each scan, so this happens in the
           background and never holds up an upload.
+        </p>
+      ) : null}
+
+      {settings.objectsAvailable && settings.objectsModel ? (
+        <p className={styles.notice}>
+          Recognising photos with <code className={styles.code}>{settings.objectsModel}</code>,
+          on this server.
         </p>
       ) : null}
 

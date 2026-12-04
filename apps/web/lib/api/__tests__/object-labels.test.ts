@@ -37,12 +37,14 @@ describe("parseAiSettings", () => {
       profile: "photos",
       ocr_available: true,
       objects_available: true,
+      objects_model: "dfine_n_coco.onnx",
       supported_profile: "photos",
       pending_items: 3,
       objects_pending: 120,
     })!;
 
     expect(settings.objectsAvailable).toBe(true);
+    expect(settings.objectsModel).toBe("dfine_n_coco.onnx");
     expect(settings.objectsPending).toBe(120);
   });
 
@@ -55,6 +57,7 @@ describe("parseAiSettings", () => {
     })!;
 
     expect(settings.objectsAvailable).toBe(false);
+    expect(settings.objectsModel).toBeNull();
     expect(settings.objectsPending).toBe(0);
   });
 });

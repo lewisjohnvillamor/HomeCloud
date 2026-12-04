@@ -166,8 +166,12 @@
 /* Narrow screens: size and date are secondary to the name, Share moves
    into More, and a long name wraps rather than being cut. */
 @media (max-width: 40rem) {
+  /* `.rowActions` raises these above the shared button rule. With equal
+     weight the winner was whichever stylesheet loaded last, which the
+     production build orders differently from the dev server: Share stayed
+     on the row and squeezed the name to one letter per line. */
   .hideNarrow,
-  .wideOnly {
+  .rowActions .wideOnly {
     display: none;
   }
 
@@ -175,7 +179,7 @@
     padding: 0.375rem 0.25rem;
   }
 
-  .rowActions > * {
+  .rowActions > :is(a, button) {
     padding-inline: var(--space-3);
     font-size: var(--text-sm);
   }

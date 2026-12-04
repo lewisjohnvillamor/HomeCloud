@@ -178,6 +178,14 @@ means OCR plus recognising everyday things in photographs, so a search for
 - last in the scan, after OCR, half the processor, ten minutes per pass;
 - deleted when the owner steps below `photos`.
 
+**A choice of model** (December 2026, ADR 0006). Newer detectors were measured
+for this job — labels per photograph, not boxes — on 300 COCO photographs.
+None was both better and cheaper, so the operator picks by file: YOLOX-s
+(balanced), D-FINE-N (about a fifth faster, a few points less recall) or
+D-FINE-S (best precision and recall, about 1.6× the time). The family is read
+from the model's output, and each family keeps its own threshold.
+`crates/ai/examples/object_benchmark.rs` reruns the comparison.
+
 Still to come, in the order they make sense:
 
 1. **Image and text embeddings** for open-ended semantic search ("sunset by the

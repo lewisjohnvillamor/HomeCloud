@@ -106,7 +106,11 @@ async fn load_object_model(
 
     match loaded {
         Ok(Ok(detector)) => {
-            tracing::info!(model = detector.model(), "photo understanding enabled");
+            tracing::info!(
+                model = detector.model(),
+                family = detector.family().name(),
+                "photo understanding enabled"
+            );
             Some(std::sync::Arc::new(detector))
         }
         Ok(Err(error)) => {

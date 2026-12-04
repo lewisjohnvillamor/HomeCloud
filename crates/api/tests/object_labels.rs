@@ -115,6 +115,7 @@ async fn a_server_without_a_model_says_so() {
 
     assert_eq!(settings.status, StatusCode::OK, "{}", settings.text());
     assert_eq!(settings.json()["objects_available"], false);
+    assert!(settings.json().get("objects_model").is_none());
     assert_eq!(settings.json()["objects_pending"], 0);
     // Photos needs a model; without one, the most this server can honour
     // is never reported as photos.
@@ -328,6 +329,12 @@ async fn a_scan_labels_a_photograph_and_search_finds_it() {
 
     let settings = set_profile(&app, &library, "photos").await;
     assert_eq!(settings.json()["objects_available"], true);
+    // The file name, never the path on the server.
+    let shown = settings.json()["objects_model"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    assert!(shown.ends_with(".onnx") && !shown.contains('/'), "{shown}");
 
     app.put_on_disk(
         "camera/IMG_2041.jpg",

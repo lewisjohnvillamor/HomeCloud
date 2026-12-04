@@ -1,0 +1,12 @@
+# Keep the build context to what the images are built from.
+target
+**/node_modules
+**/.next
+apps/web/.playwright-library
+apps/web/playwright-report
+apps/web/test-results
+data
+.env
+.env.*
+!.env.example
+.git

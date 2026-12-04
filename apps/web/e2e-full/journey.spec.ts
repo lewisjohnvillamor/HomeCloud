@@ -254,7 +254,15 @@ test("the file list fits a phone screen without sideways scrolling", async ({ br
   );
 
   await phonePage.goto("/files");
-  await expect(phonePage.getByRole("row").filter({ hasText: "notes.txt" })).toBeVisible();
+  const phoneRow = phonePage.getByRole("row").filter({ hasText: "notes.txt" });
+  await expect(phoneRow).toBeVisible();
+
+  // On a phone, Share lives in the row's More menu. This runs against the
+  // production build on purpose: it orders stylesheets differently from the
+  // dev server, and an equal-weight rule that hid Share in development
+  // lost there, leaving the file name one letter wide.
+  await expect(phoneRow.getByRole("button", { name: /^Share/ })).toBeHidden();
+  await expect(phoneRow.getByRole("button", { name: /^More/ })).toBeVisible();
 
   const overflows = await phonePage.evaluate(
     () => document.documentElement.scrollWidth > window.innerWidth + 1,

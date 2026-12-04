@@ -1,0 +1,116 @@
+# Installing HomeCloud with Docker Compose
+
+This runs HomeCloud on a Linux home server with three containers: the web
+app, the API and PostgreSQL. Your files stay ordinary files in a folder you
+choose. The database only holds what HomeCloud knows about them.
+
+You need a 64-bit x86 Linux machine (amd64) with
+[Docker Engine](https://docs.docker.com/engine/install/) and the Compose
+plugin. For a first scan of a photo library, 4 GB of RAM and any processor
+from the last decade are enough.
+
+## Install
+
+```bash
+mkdir -p ~/homecloud && cd ~/homecloud
+curl -LO https://raw.githubusercontent.com/lewisjohnvillamor/HomeCloud/main/deploy/compose.yml
+curl -L -o .env https://raw.githubusercontent.com/lewisjohnvillamor/HomeCloud/main/deploy/.env.example
+```
+
+Edit `.env` and set the three required values:
+
+| Setting | What to put |
+|---|---|
+| `HOMECLOUD_LIBRARY` | The folder with your files, such as `/srv/photos`. It's used in place, not copied. |
+| `HOMECLOUD_PUBLIC_ORIGIN` | The address you'll open in a browser, such as `http://192.168.1.10:3000` |
+| `POSTGRES_PASSWORD` | Any long random string: `openssl rand -hex 24` |
+
+If the library folder belongs to someone other than the first user on the
+machine, also set `HOMECLOUD_UID` and `HOMECLOUD_GID` to that person's IDs
+(from `id -u` and `id -g`).
+
+Then start it:
+
+```bash
+docker compose up -d
+docker compose ps        # all three should become "healthy" within a minute
+```
+
+Open the address you set and create the owner account. Write down the recovery
+code it shows you, because it's shown only once. HomeCloud then scans the
+library folder.
+
+## Update
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+The database schema is upgraded automatically on start. To stay on one
+release, set `HOMECLOUD_VERSION` in `.env` to a version such as `0.1.0`
+instead of `latest`.
+
+## Back up
+
+- **Your files** are the library folder. Back it up the way you back up any
+  folder.
+- **HomeCloud's own records** (accounts, albums, favourites, share links,
+  file history) are in the database:
+
+  ```bash
+  docker compose exec postgres pg_dump -U homecloud homecloud > homecloud-$(date +%F).sql
+  ```
+
+Search text, thumbnails and AI labels are rebuilt by a rescan, so they don't
+need backing up.
+
+## Reaching it from outside your home
+
+Only the web app's port is published, and it serves plain HTTP. Before you make
+it reachable from the internet, put HTTPS in front of it. For example:
+
+- **Tailscale:** reach the server privately from your phone. Add its Tailscale
+  address to `HOMECLOUD_TRUSTED_ORIGINS`.
+- **Caddy or another reverse proxy** with a certificate. Set
+  `HOMECLOUD_PUBLIC_ORIGIN` to the `https://` address. Session cookies are then
+  marked Secure automatically.
+
+## Private AI
+
+Everything is included and everything is off until the library owner turns it
+on in More → Private AI:
+
+- **Read text in pictures** uses Tesseract (English).
+- **Recognise what is in photos** uses YOLOX-s, which is in the image, through
+  ONNX Runtime.
+
+Both run on the processor, using half its cores for photo recognition, and
+nothing leaves the server.
+
+### Choosing the object model
+
+The image carries YOLOX-s, the balanced default. To use D-FINE-N (cheaper) or
+D-FINE-S (more accurate) instead, export it once with
+`scripts/export-object-model.py` from the repository (ADR 0006 has the
+comparison). Put the file in a `models` folder next to `compose.yml` and set
+this in `.env`:
+
+```bash
+HOMECLOUD_OBJECT_MODEL=/models/dfine_s_coco.onnx
+```
+
+Then run `docker compose up -d`. The settings screen shows which model is in
+use, and the library is relabelled over the next scans.
+
+## Logs and troubleshooting
+
+```bash
+docker compose logs -f api       # the server: scans, AI, errors
+docker compose logs -f web
+```
+
+- **Sign-in fails with "Cross-origin requests are not accepted by this server":** the address in the
+  browser must match `HOMECLOUD_PUBLIC_ORIGIN` exactly, including the port, or
+  be listed in `HOMECLOUD_TRUSTED_ORIGINS`.
+- **The scan finds nothing, or uploads fail:** the API runs as
+  `HOMECLOUD_UID`. That user must be able to read and write the library folder.

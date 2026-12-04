@@ -1,6 +1,6 @@
 # ADR 0005: Object Labels With YOLOX-s Through ONNX Runtime
 
-- Status: Accepted
+- Status: Accepted; amended by ADR 0006 (D-FINE-N and D-FINE-S are also supported)
 - Date: 2026-10-10
 
 ## Context

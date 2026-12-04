@@ -80,7 +80,9 @@
    The name is still read out in full ("More actions for …"). */
 @media (max-width: 22.5rem) {
   /* Square, and still a full finger target once it is only an icon. */
-  .trigger {
+  /* `button.` so this outranks the shared quiet-button rule however the
+     production build orders the stylesheets. */
+  button.trigger {
     min-inline-size: var(--control-height);
     font-size: var(--text-body);
   }

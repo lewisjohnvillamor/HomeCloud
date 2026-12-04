@@ -257,7 +257,9 @@ button.tile {
 /* At 320px the last tab scrolled out of sight with nothing to say it was
    there. The four share the row instead, at a smaller size. */
 @media (max-width: 22.5rem) {
-  .views > * {
+  /* `> button` outranks the shared quiet-button padding in any stylesheet
+     order. */
+  .views > button {
     flex: 1 1 auto;
     padding-inline: var(--space-2);
     font-size: var(--text-sm);

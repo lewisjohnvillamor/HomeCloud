@@ -45,6 +45,10 @@ const SECURITY_HEADERS = [
 ];
 
 const nextConfig: NextConfig = {
+  // The container image runs the self-contained server Next can emit,
+  // which needs no node_modules beside it. Only the image build asks for
+  // it: `next start`, used everywhere else, does not run that output.
+  ...(process.env.HOMECLOUD_STANDALONE === "1" ? { output: "standalone" as const } : {}),
   reactStrictMode: true,
   poweredByHeader: false,
   async headers() {

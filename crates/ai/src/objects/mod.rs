@@ -1,10 +1,11 @@
 //! Recognising what is in a photograph.
 //!
-//! Backed by YOLOX-s through ONNX Runtime. Both are found at runtime, the
-//! same contract Tesseract and FFmpeg sign: the runtime is a shared
-//! library the operator installs, the model is a file the operator points
-//! at, and a deployment with neither builds, starts, and says the
-//! capability is absent. ADR 0005 records why this model and this runtime.
+//! Backed by ONNX Runtime and a model file the operator chooses: YOLOX-s
+//! (the original choice, ADR 0005), or D-FINE-N or D-FINE-S (ADR 0006),
+//! which is cheaper or more accurate respectively. Which family a file
+//! holds is read from the model itself. Both runtime and model are found
+//! at runtime, the same contract Tesseract and FFmpeg sign: a deployment
+//! with neither builds, starts, and says the capability is absent.
 //!
 //! Only *which* things are in a picture comes out of here, never where.
 //! That is all search needs, and it is less to keep about someone's
@@ -30,7 +31,8 @@ use crate::AiError;
 
 pub use classes::{Class, CLASSES};
 pub use decode::{
-    labels, letterbox, Label, UnexpectedOutput, INPUT_SIZE, MAX_LABELS, MIN_CONFIDENCE,
+    detr_labels, letterbox, stretch, yolox_labels, Family, Label, UnexpectedOutput,
+    DETR_MIN_CONFIDENCE, INPUT_SIZE, MAX_LABELS, YOLOX_MIN_CONFIDENCE,
 };
 
 /// What the platform's loader is asked for when no path is configured,
@@ -50,12 +52,14 @@ pub struct ObjectDetector {
     /// one across several cores.
     session: Mutex<Session>,
     model: String,
+    family: Family,
 }
 
 impl std::fmt::Debug for ObjectDetector {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ObjectDetector")
             .field("model", &self.model)
+            .field("family", &self.family)
             .finish_non_exhaustive()
     }
 }
@@ -87,14 +91,20 @@ impl ObjectDetector {
             AiError::Failed("the model could not be loaded".to_owned())
         })?;
 
-        let detector = Self {
-            session: Mutex::new(session),
-            model: stamp,
-        };
+        let session = Mutex::new(session);
 
-        // A model file with other classes, or other outputs, would load
-        // happily and then label every photograph wrongly. One run on a
-        // blank picture catches that before anything is written.
+        // One run on a blank picture says which family the file holds,
+        // from the shape of what comes back. A model with other classes or
+        // other outputs would load happily and then label every photograph
+        // wrongly; this refuses it before anything is written.
+        let blank = vec![0.0; 3 * (INPUT_SIZE * INPUT_SIZE) as usize];
+        let family = run(&session, blank, |shape, _| Family::from_output_shape(shape))?;
+
+        let detector = Self {
+            session,
+            model: stamp,
+            family,
+        };
         detector.recognise(&RgbImage::new(INPUT_SIZE, INPUT_SIZE))?;
 
         Ok(detector)
@@ -108,29 +118,45 @@ impl ObjectDetector {
         &self.model
     }
 
+    /// Which family the model file holds, as read from the model.
+    pub fn family(&self) -> Family {
+        self.family
+    }
+
     /// The things in a picture, most confident first. An empty answer is
     /// an ordinary one: most photographs of a sky contain nothing.
     pub fn recognise(&self, image: &RgbImage) -> Result<Vec<Label>, AiError> {
-        let side = i64::from(INPUT_SIZE);
-        let input = Tensor::from_array(([1_i64, 3, side, side], letterbox(image)))
-            .map_err(|error| AiError::Failed(error.to_string()))?;
-
-        let mut session = self
-            .session
-            .lock()
-            .map_err(|_| AiError::Failed("the model is unusable after a failure".to_owned()))?;
-
-        let outputs = session.run(ort::inputs![input]).map_err(|error| {
-            tracing::debug!(error = %error, "object recognition did not succeed");
-            AiError::Failed("the model could not run".to_owned())
-        })?;
-
-        let (_, scores) = outputs[0]
-            .try_extract_tensor::<f32>()
-            .map_err(|_| AiError::Failed(UnexpectedOutput.to_string()))?;
-
-        labels(scores).map_err(|error| AiError::Failed(error.to_string()))
+        let family = self.family;
+        run(&self.session, family.prepare(image), |_, scores| {
+            family.labels(scores)
+        })
     }
+}
+
+/// Runs the model on one prepared picture and reads its first output.
+fn run<T>(
+    session: &Mutex<Session>,
+    input: Vec<f32>,
+    read: impl FnOnce(&[i64], &[f32]) -> Result<T, UnexpectedOutput>,
+) -> Result<T, AiError> {
+    let side = i64::from(INPUT_SIZE);
+    let input = Tensor::from_array(([1_i64, 3, side, side], input))
+        .map_err(|error| AiError::Failed(error.to_string()))?;
+
+    let mut session = session
+        .lock()
+        .map_err(|_| AiError::Failed("the model is unusable after a failure".to_owned()))?;
+
+    let outputs = session.run(ort::inputs![input]).map_err(|error| {
+        tracing::debug!(error = %error, "object recognition did not succeed");
+        AiError::Failed("the model could not run".to_owned())
+    })?;
+
+    let (shape, scores) = outputs[0]
+        .try_extract_tensor::<f32>()
+        .map_err(|_| AiError::Failed(UnexpectedOutput.to_string()))?;
+
+    read(shape, scores).map_err(|error| AiError::Failed(error.to_string()))
 }
 
 fn open_session(model: &Path) -> ort::Result<Session> {

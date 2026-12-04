@@ -1110,6 +1110,7 @@ dependencies = [
 name = "homecloud-ai"
 version = "0.1.0"
 dependencies = [
+ "homecloud-media",
  "image",
  "ort",
  "sha2 0.11.0",
