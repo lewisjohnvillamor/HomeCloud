@@ -12,6 +12,14 @@ lost or locked in a format only it can read.
 **Status:** usable end to end for a household. Pre-1.0: expect breaking changes
 between releases, and keep your own backup of the library folder.
 
+![The photo timeline: photographs grouped by when they were taken, with favourites starred](docs/screenshots/photos.jpg)
+
+**Search your photos for what is in them** — with private AI switched on, a
+search for "puppy", "bicycle" or "airplane" finds photos nobody named, on
+your own server:
+
+![Searching for puppy, bicycle and airplane, each finding photos by what a local model recognised in them](docs/screenshots/search-demo.gif)
+
 ## Install
 
 On a Linux home server with Docker:
@@ -107,10 +115,43 @@ choosing a different object model.
 - Library membership is checked by the server on every route, every path is
   kept inside the library folder, and symlinks are never followed.
 
+## Screenshots
+
+| | |
+|---|---|
+| ![Home: welcome, recently added memories and shortcuts](docs/screenshots/home.jpg) | ![Search for "airplane": each result shows a thumbnail and "Recognised in the photo: airplane"](docs/screenshots/search.png) |
+| **Home** — memories and recently added | **Search** — by name, document text, or what is in a photo |
+| ![Files: one line per file, with Download, Share and a More menu open showing Copy, History, Rename and Delete](docs/screenshots/files.png) | ![A shared album as a visitor sees it: the photos in order, each with Download](docs/screenshots/shared-album.jpg) |
+| **Files** — the less common actions behind More | **A shared album** — what someone with the link sees |
+| ![The TV photo wall: large tiles on a dark background, navigated with a remote](docs/screenshots/living-room.jpg) | ![The Private AI settings: off, read text in pictures, and recognise what is in photos, with the model in use named](docs/screenshots/private-ai.png) |
+| **Living room** — `/tv`, made for a remote | **Private AI** — off until the owner chooses a level |
+
+On a phone:
+
+![Photos, search and files on a phone, with the bottom navigation bar](docs/screenshots/phone.jpg)
+
+The photographs in these screenshots are from the
+[NASA Image and Video Library](https://images.nasa.gov) and are in the public
+domain; `scripts/fetch-demo-library.sh` downloads the same set (see
+[Try it with demo photos](#try-it-with-demo-photos)).
+
 **Not built yet:** open-ended semantic search ("sunset by the lake"), faces and
 people, Ask Your Library, video transcoding for playback, offline sync, WebDAV,
 OIDC sign-in, ARM (Raspberry Pi) images, and native packages without Docker.
 See `ROADMAP.md`.
+
+## Try it with demo photos
+
+To see HomeCloud with something in it before pointing it at your own files:
+
+```bash
+scripts/fetch-demo-library.sh ~/homecloud-demo   # 19 NASA photos, 3 documents, a short video
+```
+
+Then point HomeCloud at it — `HOMECLOUD_LIBRARY=/home/you/homecloud-demo` in
+the Docker `.env`, or `HOMECLOUD_STORAGE_ROOT` for a development checkout — and
+start it. Turn on **Also recognise what is in photos** in More, run a
+scan, and search for "dog", "boat" or "airplane".
 
 ## Development
 
@@ -277,6 +318,7 @@ crates/
 migrations/          PostgreSQL schema, applied at startup
 deploy/              Docker Compose install: compose.yml, .env.example, README
 docker/              Dockerfiles for the API and web images
+docs/screenshots/    the images in this README
 scripts/             developer and operator scripts, the package smoke test
 docs/adr/            architecture decisions
 docs/superpowers/plans/  implementation plans
