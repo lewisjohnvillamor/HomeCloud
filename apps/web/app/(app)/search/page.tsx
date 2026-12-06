@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { Button, buttonStyles } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
 import { useActiveLibrary } from "@/components/session/session-provider";
 import {
@@ -17,6 +18,7 @@ import type { AiSettings, SearchResult, Understood } from "@/lib/api/types";
 import { snippetSegments } from "@/lib/api/types";
 import { formatBytes, parentOf } from "@/lib/format";
 import formStyles from "@/components/ui/form.module.css";
+import segmented from "@/components/ui/segmented.module.css";
 import styles from "./search.module.css";
 
 type Mode = "search" | "ask";
@@ -128,10 +130,10 @@ export default function SearchPage() {
 
       <form className={styles.form} onSubmit={submit} role="search">
         {canAsk ? (
-          <div className={styles.modes} role="group" aria-label="How to search">
+          <div className={segmented.group} role="group" aria-label="How to search">
             <button
               type="button"
-              className={styles.mode}
+              className={segmented.option}
               aria-pressed={!asking ? "true" : "false"}
               onClick={() => setMode("search")}
             >
@@ -139,7 +141,7 @@ export default function SearchPage() {
             </button>
             <button
               type="button"
-              className={styles.mode}
+              className={segmented.option}
               aria-pressed={asking ? "true" : "false"}
               onClick={() => setMode("ask")}
             >
@@ -234,12 +236,16 @@ export default function SearchPage() {
                   loading="lazy"
                   decoding="async"
                 />
-              ) : null}
+              ) : (
+                <span className={styles.kindIcon}>
+                  <Icon name={item.kind === "folder" ? "folder" : "file"} />
+                </span>
+              )}
               <div className={styles.resultBody}>
                 <span className={styles.resultName}>{item.name}</span>
                 <span className={styles.resultMeta}>
-                  {item.kind === "folder" ? "Folder" : formatBytes(item.sizeBytes)} ·{" "}
-                  {item.path}
+                  {item.kind === "folder" ? "Folder" : formatBytes(item.sizeBytes)}
+                  {parentOf(item.path) ? ` · in ${parentOf(item.path)}` : null}
                   {item.matched === "content" || item.matched === "name_and_content" ? (
                     <span className={styles.badge}>found in the document</span>
                   ) : null}
@@ -266,18 +272,26 @@ export default function SearchPage() {
                 ) : null}
                 <span className={styles.resultActions}>
                   <Link
-                    className={styles.action}
+                    className={`${buttonStyles.button} ${buttonStyles.quiet}`}
                     href={
                       item.kind === "folder"
                         ? `/files?path=${encodeURIComponent(item.path)}`
                         : `/files?path=${encodeURIComponent(parentOf(item.path))}`
                     }
                   >
+                    <Icon name="files" />
                     Show in Files
+                    <span className={styles.visuallyHidden}> {item.name}</span>
                   </Link>
                   {item.kind === "file" ? (
-                    <a className={styles.action} href={contentUrl(item.id)} download={item.name}>
+                    <a
+                      className={`${buttonStyles.button} ${buttonStyles.quiet}`}
+                      href={contentUrl(item.id)}
+                      download={item.name}
+                    >
+                      <Icon name="download" />
                       Download
+                      <span className={styles.visuallyHidden}> {item.name}</span>
                     </a>
                   ) : null}
                 </span>

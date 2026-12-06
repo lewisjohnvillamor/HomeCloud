@@ -1,7 +1,7 @@
 "use client";
 
 import { use, useCallback, useId, useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonStyles } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
 import {
@@ -15,6 +15,7 @@ import type { Item } from "@/lib/api/types";
 import type { PublicShare } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { formatBytes, formatDate } from "@/lib/format";
+import formStyles from "@/components/ui/form.module.css";
 import styles from "./share.module.css";
 
 /**
@@ -70,7 +71,7 @@ export default function SharePage({ params }: { params: Promise<{ token: string 
     <div className={styles.page}>
       <header className={styles.header}>
         <p className={styles.brand}>Shared from HomeCloud</p>
-        <h1 className={styles.title}>{album ? album.name : item.name}</h1>
+        <h1>{album ? album.name : item.name}</h1>
         <p className={styles.meta}>
           {album
             ? `Album · ${album.itemCount} photo${album.itemCount === 1 ? "" : "s"}`
@@ -81,9 +82,10 @@ export default function SharePage({ params }: { params: Promise<{ token: string 
       </header>
 
       {openItem ? (
-        <button type="button" className={styles.back} onClick={() => setOpenItem(undefined)}>
-          <Icon name="back" /> Back to the shared folder
-        </button>
+        <Button variant="quiet" className={styles.back} onClick={() => setOpenItem(undefined)}>
+          <Icon name="back" />
+          Back to the shared folder
+        </Button>
       ) : null}
 
       {relativePath ? <p className={styles.meta}>{relativePath}</p> : null}
@@ -140,19 +142,19 @@ function UnlockForm({
     <div className={styles.page}>
       <header className={styles.header}>
         <p className={styles.brand}>Shared from HomeCloud</p>
-        <h1 className={styles.title}>This link is password protected</h1>
+        <h1>This link is password protected</h1>
         <p className={styles.meta}>
           Whoever sent it should have given you the password separately.
         </p>
       </header>
 
       <form className={styles.unlock} onSubmit={submit}>
-        <label className={styles.unlockLabel} htmlFor={passwordId}>
+        <label className={formStyles.label} htmlFor={passwordId}>
           Password
         </label>
         <input
           id={passwordId}
-          className={styles.unlockInput}
+          className={formStyles.input}
           type="password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
@@ -161,7 +163,7 @@ function UnlockForm({
           required
         />
         {problem ? (
-          <p className={styles.unlockError} role="alert">
+          <p className={formStyles.error} role="alert">
             {problem.detail}
           </p>
         ) : null}
@@ -198,11 +200,12 @@ function FilePreview({
       ) : null}
 
       <a
-        className={styles.download}
+        className={`${buttonStyles.button} ${buttonStyles.primary}`}
         href={publicContentUrl(token, openItem, unlockKey)}
         download={item.name}
       >
-        Download {item.name}
+        <Icon name="download" />
+        Download<span className={styles.hidden}> {item.name}</span>
       </a>
     </>
   );
@@ -253,11 +256,12 @@ function AlbumGrid({
           <span className={styles.tileCaption}>
             <span className={styles.tileName}>{photo.name}</span>
             <a
-              className={styles.action}
+              className={`${buttonStyles.button} ${buttonStyles.quiet} ${styles.iconAction}`}
               href={publicContentUrl(token, photo.id, unlockKey)}
               download={photo.name}
             >
-              Download<span className={styles.hidden}> {photo.name}</span>
+              <Icon name="download" />
+              <span className={styles.hidden}>Download {photo.name}</span>
             </a>
           </span>
         </li>
@@ -301,7 +305,7 @@ function FolderListing({
                 <Icon name={child.kind === "folder" ? "folder" : "file"} />
               </span>
             )}
-            {child.name}
+            <span className={styles.rowLabel}>{child.name}</span>
           </span>
 
           <span className={styles.rowActions}>
@@ -309,16 +313,19 @@ function FolderListing({
               {child.kind === "folder" ? "Folder" : formatBytes(child.sizeBytes)}
             </span>
             {child.kind === "folder" ? (
-              <button type="button" className={styles.action} onClick={() => onOpen(child)}>
+              <Button variant="quiet" onClick={() => onOpen(child)}>
+                <Icon name="folder" />
                 Open<span className={styles.hidden}> {child.name}</span>
-              </button>
+              </Button>
             ) : (
               <a
-                className={styles.action}
+                className={`${buttonStyles.button} ${buttonStyles.quiet}`}
                 href={publicContentUrl(token, child.id, unlockKey)}
                 download={child.name}
               >
-                Download<span className={styles.hidden}> {child.name}</span>
+                <Icon name="download" />
+                <span className={styles.actionLabel}>Download</span>
+                <span className={styles.hidden}> {child.name}</span>
               </a>
             )}
           </span>

@@ -1,9 +1,9 @@
 .toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-3);
   align-items: center;
-  margin-block-end: 1rem;
+  margin-block-end: var(--space-5);
 }
 
 .spacer {
@@ -11,13 +11,13 @@
 }
 
 .breadcrumb {
-  margin-block-end: 0.75rem;
+  margin-block-end: var(--space-4);
 }
 
 .breadcrumbList {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  gap: var(--space-1);
   align-items: center;
   margin: 0;
   padding: 0;
@@ -32,7 +32,7 @@
 .crumbButton {
   border: none;
   background: none;
-  padding: 0.25rem;
+  padding: var(--space-1);
   color: inherit;
   font: inherit;
   text-decoration: underline;
@@ -62,21 +62,21 @@
 
 .table caption {
   text-align: start;
-  padding-block-end: 0.5rem;
+  padding-block-end: var(--space-3);
   color: var(--text-muted);
 }
 
 .table th {
   text-align: start;
-  padding: 0.5rem;
+  padding: var(--space-3);
   border-block-end: 1px solid var(--border);
   color: var(--text-muted);
-  font-size: 0.875rem;
+  font-size: var(--text-md);
   font-weight: 500;
 }
 
 .table td {
-  padding: 0.375rem 0.5rem;
+  padding: var(--space-2) var(--space-3);
   border-block-end: 1px solid var(--border);
   vertical-align: middle;
 }
@@ -93,13 +93,13 @@
 .name {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-3);
   min-inline-size: 0;
   max-inline-size: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-block-size: 2.25rem;
+  min-block-size: var(--control-height-compact);
   border: none;
   background: none;
   padding: 0;
@@ -136,7 +136,7 @@
   flex: none;
   inline-size: 1.75rem;
   block-size: 1.75rem;
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
   object-fit: cover;
   background: var(--surface-hover);
 }
@@ -176,7 +176,7 @@
   }
 
   .table td {
-    padding: 0.375rem 0.25rem;
+    padding: var(--space-2) var(--space-1);
   }
 
   .rowActions > :is(a, button) {
@@ -224,7 +224,7 @@
 }
 
 .status {
-  margin-block: 0.75rem;
+  margin-block: var(--space-4);
   color: var(--text-muted);
 }
 
@@ -257,7 +257,7 @@
    target, not a pointer-sized one. */
 @media (max-width: 40rem) {
   .downloadLink {
-    min-block-size: 2.75rem;
+    min-block-size: var(--control-height);
   }
 }
 

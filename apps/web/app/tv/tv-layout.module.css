@@ -6,6 +6,15 @@
   --tv-text: #f6f7f9;
   --tv-muted: #a8b0bd;
   --tv-focus: #7fa8ff;
+  --tv-focus-ring: rgb(127 168 255 / 25%);
+  /* Full-screen playback and the photo frame: true black, so the edge
+     of the picture is the edge of the screen. */
+  --tv-black: #000000;
+  --tv-scrim-gradient: linear-gradient(transparent, rgb(0 0 0 / 80%));
+  --tv-faint: rgb(255 255 255 / 55%);
+  --tv-text-shadow: 0 2px 12px rgb(0 0 0 / 60%);
+  /* A QR code needs a light quiet zone whatever is behind it. */
+  --tv-qr-ground: #ffffff;
 
   min-block-size: 100dvh;
   background: var(--tv-background);

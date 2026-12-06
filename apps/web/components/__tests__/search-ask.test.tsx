@@ -84,7 +84,7 @@ describe("asking the library", () => {
     expect(status.textContent).toContain("Photos");
     expect(status.textContent).toContain("“dog”");
     expect(status.textContent).toMatch(/2026.*2026/);
-    expect(screen.getByText("IMG_dog_beach.jpg")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /^Download\s*IMG_dog_beach\.jpg$/ })).toBeTruthy();
   });
 
   it("offers ordinary search when the remote model fails", async () => {
@@ -103,6 +103,6 @@ describe("asking the library", () => {
     await user.click(await screen.findByRole("button", { name: "Search for these words instead" }));
 
     expect(endpoints.searchLibrary).toHaveBeenCalledWith("lib-1", "dog");
-    expect(await screen.findByText("IMG_dog_beach.jpg")).toBeTruthy();
+    expect(await screen.findByRole("link", { name: /^Download\s*IMG_dog_beach\.jpg$/ })).toBeTruthy();
   });
 });

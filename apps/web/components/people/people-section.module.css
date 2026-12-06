@@ -1,22 +1,21 @@
 .list {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  margin: 0 0 0.75rem;
+  margin: 0 0 var(--space-4);
   padding: 0;
+  border-block-start: 1px solid var(--border);
   list-style: none;
 }
 
 .row {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--space-3);
   align-items: center;
   justify-content: space-between;
-  padding: 0.625rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 0.625rem;
-  background: var(--background);
+  /* Hairline rows, the same as every other list inside a panel. */
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--border);
 }
 
 .name {
@@ -25,33 +24,33 @@
 
 .meta {
   color: var(--text-muted);
-  font-size: 0.9375rem;
+  font-size: var(--text-md);
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-block-end: 0.75rem;
+  gap: var(--space-3);
+  margin-block-end: var(--space-4);
 }
 
 .linkRow {
   display: flex;
-  gap: 0.5rem;
-  margin-block-end: 0.75rem;
+  gap: var(--space-3);
+  margin-block-end: var(--space-4);
 }
 
 .link {
   flex: 1 1 auto;
   min-inline-size: 0;
-  min-block-size: 2.75rem;
-  padding: 0 0.625rem;
+  min-block-size: var(--control-height);
+  padding: 0 var(--space-3);
   border: 1px solid var(--border);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-md);
   background: var(--background);
   color: var(--text);
   font: inherit;
-  font-size: 0.875rem;
+  font-size: var(--text-md);
 }
 
 .hidden {

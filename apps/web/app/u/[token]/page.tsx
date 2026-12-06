@@ -88,7 +88,7 @@ export default function SendPage({ params }: { params: Promise<{ token: string }
     <div className={styles.page}>
       <header className={styles.header}>
         <p className={styles.brand}>Shared from HomeCloud</p>
-        <h1 className={styles.title}>{request.title}</h1>
+        <h1>{request.title}</h1>
         <p className={styles.meta}>
           Files you choose go straight into <strong>{request.folderName}</strong>. You cannot
           see what is already there, and nothing else in the library is reachable from this
@@ -143,7 +143,7 @@ export default function SendPage({ params }: { params: Promise<{ token: string }
             {sent.map((name) => (
               <li key={name} className={styles.row}>
                 <Icon name="check" />
-                {name}
+                <span className={styles.rowLabel}>{name}</span>
               </li>
             ))}
           </ul>

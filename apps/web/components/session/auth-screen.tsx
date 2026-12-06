@@ -12,7 +12,7 @@ export function AuthScreen({
   footnote,
   children,
 }: {
-  promise: string;
+  promise: ReactNode;
   footnote?: string;
   children: ReactNode;
 }) {

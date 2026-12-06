@@ -47,6 +47,5 @@
   inline-size: clamp(9rem, 18vw, 16rem);
   block-size: clamp(9rem, 18vw, 16rem);
   border-radius: 1rem;
-  /* A quiet zone that survives the dark surface behind it. */
-  background: #ffffff;
+  background: var(--tv-qr-ground);
 }

@@ -1,0 +1,65 @@
+/* One control for choosing between views of the same thing: the Photos
+   views and the two ways to search. The selected option uses the same
+   fill as the current page in the navigation, so "you are here" looks
+   the same everywhere; a filled blue button would read as an action. */
+.group {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: var(--space-1);
+  max-inline-size: 100%;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+/* `button.` so this outranks the shared button rules however the
+   production build orders the stylesheets. */
+button.option {
+  flex: 1 1 auto;
+  min-block-size: var(--control-height-compact);
+  padding-inline: var(--space-4);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-md);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+button.option:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+button.option[aria-pressed="true"],
+button.option[aria-selected="true"] {
+  background: var(--surface-selected);
+  color: var(--text);
+  font-weight: 600;
+}
+
+button.option:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 40rem) {
+  button.option {
+    min-block-size: var(--control-height);
+  }
+}
+
+/* Four options share 320px only if they give up some padding. */
+@media (max-width: 22.5rem) {
+  .group {
+    display: flex;
+  }
+
+  button.option {
+    padding-inline: var(--space-2);
+    font-size: var(--text-sm);
+  }
+}

@@ -104,7 +104,7 @@ test("a fresh deployment asks for setup and creates the owner", async () => {
 
   await page.getByRole("button", { name: "I have written it down" }).click();
 
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Welcome back, ${OWNER.name}`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Home");
 });
 
 test("files can be uploaded and downloaded again", async () => {
@@ -249,9 +249,7 @@ test("the file list fits a phone screen without sideways scrolling", async ({ br
   await phonePage.getByLabel("Your name").fill(OWNER.name);
   await phonePage.getByLabel("Password").fill(OWNER.password);
   await phonePage.getByRole("button", { name: "Sign in" }).click();
-  await expect(phonePage.getByRole("heading", { level: 1 })).toHaveText(
-    `Welcome back, ${OWNER.name}`,
-  );
+  await expect(phonePage.getByRole("heading", { level: 1 })).toHaveText("Home");
 
   await phonePage.goto("/files");
   const phoneRow = phonePage.getByRole("row").filter({ hasText: "notes.txt" });
@@ -393,7 +391,7 @@ test("an invited person joins the library and sees its files", async ({ browser 
   await guestPage.getByLabel("Password").fill("another good passphrase here");
   await guestPage.getByRole("button", { name: "Join the library" }).click();
 
-  await expect(guestPage.getByRole("heading", { level: 1 })).toHaveText("Welcome back, Grace");
+  await expect(guestPage.getByRole("heading", { level: 1 })).toHaveText("Home");
 
   // She can read the library, and can add to it.
   await guestPage.goto("/files");
@@ -420,7 +418,7 @@ test("a removed member loses access straight away", async ({ browser }) => {
   await guestPage.getByLabel("Your name").fill("Mallory");
   await guestPage.getByLabel("Password").fill("yet another passphrase ok");
   await guestPage.getByRole("button", { name: "Join the library" }).click();
-  await expect(guestPage.getByRole("heading", { level: 1 })).toHaveText("Welcome back, Mallory");
+  await expect(guestPage.getByRole("heading", { level: 1 })).toHaveText("Home");
 
   // The owner removes them.
   ownerPage.once("dialog", (dialog) => dialog.accept());
@@ -1420,14 +1418,14 @@ test("a forgotten password can be recovered with the code from setup", async ({ 
   expect(nextCode).not.toBe(recoveryCode);
 
   await visitorPage.getByRole("button", { name: "I have written it down" }).click();
-  await expect(visitorPage.getByRole("heading", { level: 1 })).toHaveText(
-    `Welcome back, ${OWNER.name}`,
-  );
+  await expect(visitorPage.getByRole("heading", { level: 1 })).toHaveText("Home");
 
   // The used code is spent, and the new password is the one that works.
   await visitorPage.goto("/more");
   await visitorPage.getByRole("button", { name: "Sign out" }).click();
   await expect(visitorPage.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  // Signed out, there is nowhere for the navigation to go.
+  await expect(visitorPage.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
 
   await visitorPage.getByRole("button", { name: "Forgot your password?" }).click();
   await visitorPage.getByLabel("Your name").fill(OWNER.name);
@@ -1444,9 +1442,7 @@ test("a forgotten password can be recovered with the code from setup", async ({ 
   // Signing in happens in place, so the page under the form comes back.
   await expect(visitorPage.getByRole("heading", { name: "Sign in" })).toHaveCount(0);
   await visitorPage.goto("/");
-  await expect(visitorPage.getByRole("heading", { level: 1 })).toHaveText(
-    `Welcome back, ${OWNER.name}`,
-  );
+  await expect(visitorPage.getByRole("heading", { level: 1 })).toHaveText("Home");
 
   await visitor.close();
 });

@@ -10,18 +10,13 @@
 }
 
 .brand {
-  margin: 0 0 var(--space-1);
+  margin: 0 0 var(--space-2);
   color: var(--text-muted);
-  font-size: var(--text-sm);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--text-md);
 }
 
-.title {
-  margin: 0;
-  font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2rem);
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
+.header h1 {
+  margin-block-end: 0;
 }
 
 .meta {
@@ -70,18 +65,16 @@
 
 .sentTitle {
   margin: 0;
-  font-size: var(--text-md);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
+  font-size: var(--text-body);
+  font-weight: 600;
 }
 
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
   margin: 0;
   padding: 0;
+  border-block-start: 1px solid var(--border);
   list-style: none;
 }
 
@@ -89,15 +82,16 @@
   display: flex;
   gap: var(--space-3);
   align-items: center;
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
+  padding-block: var(--space-3);
+  border-block-end: 1px solid var(--border);
 }
 
-/* A tick, so a sent file reads as done at a glance rather than as one
-   more line of text. */
-.tick {
+.row svg {
   flex: none;
   color: var(--focus);
+}
+
+.rowLabel {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }

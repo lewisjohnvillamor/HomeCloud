@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
+import segmented from "@/components/ui/segmented.module.css";
 import {
   addFavorite,
   addToAlbum,
@@ -25,6 +26,13 @@ import { PhotoGrid } from "./photo-grid";
 import { PhotoTile } from "./photo-tile";
 import { PlacesView } from "./places-view";
 import styles from "./photo-grid.module.css";
+
+const VIEW_LABELS = {
+  timeline: "Timeline",
+  albums: "Albums",
+  favorites: "Favorites",
+  places: "Places",
+} as const;
 
 type View = "timeline" | "albums" | "favorites" | "places";
 
@@ -78,23 +86,18 @@ export function PhotosView({ library }: { library: string }) {
 
   return (
     <>
-      <div className={styles.views} role="tablist" aria-label="Photo views">
+      <div className={`${segmented.group} ${styles.views}`} role="tablist" aria-label="Photo views">
         {(["timeline", "albums", "favorites", "places"] as const).map((candidate) => (
-          <Button
+          <button
             key={candidate}
+            type="button"
             role="tab"
+            className={segmented.option}
             aria-selected={view === candidate ? "true" : "false"}
-            variant={view === candidate ? "primary" : "quiet"}
             onClick={() => setView(candidate)}
           >
-            {candidate === "timeline"
-              ? "Timeline"
-              : candidate === "albums"
-                ? "Albums"
-                : candidate === "favorites"
-                  ? "Favorites"
-                  : "Places"}
-          </Button>
+            {VIEW_LABELS[candidate]}
+          </button>
         ))}
       </div>
 

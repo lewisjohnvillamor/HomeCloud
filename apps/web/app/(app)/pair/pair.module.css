@@ -6,7 +6,7 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: var(--space-5);
   max-inline-size: 26rem;
-  margin-block-start: 1.5rem;
+  margin-block-start: var(--space-6);
 }

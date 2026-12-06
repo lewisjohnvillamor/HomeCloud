@@ -72,7 +72,7 @@
    is a ring and a lift rather than a subtle tint. */
 .tile[data-selected="true"] {
   border-color: var(--tv-focus);
-  box-shadow: 0 0 0 6px rgb(127 168 255 / 25%);
+  box-shadow: 0 0 0 6px var(--tv-focus-ring);
   transform: scale(1.03);
 }
 
@@ -93,7 +93,7 @@
   z-index: 30;
   display: grid;
   place-items: center;
-  background: #000;
+  background: var(--tv-black);
 }
 
 /* Fills the screen in both directions, scaling up as well as down: a
@@ -110,7 +110,7 @@
   inset-block-end: 0;
   inset-inline: 0;
   padding: 3rem 2rem 1.5rem;
-  background: linear-gradient(transparent, rgb(0 0 0 / 80%));
+  background: var(--tv-scrim-gradient);
 }
 
 .slideName {
@@ -155,7 +155,7 @@
   z-index: 20;
   display: grid;
   place-items: center;
-  background: #000;
+  background: var(--tv-black);
 }
 
 .frameImage {
@@ -169,9 +169,9 @@
 .frameClock {
   position: absolute;
   margin: 0;
-  color: rgb(255 255 255 / 55%);
+  color: var(--tv-faint);
   font-size: clamp(1.5rem, 3vw, 3rem);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
-  text-shadow: 0 2px 12px rgb(0 0 0 / 60%);
+  text-shadow: var(--tv-text-shadow);
 }
