@@ -34,6 +34,12 @@ services:
       # The image carries YOLOX-s; point this at a mounted D-FINE file to
       # use that instead (README.md, "Choosing the object model").
       HOMECLOUD_OBJECT_MODEL: ${HOMECLOUD_OBJECT_MODEL:-/opt/homecloud/models/yolox_s.onnx}
+      # Optional: asking in plain language with your own key (README.md).
+      # Blank means not configured.
+      HOMECLOUD_REMOTE_AI_PROVIDER: ${HOMECLOUD_REMOTE_AI_PROVIDER:-}
+      HOMECLOUD_REMOTE_AI_KEY: ${HOMECLOUD_REMOTE_AI_KEY:-}
+      HOMECLOUD_REMOTE_AI_MODEL: ${HOMECLOUD_REMOTE_AI_MODEL:-}
+      HOMECLOUD_REMOTE_AI_URL: ${HOMECLOUD_REMOTE_AI_URL:-}
     volumes:
       - ${HOMECLOUD_LIBRARY:?set HOMECLOUD_LIBRARY in .env}:/library
       - ${HOMECLOUD_MODELS:-./models}:/models:ro

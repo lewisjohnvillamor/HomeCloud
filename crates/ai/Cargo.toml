@@ -9,6 +9,12 @@ description = "Local-first AI providers for HomeCloud. Every one is optional."
 
 [dependencies]
 image.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+time.workspace = true
+url.workspace = true
 ort.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
@@ -20,4 +26,5 @@ tracing.workspace = true
 # the server does.
 homecloud-media.workspace = true
 tempfile.workspace = true
+time = { workspace = true, features = ["macros"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

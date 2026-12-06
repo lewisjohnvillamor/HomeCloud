@@ -102,6 +102,43 @@ HOMECLOUD_OBJECT_MODEL=/models/dfine_s_coco.onnx
 Then run `docker compose up -d`. The settings screen shows which model is in
 use, and the library is relabelled over the next scans.
 
+### Asking in plain language, with your own key
+
+Search finds words. With a key from Anthropic or any OpenAI-compatible
+service, people can also *ask*, for example "photos of the dog last summer" or
+"videos from Christmas". This is the only feature that sends anything off the
+server, and what it sends is narrow:
+
+- **Sent:** the question someone typed, and today's date.
+- **Never sent:** files, file names, folders, photos, labels or document text.
+  The provider turns the question into a search, which runs on your server.
+
+Add to `.env`, then run `docker compose up -d`:
+
+```bash
+# Anthropic (model defaults to claude-opus-5-5; claude-haiku-5-5 costs less)
+HOMECLOUD_REMOTE_AI_PROVIDER=anthropic
+HOMECLOUD_REMOTE_AI_KEY=sk-ant-...
+
+# or OpenAI, OpenRouter, Groq... (name a model)
+HOMECLOUD_REMOTE_AI_PROVIDER=openai
+HOMECLOUD_REMOTE_AI_KEY=sk-...
+HOMECLOUD_REMOTE_AI_MODEL=gpt-5-mini
+HOMECLOUD_REMOTE_AI_URL=https://openrouter.ai/api/v1   # only if not OpenAI
+
+# or a model on your own network, so nothing leaves it (no key needed)
+HOMECLOUD_REMOTE_AI_PROVIDER=openai
+HOMECLOUD_REMOTE_AI_URL=http://192.168.1.20:11434/v1
+HOMECLOUD_REMOTE_AI_MODEL=llama3.2
+```
+
+Then the library owner turns it on in More → Private AI. The screen shows
+which provider, model and address questions go to. Search gains an **Ask**
+mode, which shows what each question was understood as. The key stays in
+`.env`: it is not stored in the database, so it is never in a backup, and it
+is never shown or logged. Turning it off leaves nothing to delete, because
+nothing from the questions is kept.
+
 ## Logs and troubleshooting
 
 ```bash

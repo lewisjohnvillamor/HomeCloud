@@ -131,3 +131,60 @@
   color: var(--text);
   font-weight: 600;
 }
+
+/* Two ways in, side by side: words that must match, or a question to be
+   read. A pair of buttons rather than tabs, because both lead to the
+   same results list. */
+.modes {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: var(--space-1);
+  margin-block-end: var(--space-3);
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+button.mode {
+  min-block-size: var(--control-height-compact);
+  padding-inline: var(--space-5);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+
+button.mode[aria-pressed="true"] {
+  background: var(--surface-selected);
+  color: var(--text);
+  font-weight: 600;
+}
+
+button.mode:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 40rem) {
+  button.mode {
+    min-block-size: var(--control-height);
+  }
+}
+
+/* What the question was read as: the model's opinion, shown so it can be
+   checked, never presented as a fact about a file. */
+.understood {
+  margin: 0 0 var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+
+.understoodLabel {
+  color: var(--text);
+  font-weight: 600;
+}

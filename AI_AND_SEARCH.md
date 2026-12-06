@@ -115,6 +115,14 @@ If remote providers are ever supported:
 - document provider retention implications;
 - allow one-click disable and deletion of locally stored remote-derived metadata.
 
+**Status (December 2026, ADR 0008):** one remote use is built, for reading a
+question in Search. It sends the question and today's date and nothing else,
+and the search runs locally. It needs the operator to configure a provider
+(Anthropic or OpenAI-compatible, with their own key) and the owner to opt in
+per library on a screen that names the provider, model and host. It stores
+nothing, so turning it off is complete in one click. No file, file name or
+photo is ever sent.
+
 ## 9. Safety and Trust
 
 The assistant/search UI must distinguish:
@@ -194,6 +202,9 @@ Still to come, in the order they make sense:
    permissively licensed) rather than the InsightFace models, whose weights
    are non-commercial only.
 3. **Ask Your Library**, which orchestrates the above plus catalog metadata.
+   Its first step is built: a question is read into words, a kind and dates,
+   by the owner's own remote model if they choose (ADR 0008, §8), and searched
+   locally. A local reader that needs no key is the natural next step.
 
 Each step is optional at runtime: with no model configured, search continues to
 work exactly as it does today.

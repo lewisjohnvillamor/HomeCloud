@@ -1,46 +1,125 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
 import { useActiveLibrary } from "@/components/session/session-provider";
-import { contentUrl, searchLibrary, thumbnailUrl } from "@/lib/api/endpoints";
+import {
+  askLibrary,
+  contentUrl,
+  fetchAiSettings,
+  searchLibrary,
+  thumbnailUrl,
+} from "@/lib/api/endpoints";
 import type { ApiProblem } from "@/lib/api/problem";
-import type { SearchResult } from "@/lib/api/types";
+import type { AiSettings, SearchResult, Understood } from "@/lib/api/types";
 import { snippetSegments } from "@/lib/api/types";
 import { formatBytes, parentOf } from "@/lib/format";
 import formStyles from "@/components/ui/form.module.css";
 import styles from "./search.module.css";
 
+type Mode = "search" | "ask";
+
 type Results =
   | { phase: "idle" }
   | { phase: "searching" }
-  | { phase: "done"; term: string; items: SearchResult[] }
-  | { phase: "failed"; problem: ApiProblem };
+  | { phase: "done"; term: string; items: SearchResult[]; understood?: Understood }
+  | { phase: "failed"; term: string; mode: Mode; problem: ApiProblem };
+
+const KIND_LABEL: Record<Understood["kind"], string | null> = {
+  any: null,
+  photos: "Photos",
+  videos: "Videos",
+  documents: "Documents",
+};
+
+function formatDay(day: string): string {
+  const parsed = new Date(`${day}T00:00:00Z`);
+  return Number.isNaN(parsed.getTime())
+    ? day
+    : parsed.toLocaleDateString(undefined, {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      });
+}
+
+/** What a question was understood as, in words, so a wrong reading shows. */
+function describe(understood: Understood): string {
+  const parts: string[] = [];
+  const kind = KIND_LABEL[understood.kind];
+  if (kind) parts.push(kind);
+  if (understood.words) parts.push(`“${understood.words}”`);
+  if (understood.from && understood.to) {
+    parts.push(
+      understood.from === understood.to
+        ? `on ${formatDay(understood.from)}`
+        : `${formatDay(understood.from)} – ${formatDay(understood.to)}`,
+    );
+  } else if (understood.from) {
+    parts.push(`from ${formatDay(understood.from)}`);
+  } else if (understood.to) {
+    parts.push(`until ${formatDay(understood.to)}`);
+  }
+  return parts.join(" · ");
+}
 
 export default function SearchPage() {
   const library = useActiveLibrary();
   const inputId = useId();
   const [term, setTerm] = useState("");
+  const [mode, setMode] = useState<Mode>("search");
   const [results, setResults] = useState<Results>({ phase: "idle" });
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  // Whether asking is on decides only whether the Ask mode is offered.
+  // If the settings cannot be read, plain search is still whole.
+  const [settings, setSettings] = useState<AiSettings | null>(null);
+  const libraryId = library?.id;
+  useEffect(() => {
+    if (!libraryId) return;
+    const controller = new AbortController();
+    void fetchAiSettings(libraryId, { signal: controller.signal }).then((result) => {
+      if (!controller.signal.aborted) setSettings(result.ok ? result.data : null);
+    });
+    return () => controller.abort();
+  }, [libraryId]);
+  const canAsk = settings?.askRemote === true;
+  const asking = canAsk && mode === "ask";
 
-    const query = term.trim();
-    if (!query || !library) {
+  async function run(query: string, how: Mode) {
+    if (!library) return;
+    setResults({ phase: "searching" });
+
+    if (how === "ask") {
+      const result = await askLibrary(library.id, query);
+      setResults(
+        result.ok
+          ? {
+              phase: "done",
+              term: query,
+              items: result.data.results,
+              understood: result.data.understood,
+            }
+          : { phase: "failed", term: query, mode: how, problem: result.problem },
+      );
       return;
     }
 
-    setResults({ phase: "searching" });
     const result = await searchLibrary(library.id, query);
-
     setResults(
       result.ok
         ? { phase: "done", term: query, items: result.data }
-        : { phase: "failed", problem: result.problem },
+        : { phase: "failed", term: query, mode: how, problem: result.problem },
     );
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const query = term.trim();
+    if (!query) return;
+    await run(query, asking ? "ask" : "search");
   }
 
   return (
@@ -48,8 +127,28 @@ export default function SearchPage() {
       <h1>Search</h1>
 
       <form className={styles.form} onSubmit={submit} role="search">
+        {canAsk ? (
+          <div className={styles.modes} role="group" aria-label="How to search">
+            <button
+              type="button"
+              className={styles.mode}
+              aria-pressed={!asking ? "true" : "false"}
+              onClick={() => setMode("search")}
+            >
+              Search
+            </button>
+            <button
+              type="button"
+              className={styles.mode}
+              aria-pressed={asking ? "true" : "false"}
+              onClick={() => setMode("ask")}
+            >
+              Ask
+            </button>
+          </div>
+        ) : null}
         <label className={formStyles.label} htmlFor={inputId}>
-          Search your library
+          {asking ? "Ask your library" : "Search your library"}
         </label>
         <div className={styles.row}>
           <input
@@ -57,30 +156,64 @@ export default function SearchPage() {
             className={formStyles.input}
             type="search"
             value={term}
+            maxLength={asking ? 300 : undefined}
             onChange={(event) => setTerm(event.target.value)}
-            placeholder="File or folder name"
+            placeholder={asking ? "Photos of the dog last summer" : "File or folder name"}
             autoComplete="off"
           />
           <Button type="submit" variant="primary" disabled={!library || term.trim() === ""}>
-            Search
+            {asking ? "Ask" : "Search"}
           </Button>
         </div>
-        <p className={formStyles.hint}>
-          Searches file names, the text inside documents and, when photo understanding is
-          on, what is in your photos. Run a scan from More after adding files.
-        </p>
+        {asking && settings ? (
+          <p className={formStyles.hint}>
+            Your question, and only your question, is sent to{" "}
+            {settings.remoteProvider ?? "the provider"} at {settings.remoteHost ?? "its address"}{" "}
+            to be read. Nothing from your library is sent; the search runs here.
+          </p>
+        ) : (
+          <p className={formStyles.hint}>
+            Searches file names, the text inside documents and, when photo understanding is
+            on, what is in your photos. Run a scan from More after adding files.
+          </p>
+        )}
       </form>
 
-      {results.phase === "searching" ? <PendingState label="Searching…" /> : null}
+      {results.phase === "searching" ? (
+        <PendingState label={asking ? "Asking…" : "Searching…"} />
+      ) : null}
 
       {results.phase === "failed" ? (
-        <ErrorState title="The search failed" description={results.problem.detail} />
+        results.mode === "ask" ? (
+          <ErrorState
+            title="The question could not be answered"
+            description={results.problem.detail}
+            actionLabel="Search for these words instead"
+            onAction={() => {
+              setMode("search");
+              void run(results.term, "search");
+            }}
+          />
+        ) : (
+          <ErrorState title="The search failed" description={results.problem.detail} />
+        )
+      ) : null}
+
+      {results.phase === "done" && results.understood ? (
+        <p className={styles.understood} role="status">
+          <span className={styles.understoodLabel}>Understood as</span>{" "}
+          {describe(results.understood)}
+        </p>
       ) : null}
 
       {results.phase === "done" && results.items.length === 0 ? (
         <EmptyState
           title="No matches"
-          description={`Nothing in this library matches “${results.term}”.`}
+          description={
+            results.understood
+              ? "Nothing in this library fits what the question was understood as. Try fewer details, or Search for a word in the name."
+              : `Nothing in this library matches “${results.term}”.`
+          }
         />
       ) : null}
 

@@ -13,4 +13,4 @@ pub mod query;
 
 pub use extract::{extract, is_extractable, Extraction, Status, MAX_SOURCE_BYTES};
 pub use index::{IndexError, IndexSummary};
-pub use query::{Hit, MatchKind};
+pub use query::{Filters, Hit, KindFilter, MatchKind};

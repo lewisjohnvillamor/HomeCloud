@@ -35,6 +35,7 @@ import {
   parseInvitations,
   parseMembers,
   parseAiSettings,
+  parseAskAnswer,
   parseBackupCheck,
   parseBackupDevice,
   parseBackupDevices,
@@ -65,6 +66,7 @@ import {
   type ScanStatus,
   type SearchResult,
   type AiSettings,
+  type AskAnswer,
   type BackupCheck,
   type BackupDevice,
   type Album,
@@ -177,6 +179,23 @@ export function searchLibrary(
   return getJson(
     `/api/v1/libraries/${encodeURIComponent(library)}/search?q=${encodeURIComponent(query)}`,
     parseSearchResults,
+    options,
+  );
+}
+
+/**
+ * Asks the library a question. The question goes to the remote model the
+ * owner turned on; the search runs here.
+ */
+export function askLibrary(
+  library: string,
+  question: string,
+  options?: RequestOptions,
+): Promise<ApiResult<AskAnswer>> {
+  return postJson(
+    `/api/v1/libraries/${encodeURIComponent(library)}/ask`,
+    { question },
+    parseAskAnswer,
     options,
   );
 }
@@ -517,12 +536,12 @@ export function fetchAiSettings(
 
 export function updateAiSettings(
   library: string,
-  profile: AiSettings["profile"],
+  change: { profile?: AiSettings["profile"]; ask_remote?: boolean },
   options?: RequestOptions,
 ): Promise<ApiResult<AiSettings>> {
   return putJson(
     `/api/v1/libraries/${encodeURIComponent(library)}/ai`,
-    { profile },
+    change,
     parseAiSettings,
     options,
   );
