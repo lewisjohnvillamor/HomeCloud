@@ -17,8 +17,9 @@
 > phone backup flow, and the RAW/motion capability matrix are still ahead. Phase 6 has its
 > non-AI half plus the first AI provider: document text is extracted during a
 > scan and searched alongside file names, and OCR reads the words in pictures
-> when a library owner turns it on. Embeddings, faces, and Ask Your Library are
-> still ahead. Phase 5
+> when a library owner turns it on. Ask Your Library's first step is built: a
+> question read into a search by the owner's own key (ADR 0008). Embeddings and
+> faces are still ahead. Phase 5
 > has the `/tv` interface, a remote-driven slideshow, deterministic memories
 > including trips clustered by date and location, hide controls, and QR pairing
 > with a TV-scoped credential, and photo-frame mode. Phase 5 is complete.

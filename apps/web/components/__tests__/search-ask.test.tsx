@@ -1,0 +1,108 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import SearchPage from "@/app/(app)/search/page";
+import type { AiSettings } from "@/lib/api/types";
+
+const endpoints = vi.hoisted(() => ({
+  askLibrary: vi.fn(),
+  searchLibrary: vi.fn(),
+  fetchAiSettings: vi.fn(),
+  contentUrl: (id: string) => `/content/${id}`,
+  thumbnailUrl: (id: string) => `/thumb/${id}`,
+}));
+
+vi.mock("@/lib/api/endpoints", () => endpoints);
+vi.mock("@/components/session/session-provider", () => ({
+  useActiveLibrary: () => ({ id: "lib-1", name: "Home" }),
+}));
+
+const SETTINGS: AiSettings = {
+  profile: "text",
+  ocrAvailable: true,
+  objectsAvailable: false,
+  objectsModel: null,
+  supportedProfile: "text",
+  pendingItems: 0,
+  objectsPending: 0,
+  remoteAvailable: true,
+  askRemote: true,
+  remoteProvider: "Anthropic",
+  remoteModel: "claude-opus-5-5",
+  remoteHost: "api.anthropic.com",
+};
+
+const PHOTO = {
+  id: "item-1",
+  name: "IMG_dog_beach.jpg",
+  path: "trip/IMG_dog_beach.jpg",
+  kind: "file" as const,
+  sizeBytes: 1000,
+  isImage: true,
+  isVideo: false,
+  matched: "objects" as const,
+  snippet: null,
+  objects: ["dog"],
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  endpoints.fetchAiSettings.mockResolvedValue({ ok: true, data: SETTINGS });
+});
+
+describe("asking the library", () => {
+  it("is not offered when the owner has not turned it on", async () => {
+    endpoints.fetchAiSettings.mockResolvedValue({
+      ok: true,
+      data: { ...SETTINGS, askRemote: false },
+    });
+    render(<SearchPage />);
+
+    await screen.findByRole("button", { name: "Search" });
+    expect(screen.queryByRole("button", { name: "Ask" })).toBeNull();
+  });
+
+  it("says where the question goes, and shows what it was understood as", async () => {
+    endpoints.askLibrary.mockResolvedValue({
+      ok: true,
+      data: {
+        understood: { words: "dog", kind: "photos", from: "2026-06-01", to: "2026-08-31" },
+        results: [PHOTO],
+      },
+    });
+    const user = userEvent.setup();
+    render(<SearchPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Ask" }));
+    expect(screen.getByText(/only your question, is sent to Anthropic at api\.anthropic\.com/)).toBeTruthy();
+
+    await user.type(screen.getByLabelText("Ask your library"), "photos of the dog last summer");
+    await user.click(screen.getAllByRole("button", { name: "Ask" })[1]!);
+
+    expect(endpoints.askLibrary).toHaveBeenCalledWith("lib-1", "photos of the dog last summer");
+    const status = await screen.findByRole("status");
+    expect(status.textContent).toContain("Photos");
+    expect(status.textContent).toContain("“dog”");
+    expect(status.textContent).toMatch(/2026.*2026/);
+    expect(screen.getByText("IMG_dog_beach.jpg")).toBeTruthy();
+  });
+
+  it("offers ordinary search when the remote model fails", async () => {
+    endpoints.askLibrary.mockResolvedValue({
+      ok: false,
+      problem: { code: "dependency_unavailable", detail: "The remote model could not be reached." },
+    });
+    endpoints.searchLibrary.mockResolvedValue({ ok: true, data: [PHOTO] });
+    const user = userEvent.setup();
+    render(<SearchPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Ask" }));
+    await user.type(screen.getByLabelText("Ask your library"), "dog");
+    await user.click(screen.getAllByRole("button", { name: "Ask" })[1]!);
+
+    await user.click(await screen.findByRole("button", { name: "Search for these words instead" }));
+
+    expect(endpoints.searchLibrary).toHaveBeenCalledWith("lib-1", "dog");
+    expect(await screen.findByText("IMG_dog_beach.jpg")).toBeTruthy();
+  });
+});

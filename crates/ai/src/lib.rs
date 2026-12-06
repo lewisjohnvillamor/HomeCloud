@@ -16,6 +16,7 @@
 pub mod objects;
 pub mod ocr;
 pub mod profile;
+pub mod remote;
 
 pub use profile::{Capabilities, Profile};
 

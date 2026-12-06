@@ -384,7 +384,8 @@ export function parseInvitationPreview(value: unknown): InvitationPreview | unde
 
 /** A search hit: an item plus why it matched. */
 export type SearchResult = Item & {
-  matched: "name" | "content" | "name_and_content" | "objects";
+  /** `filters`: no words were asked for; it fits the kind and dates. */
+  matched: "name" | "content" | "name_and_content" | "objects" | "filters";
   /** Passage around a content match, marked with `<<` and `>>`. */
   snippet: string | null;
   /**
@@ -418,7 +419,8 @@ export function parseSearchResults(value: unknown): SearchResult[] | undefined {
         matched === "content" ||
         matched === "name_and_content" ||
         matched === "name" ||
-        matched === "objects"
+        matched === "objects" ||
+        matched === "filters"
           ? matched
           : "name",
       snippet: text(raw.snippet),
@@ -427,6 +429,38 @@ export function parseSearchResults(value: unknown): SearchResult[] | undefined {
   }
 
   return results;
+}
+
+/** What a remote model understood a question as. Shown, never hidden. */
+export type Understood = {
+  words: string;
+  kind: "any" | "photos" | "videos" | "documents";
+  /** `YYYY-MM-DD`, inclusive. */
+  from: string | null;
+  to: string | null;
+};
+
+/** An answer to a question: what was understood, and what matched it here. */
+export type AskAnswer = { understood: Understood; results: SearchResult[] };
+
+export function parseAskAnswer(value: unknown): AskAnswer | undefined {
+  const raw = record(value);
+  const understood = record(raw?.understood);
+  const results = parseSearchResults(raw?.results);
+  if (!raw || !understood || !results) {
+    return undefined;
+  }
+
+  const kind = understood.kind;
+  return {
+    understood: {
+      words: text(understood.words) ?? "",
+      kind: kind === "photos" || kind === "videos" || kind === "documents" ? kind : "any",
+      from: text(understood.from),
+      to: text(understood.to),
+    },
+    results,
+  };
 }
 
 /**
@@ -828,6 +862,14 @@ export type AiSettings = {
   pendingItems: number;
   /** Photos still to be looked at for what is in them. */
   objectsPending: number;
+  /** Whether the operator configured a remote model for asking. */
+  remoteAvailable: boolean;
+  /** Whether the owner said yes to sending questions to it. */
+  askRemote: boolean;
+  /** Who questions go to: never the key. */
+  remoteProvider: string | null;
+  remoteModel: string | null;
+  remoteHost: string | null;
 };
 
 function parseProfile(value: unknown): AiSettings["profile"] {
@@ -848,6 +890,11 @@ export function parseAiSettings(value: unknown): AiSettings | undefined {
     supportedProfile: parseProfile(raw.supported_profile),
     pendingItems: typeof raw.pending_items === "number" ? raw.pending_items : 0,
     objectsPending: typeof raw.objects_pending === "number" ? raw.objects_pending : 0,
+    remoteAvailable: raw.remote_available === true,
+    askRemote: raw.ask_remote === true,
+    remoteProvider: text(raw.remote_provider),
+    remoteModel: text(raw.remote_model),
+    remoteHost: text(raw.remote_host),
   };
 }
 

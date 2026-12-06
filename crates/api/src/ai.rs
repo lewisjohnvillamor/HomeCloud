@@ -45,11 +45,34 @@ pub struct AiSettingsView {
     /// How many photographs are waiting to be looked at for what is in
     /// them. Zero unless photo understanding is chosen and available.
     pub objects_pending: i64,
+    /// Whether the operator configured a remote model for asking.
+    pub remote_available: bool,
+    /// Whether the owner said yes to sending questions to it.
+    pub ask_remote: bool,
+    /// Who the questions go to, so the yes is an informed one: the
+    /// provider, the model and the host. Never the key.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote_provider: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote_model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote_host: Option<String>,
 }
 
+/// Either setting may be changed alone.
 #[derive(Debug, Deserialize)]
 pub struct AiSettingsRequest {
-    pub profile: String,
+    #[serde(default)]
+    pub profile: Option<String>,
+    #[serde(default)]
+    pub ask_remote: Option<bool>,
+}
+
+/// What a library has said yes to.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AiChoices {
+    pub profile: Profile,
+    pub ask_remote: bool,
 }
 
 /// `GET /api/v1/libraries/{library}/ai`
@@ -61,9 +84,9 @@ pub async fn read(
     let library = parse_library(&library)?;
     authorize(&state, user, library).await?;
 
-    let profile = profile_of(state.db(), library).await?;
+    let choices = choices_of(state.db(), library).await?;
 
-    Ok(Json(view(&state, library, profile).await))
+    Ok(Json(view(&state, library, choices).await))
 }
 
 /// `PUT /api/v1/libraries/{library}/ai`
@@ -76,20 +99,36 @@ pub async fn update(
     let library = parse_library(&library)?;
     require_owner(&state, user, library).await?;
 
-    let Some(profile) = Profile::parse(request.profile.trim()) else {
-        return Err(ApiError::bad_request(
-            "Choose one of: off, text, photos, people.",
-        ));
+    if request.profile.is_none() && request.ask_remote.is_none() {
+        return Err(ApiError::bad_request("Nothing to change."));
+    }
+    let current = choices_of(state.db(), library).await?;
+    let profile = match request.profile.as_deref() {
+        None => current.profile,
+        Some(raw) => Profile::parse(raw.trim())
+            .ok_or_else(|| ApiError::bad_request("Choose one of: off, text, photos, people."))?,
     };
+    let mut ask_remote = request.ask_remote.unwrap_or(current.ask_remote);
+    if ask_remote && state.remote().is_none() {
+        return Err(ApiError::conflict(
+            "No remote model is configured on this server. The operator sets one up first.",
+        ));
+    }
+    // Off means off: one switch stops everything AI, the remote half
+    // included.
+    if profile.is_off() && request.profile.is_some() {
+        ask_remote = false;
+    }
 
     sqlx::query(
-        "INSERT INTO ai_settings (library_id, profile, updated_by)
-         VALUES ($1, $2, $3)
+        "INSERT INTO ai_settings (library_id, profile, ask_remote, updated_by)
+         VALUES ($1, $2, $3, $4)
          ON CONFLICT (library_id)
-         DO UPDATE SET profile = $2, updated_by = $3, updated_at = now()",
+         DO UPDATE SET profile = $2, ask_remote = $3, updated_by = $4, updated_at = now()",
     )
     .bind(library.as_uuid())
     .bind(profile.as_str())
+    .bind(ask_remote)
     .bind(user.as_uuid())
     .execute(state.db())
     .await
@@ -102,26 +141,48 @@ pub async fn update(
     // wrote is derived: dropping it costs a rescan and nothing else, and
     // leaving it behind after someone said no would be the wrong answer
     // to the only question they asked.
-    if !profile.includes_objects() {
-        let removed = forget_labels(state.db(), library).await?;
-        if removed > 0 {
-            tracing::info!(
-                removed,
-                "photo understanding turned off and its labels removed"
-            );
+    // Only when the profile was what changed: flipping the asking switch
+    // alone is not a request to clear anything.
+    if request.profile.is_some() {
+        if !profile.includes_objects() {
+            let removed = forget_labels(state.db(), library).await?;
+            if removed > 0 {
+                tracing::info!(
+                    removed,
+                    "photo understanding turned off and its labels removed"
+                );
+            }
+        }
+        if profile.is_off() {
+            let removed = forget_derived(state.db(), library).await?;
+            tracing::info!(removed, "private AI turned off and its text removed");
+        } else {
+            tracing::info!(profile = profile.as_str(), "private AI turned on");
         }
     }
-    if profile.is_off() {
-        let removed = forget_derived(state.db(), library).await?;
-        tracing::info!(removed, "private AI turned off and its text removed");
-    } else {
-        tracing::info!(profile = profile.as_str(), "private AI turned on");
+    if ask_remote != current.ask_remote {
+        tracing::info!(ask_remote, "asking with a remote model changed");
     }
 
-    Ok(Json(view(&state, library, profile).await))
+    Ok(Json(
+        view(
+            &state,
+            library,
+            AiChoices {
+                profile,
+                ask_remote,
+            },
+        )
+        .await,
+    ))
 }
 
-async fn view(state: &AppState, library: LibraryId, profile: Profile) -> AiSettingsView {
+async fn view(state: &AppState, library: LibraryId, choices: AiChoices) -> AiSettingsView {
+    let AiChoices {
+        profile,
+        ask_remote,
+    } = choices;
+    let remote = state.remote();
     let capabilities = Capabilities::detect(state.objects().is_some()).await;
     let objects_pending = match state.objects() {
         Some(detector) if profile.includes_objects() => {
@@ -148,13 +209,23 @@ async fn view(state: &AppState, library: LibraryId, profile: Profile) -> AiSetti
             0
         },
         objects_pending,
+        remote_available: remote.is_some(),
+        ask_remote: ask_remote && remote.is_some(),
+        remote_provider: remote.map(|reader| reader.provider().label()),
+        remote_model: remote.map(|reader| reader.model().to_owned()),
+        remote_host: remote.map(|reader| reader.host()),
     }
 }
 
 /// What a library has turned on. Absent means off.
 pub async fn profile_of(pool: &PgPool, library: LibraryId) -> Result<Profile, ApiError> {
-    let stored: Option<String> =
-        sqlx::query_scalar("SELECT profile FROM ai_settings WHERE library_id = $1")
+    Ok(choices_of(pool, library).await?.profile)
+}
+
+/// Everything a library has said yes to. Absent means no to all of it.
+pub async fn choices_of(pool: &PgPool, library: LibraryId) -> Result<AiChoices, ApiError> {
+    let stored: Option<(String, bool)> =
+        sqlx::query_as("SELECT profile, ask_remote FROM ai_settings WHERE library_id = $1")
             .bind(library.as_uuid())
             .fetch_optional(pool)
             .await
@@ -164,8 +235,10 @@ pub async fn profile_of(pool: &PgPool, library: LibraryId) -> Result<Profile, Ap
             })?;
 
     Ok(stored
-        .as_deref()
-        .and_then(Profile::parse)
+        .map(|(profile, ask_remote)| AiChoices {
+            profile: Profile::parse(&profile).unwrap_or_default(),
+            ask_remote,
+        })
         .unwrap_or_default())
 }
 

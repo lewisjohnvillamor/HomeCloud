@@ -52,6 +52,7 @@ async fn run() -> anyhow::Result<()> {
     }
 
     let objects = load_object_model(&config).await;
+    let remote = question_reader(&config);
 
     let listener = TcpListener::bind(config.listen_addr).await?;
     let bound = listener.local_addr()?;
@@ -71,6 +72,7 @@ async fn run() -> anyhow::Result<()> {
             trusted_origins: config.trusted_origins.clone(),
             public_origin: config.public_origin.clone(),
             objects,
+            remote,
         },
     );
 
@@ -83,6 +85,37 @@ async fn run() -> anyhow::Result<()> {
         .await?;
 
     Ok(())
+}
+
+/// The remote question reader, when the operator configured one. Its key
+/// is never logged; the provider, model and host are, so an operator can
+/// see where questions would go.
+fn question_reader(
+    config: &ServerConfig,
+) -> Option<std::sync::Arc<homecloud_ai::remote::QuestionReader>> {
+    let remote = config.remote_ai.clone()?;
+    let insecure = remote.base_url.scheme() == "http";
+    match homecloud_ai::remote::QuestionReader::new(remote) {
+        Ok(reader) => {
+            tracing::info!(
+                provider = reader.provider().label(),
+                model = reader.model(),
+                host = %reader.host(),
+                "a remote model is configured for asking; each library owner decides whether to use it"
+            );
+            if insecure {
+                tracing::warn!(
+                    host = %reader.host(),
+                    "questions would be sent over plain http; use https unless the model runs on this machine or network"
+                );
+            }
+            Some(std::sync::Arc::new(reader))
+        }
+        Err(error) => {
+            tracing::warn!(error = %error, "asking is unavailable: the remote client could not be built");
+            None
+        }
+    }
 }
 
 /// Loads the model photo understanding uses, when one is configured.

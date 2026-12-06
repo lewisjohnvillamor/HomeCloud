@@ -10,6 +10,7 @@
 pub mod ai;
 pub mod albums;
 pub mod app;
+pub mod ask;
 pub mod auth;
 pub mod backup;
 pub mod bootstrap;

@@ -24,6 +24,11 @@ pub mod vars {
     pub const PUBLIC_ORIGIN: &str = "HOMECLOUD_PUBLIC_ORIGIN";
     pub const OBJECT_MODEL: &str = "HOMECLOUD_OBJECT_MODEL";
     pub const ONNXRUNTIME: &str = "HOMECLOUD_ONNXRUNTIME";
+    pub const REMOTE_AI_PROVIDER: &str = "HOMECLOUD_REMOTE_AI_PROVIDER";
+    pub const REMOTE_AI_KEY: &str = "HOMECLOUD_REMOTE_AI_KEY";
+    pub const REMOTE_AI_KEY_FILE: &str = "HOMECLOUD_REMOTE_AI_KEY_FILE";
+    pub const REMOTE_AI_MODEL: &str = "HOMECLOUD_REMOTE_AI_MODEL";
+    pub const REMOTE_AI_URL: &str = "HOMECLOUD_REMOTE_AI_URL";
 }
 
 const DEFAULT_LISTEN_ADDR: &str = "127.0.0.1:8080";
@@ -116,6 +121,9 @@ pub struct ServerConfig {
     /// Where the ONNX Runtime shared library is, when it is not where the
     /// platform's loader looks.
     pub onnxruntime: Option<PathBuf>,
+    /// A remote model the owner's own key pays for, used only to read a
+    /// question into search filters (ADR 0008). Absent is the default.
+    pub remote_ai: Option<homecloud_ai::remote::RemoteConfig>,
 }
 
 /// Where configuration values come from. Tests supply a map instead of
@@ -204,6 +212,7 @@ impl ServerConfig {
 
         let object_model = optional(source, vars::OBJECT_MODEL).map(PathBuf::from);
         let onnxruntime = optional(source, vars::ONNXRUNTIME).map(PathBuf::from);
+        let remote_ai = remote_ai(source)?;
 
         Ok(Self {
             listen_addr,
@@ -212,6 +221,7 @@ impl ServerConfig {
             public_origin,
             object_model,
             onnxruntime,
+            remote_ai,
             database: DatabaseConfig {
                 url: Secret(database_url),
                 max_connections,
@@ -220,6 +230,94 @@ impl ServerConfig {
             environment,
         })
     }
+}
+
+/// The remote question reader, if the operator configured one.
+///
+/// Validated as strictly as the rest: a key with no provider, or a
+/// provider with no key, is a mistake to report at startup rather than a
+/// feature that silently never works.
+fn remote_ai(
+    source: &impl ConfigSource,
+) -> Result<Option<homecloud_ai::remote::RemoteConfig>, ConfigError> {
+    use homecloud_ai::remote::{
+        ApiKey, Provider, RemoteConfig, DEFAULT_ANTHROPIC_MODEL, DEFAULT_ANTHROPIC_URL,
+        DEFAULT_OPENAI_URL,
+    };
+
+    let key = match optional(source, vars::REMOTE_AI_KEY) {
+        Some(key) => Some(key),
+        None => match optional(source, vars::REMOTE_AI_KEY_FILE) {
+            Some(path) => {
+                Some(
+                    std::fs::read_to_string(&path).map_err(|error| ConfigError::Invalid {
+                        name: vars::REMOTE_AI_KEY_FILE,
+                        reason: error.to_string(),
+                    })?,
+                )
+            }
+            None => None,
+        },
+    }
+    .and_then(ApiKey::new);
+
+    let Some(raw_provider) = optional(source, vars::REMOTE_AI_PROVIDER) else {
+        if key.is_some() || optional(source, vars::REMOTE_AI_MODEL).is_some() {
+            return Err(ConfigError::Missing(vars::REMOTE_AI_PROVIDER));
+        }
+        return Ok(None);
+    };
+    let provider = Provider::parse(&raw_provider).ok_or_else(|| ConfigError::Invalid {
+        name: vars::REMOTE_AI_PROVIDER,
+        reason: format!("expected `anthropic` or `openai`, got `{raw_provider}`"),
+    })?;
+
+    let explicit_url = optional(source, vars::REMOTE_AI_URL);
+    let base_url = explicit_url.clone().unwrap_or_else(|| {
+        match provider {
+            Provider::Anthropic => DEFAULT_ANTHROPIC_URL,
+            Provider::OpenAiCompatible => DEFAULT_OPENAI_URL,
+        }
+        .to_owned()
+    });
+    let invalid_url = |reason: String| ConfigError::Invalid {
+        name: vars::REMOTE_AI_URL,
+        reason,
+    };
+    let base_url = homecloud_ai::remote::Url::parse(&base_url)
+        .map_err(|error| invalid_url(error.to_string()))?;
+    if !matches!(base_url.scheme(), "http" | "https") || base_url.host_str().is_none() {
+        return Err(invalid_url("must be an http:// or https:// address".into()));
+    }
+    if !base_url.username().is_empty() || base_url.password().is_some() {
+        // Credentials in a URL end up in logs and error messages; the key
+        // has its own setting.
+        return Err(invalid_url(
+            "must not contain a user name or password; use the key setting".into(),
+        ));
+    }
+
+    let model = match (optional(source, vars::REMOTE_AI_MODEL), provider) {
+        (Some(model), _) => model,
+        (None, Provider::Anthropic) => DEFAULT_ANTHROPIC_MODEL.to_owned(),
+        (None, Provider::OpenAiCompatible) => {
+            return Err(ConfigError::Missing(vars::REMOTE_AI_MODEL))
+        }
+    };
+
+    // A local server (Ollama, LM Studio) may take no key; a hosted
+    // provider always does.
+    let key_optional = provider == Provider::OpenAiCompatible && explicit_url.is_some();
+    if key.is_none() && !key_optional {
+        return Err(ConfigError::Missing(vars::REMOTE_AI_KEY));
+    }
+
+    Ok(Some(RemoteConfig {
+        provider,
+        base_url,
+        model,
+        key,
+    }))
 }
 
 /// Treats a present-but-blank variable as absent: an empty value in a

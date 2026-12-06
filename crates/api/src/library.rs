@@ -408,6 +408,15 @@ pub async fn search(
             ApiError::dependency_unavailable("database")
         })?;
 
+    Ok(Json(result_views(&state, library, &hits).await?))
+}
+
+/// Search hits as the interface shows them, in the order they ranked.
+pub(crate) async fn result_views(
+    state: &AppState,
+    library: LibraryId,
+    hits: &[homecloud_search::Hit],
+) -> Result<Vec<SearchResultView>, ApiError> {
     // The ranking happened in the query that produced these ids; loading
     // the items must not reorder them.
     let ids: Vec<_> = hits.iter().map(|hit| hit.item).collect();
@@ -415,23 +424,22 @@ pub async fn search(
         .await
         .map_err(catalog_error)?;
 
-    Ok(Json(
-        items
-            .iter()
-            .zip(hits.iter())
-            .map(|(item, hit)| SearchResultView {
-                item: ItemView::from(item),
-                matched: match hit.kind {
-                    homecloud_search::MatchKind::Name => "name",
-                    homecloud_search::MatchKind::Content => "content",
-                    homecloud_search::MatchKind::NameAndContent => "name_and_content",
-                    homecloud_search::MatchKind::Objects => "objects",
-                },
-                snippet: hit.snippet.clone(),
-                objects: hit.objects.clone(),
-            })
-            .collect(),
-    ))
+    Ok(items
+        .iter()
+        .zip(hits.iter())
+        .map(|(item, hit)| SearchResultView {
+            item: ItemView::from(item),
+            matched: match hit.kind {
+                homecloud_search::MatchKind::Name => "name",
+                homecloud_search::MatchKind::Content => "content",
+                homecloud_search::MatchKind::NameAndContent => "name_and_content",
+                homecloud_search::MatchKind::Objects => "objects",
+                homecloud_search::MatchKind::Filters => "filters",
+            },
+            snippet: hit.snippet.clone(),
+            objects: hit.objects.clone(),
+        })
+        .collect())
 }
 
 #[derive(Debug, serde::Serialize)]

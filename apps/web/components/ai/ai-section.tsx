@@ -52,10 +52,14 @@ export function AiSection({ library, isOwner }: { library: string; isOwner: bool
   const { state, reload } = useAsyncData<AiSettings>(load);
 
   async function onChoose(profile: AiSettings["profile"]) {
+    await change({ profile });
+  }
+
+  async function change(update: { profile?: AiSettings["profile"]; ask_remote?: boolean }) {
     setBusy(true);
     setProblem(null);
 
-    const result = await updateAiSettings(library, profile);
+    const result = await updateAiSettings(library, update);
     if (!result.ok) {
       setProblem(result.problem);
     }
@@ -154,6 +158,13 @@ export function AiSection({ library, isOwner }: { library: string; isOwner: bool
         </p>
       ) : null}
 
+      <RemoteAsking
+        settings={settings}
+        busy={busy}
+        isOwner={isOwner}
+        onChange={(askRemote) => void change({ ask_remote: askRemote })}
+      />
+
       {!isOwner ? (
         <p className={styles.notice}>Only the library owner can change this.</p>
       ) : null}
@@ -165,5 +176,68 @@ export function AiSection({ library, isOwner }: { library: string; isOwner: bool
         rather than arriving switched on.
       </p>
     </>
+  );
+}
+
+/**
+ * Asking with the owner's own key (ADR 0008).
+ *
+ * The one place a question leaves this server, so the choice names
+ * exactly where it goes and exactly what goes: the question and today's
+ * date, nothing from the library.
+ */
+function RemoteAsking({
+  settings,
+  busy,
+  isOwner,
+  onChange,
+}: {
+  settings: AiSettings;
+  busy: boolean;
+  isOwner: boolean;
+  onChange: (askRemote: boolean) => void;
+}) {
+  if (!settings.remoteAvailable) {
+    return (
+      <p className={styles.notice}>
+        Asking in plain language with your own AI key is not set up on this server. The
+        administrator can add an Anthropic or OpenAI-compatible key; the README explains
+        how. Search works fully without it.
+      </p>
+    );
+  }
+
+  const where = `${settings.remoteProvider ?? "the provider"} (${settings.remoteModel ?? "its model"}) at ${settings.remoteHost ?? "its address"}`;
+
+  return (
+    <section className={styles.remote} aria-labelledby="remote-asking-title">
+      <h3 id="remote-asking-title" className={styles.remoteTitle}>
+        Ask in plain language, with your own key
+      </h3>
+      <p className={styles.remoteDetail}>
+        Lets anyone in this library type a question in Search, such as “photos of the dog
+        last summer”. <strong>The question leaves this server:</strong> it is sent to{" "}
+        {where}, with today’s date, and paid for by this server’s key. No file, file name,
+        folder or photo is sent. The provider turns it into a search, which runs here.
+        Their own terms decide how long they keep the question.
+      </p>
+      <button
+        type="button"
+        className={styles.choice}
+        aria-pressed={settings.askRemote ? "true" : "false"}
+        data-chosen={settings.askRemote ? "true" : undefined}
+        disabled={busy || !isOwner}
+        onClick={() => onChange(!settings.askRemote)}
+      >
+        <span className={styles.choiceLabel}>
+          Send questions to {settings.remoteProvider ?? "the provider"}
+        </span>
+        <span className={styles.choiceDetail}>
+          {settings.askRemote
+            ? "On. Press again to stop. Nothing was kept from the questions, so there is nothing to delete."
+            : "Off. Nothing is sent until this is pressed."}
+        </span>
+      </button>
+    </section>
   );
 }

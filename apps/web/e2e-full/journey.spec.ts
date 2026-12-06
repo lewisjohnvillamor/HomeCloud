@@ -1085,6 +1085,72 @@ test("a photo that recorded where it was taken appears on the map", async ({ bro
   await owner.close();
 });
 
+test("asking with the owner's key sends only the question, and is off until turned on", async ({
+  browser,
+}) => {
+  const { owner, ownerPage } = await signedInPage(browser, "placeholder.txt");
+
+  // A document whose name is private and must not leave the server.
+  await ownerPage
+    .getByLabel("Choose files to upload")
+    .setInputFiles(tempFile("gazebo plans for Rosewood Lane.txt", "Posts, then the roof."));
+  await expect(
+    ownerPage.getByRole("row").filter({ hasText: "gazebo plans for Rosewood Lane.txt" }),
+  ).toBeVisible();
+
+  // Configured by the operator, but not offered in Search until the
+  // owner says yes.
+  await ownerPage.goto("/search");
+  await expect(ownerPage.getByRole("searchbox", { name: "Search your library" })).toBeVisible();
+  await expect(ownerPage.getByRole("button", { name: "Ask", exact: true })).toHaveCount(0);
+
+  await ownerPage.goto("/more");
+  const ai = ownerPage.getByRole("region", { name: "Private AI" });
+  // The yes is an informed one: where questions go, and what goes.
+  await expect(ai).toContainText("The question leaves this server");
+  await expect(ai).toContainText("127.0.0.1");
+  const send = ai.getByRole("button", { name: /^Send questions to Anthropic/ });
+  await expect(send).toHaveAttribute("aria-pressed", "false");
+  await send.click();
+  await expect(send).toHaveAttribute("aria-pressed", "true");
+
+  await ownerPage.goto("/search");
+  await ownerPage.getByRole("button", { name: "Ask", exact: true }).click();
+  await ownerPage
+    .getByRole("searchbox", { name: "Ask your library" })
+    .fill("where are my documents about the gazebo");
+  await ownerPage.getByRole("button", { name: "Ask", exact: true }).last().click();
+
+  await expect(ownerPage.getByRole("status").filter({ hasText: "Understood as" })).toContainText(
+    "Documents",
+  );
+  await expect(
+    ownerPage.getByRole("listitem").filter({ hasText: "gazebo plans for Rosewood Lane.txt" }),
+  ).toBeVisible();
+
+  // What the provider actually received: the question, and nothing from
+  // the library.
+  const received: string[] = await (
+    await ownerPage.request.get(
+      `http://127.0.0.1:${process.env.FAKE_REMOTE_AI_PORT ?? 8091}/received`,
+    )
+  ).json();
+  const sent = received.join("\n");
+  expect(sent).toContain("where are my documents about the gazebo");
+  expect(sent).not.toContain("Rosewood");
+  expect(sent).not.toContain("placeholder");
+
+  // One press stops it, and Search goes back to words only.
+  await ownerPage.goto("/more");
+  await ai.getByRole("button", { name: /^Send questions to Anthropic/ }).click();
+  await expect(ai.getByRole("button", { name: /^Send questions to Anthropic/ })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+
+  await owner.close();
+});
+
 test("private AI is off until it is switched on, and can be switched back", async ({
   browser,
 }) => {

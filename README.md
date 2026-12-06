@@ -107,6 +107,18 @@ choosing a different object model.
 - A server without the tools installed says so, instead of offering a switch
   that does nothing.
 
+**Ask in plain language, with your own key (optional)**
+- Bring an Anthropic or OpenAI-compatible key (OpenAI, OpenRouter, Groq, or a
+  local Ollama or LM Studio), and Search gains an **Ask** mode: "photos of the
+  dog last summer", "videos from Christmas".
+- Only the question and today's date are sent. Files, names, folders and photos
+  are never sent. The model turns the question into a search that runs on your
+  server, and the page shows what it understood.
+- Off until the operator adds a key *and* the library owner turns it on. The
+  key lives in the server's environment, never in the database or a backup. See
+  [the install guide](deploy/README.md#asking-in-plain-language-with-your-own-key)
+  and ADR 0008.
+
 **Accounts and security**
 - Argon2id passwords, passkeys (when `HOMECLOUD_PUBLIC_ORIGIN` is set), and a
   recovery code shown once at setup, because there is no email reset on a
@@ -136,7 +148,8 @@ domain; `scripts/fetch-demo-library.sh` downloads the same set (see
 [Try it with demo photos](#try-it-with-demo-photos)).
 
 **Not built yet:** open-ended semantic search ("sunset by the lake"), faces and
-people, Ask Your Library, video transcoding for playback, offline sync, WebDAV,
+people, answers written by a model (Ask turns a question into a search; it does
+not read your files), video transcoding for playback, offline sync, WebDAV,
 OIDC sign-in, ARM (Raspberry Pi) images, and native packages without Docker.
 See `ROADMAP.md`.
 
@@ -198,6 +211,10 @@ All settings are environment variables, documented in `.env.example`:
 | `HOMECLOUD_DATABASE_MAX_CONNECTIONS` | `8` | Pool size, 1–128 |
 | `HOMECLOUD_OBJECT_MODEL` | — | Object model file, for photo understanding |
 | `HOMECLOUD_ONNXRUNTIME` | system loader | ONNX Runtime library, if not installed system-wide |
+| `HOMECLOUD_REMOTE_AI_PROVIDER` | — | `anthropic` or `openai`, to let owners turn on Ask (ADR 0008) |
+| `HOMECLOUD_REMOTE_AI_KEY` / `_KEY_FILE` | — | The provider key, or a file holding it |
+| `HOMECLOUD_REMOTE_AI_MODEL` | `claude-opus-5-5` for Anthropic | Required for `openai` |
+| `HOMECLOUD_REMOTE_AI_URL` | the provider's API | For OpenRouter, Groq, or a local server |
 
 `HOMECLOUD_API_ORIGIN` is read when the web app is *built*: `next build` bakes
 the proxy rules in. Behind a real reverse proxy that serves both apps from one

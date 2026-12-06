@@ -11,6 +11,8 @@ import { defineConfig, devices } from "@playwright/test";
  */
 const webPort = Number(process.env.PLAYWRIGHT_WEB_PORT ?? 3101);
 const apiPort = Number(process.env.PLAYWRIGHT_API_PORT ?? 8081);
+// A stand-in remote model, so asking is exercised without a real key.
+const fakeRemotePort = Number(process.env.FAKE_REMOTE_AI_PORT ?? 8091);
 // `localhost` rather than an IP: WebAuthn binds credentials to a domain,
 // and an IP address is not a valid relying-party id.
 const baseURL = `http://localhost:${webPort}`;
@@ -37,6 +39,12 @@ export default defineConfig({
   ],
   webServer: [
     {
+      command: "node e2e-full/fake-remote-ai.mjs",
+      url: `http://127.0.0.1:${fakeRemotePort}/`,
+      reuseExistingServer: false,
+      env: { FAKE_REMOTE_AI_PORT: String(fakeRemotePort) },
+    },
+    {
       command: "cargo run --quiet --bin homecloud-api",
       cwd: "../..",
       url: `${apiOrigin}/health/ready`,
@@ -51,6 +59,9 @@ export default defineConfig({
         // Passkeys are bound to an origin, so the journeys need the one
         // the browser actually visits.
         HOMECLOUD_PUBLIC_ORIGIN: baseURL,
+        HOMECLOUD_REMOTE_AI_PROVIDER: "anthropic",
+        HOMECLOUD_REMOTE_AI_URL: `http://127.0.0.1:${fakeRemotePort}`,
+        HOMECLOUD_REMOTE_AI_KEY: "sk-journey-test-key",
         RUST_LOG: "warn,homecloud_api=info",
       },
     },

@@ -157,3 +157,135 @@ fn a_blank_model_path_is_no_model() {
 
     assert_eq!(config.object_model, None);
 }
+
+// Bring-your-own-key question reading (ADR 0008).
+
+#[test]
+fn no_remote_provider_is_the_default() {
+    let config = ServerConfig::from_source(&minimal()).expect("valid config");
+    assert!(config.remote_ai.is_none());
+}
+
+#[test]
+fn anthropic_needs_only_a_key() {
+    let mut env = minimal();
+    env.insert(vars::REMOTE_AI_PROVIDER.into(), "anthropic".into());
+    env.insert(vars::REMOTE_AI_KEY.into(), "sk-ant-secret-value".into());
+
+    let config = ServerConfig::from_source(&env).expect("valid config");
+    let remote = config.remote_ai.expect("configured");
+
+    assert_eq!(remote.provider, homecloud_ai::remote::Provider::Anthropic);
+    assert_eq!(remote.model, "claude-opus-5-5");
+    assert_eq!(remote.base_url.as_str(), "https://api.anthropic.com/");
+    assert!(
+        !format!("{remote:?}").contains("sk-ant-secret-value"),
+        "the key must never print"
+    );
+}
+
+#[test]
+fn anthropic_without_a_key_refuses_to_start() {
+    let mut env = minimal();
+    env.insert(vars::REMOTE_AI_PROVIDER.into(), "anthropic".into());
+
+    let error = ServerConfig::from_source(&env).expect_err("a key is required");
+    assert_eq!(error, ConfigError::Missing(vars::REMOTE_AI_KEY));
+}
+
+#[test]
+fn a_key_without_a_provider_is_a_mistake_not_a_guess() {
+    let mut env = minimal();
+    env.insert(vars::REMOTE_AI_KEY.into(), "sk-something".into());
+
+    let error = ServerConfig::from_source(&env).expect_err("which provider?");
+    assert_eq!(error, ConfigError::Missing(vars::REMOTE_AI_PROVIDER));
+}
+
+#[test]
+fn the_key_can_come_from_a_secret_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("key");
+    std::fs::write(&file, "sk-from-file\n").unwrap();
+
+    let mut env = minimal();
+    env.insert(vars::REMOTE_AI_PROVIDER.into(), "anthropic".into());
+    env.insert(
+        vars::REMOTE_AI_KEY_FILE.into(),
+        file.to_string_lossy().into_owned(),
+    );
+
+    assert!(ServerConfig::from_source(&env)
+        .expect("valid")
+        .remote_ai
+        .is_some());
+}
+
+#[test]
+fn an_openai_compatible_provider_must_name_its_model() {
+    let mut env = minimal();
+    env.insert(vars::REMOTE_AI_PROVIDER.into(), "openai".into());
+    env.insert(vars::REMOTE_AI_KEY.into(), "sk-openai".into());
+
+    let error = ServerConfig::from_source(&env).expect_err("model required");
+    assert_eq!(error, ConfigError::Missing(vars::REMOTE_AI_MODEL));
+}
+
+#[test]
+fn a_local_server_needs_no_key() {
+    let mut env = minimal();
+    env.insert(vars::REMOTE_AI_PROVIDER.into(), "openai".into());
+    env.insert(vars::REMOTE_AI_URL.into(), "http://ollama:11434/v1".into());
+    env.insert(vars::REMOTE_AI_MODEL.into(), "llama3.2".into());
+
+    let remote = ServerConfig::from_source(&env)
+        .expect("valid")
+        .remote_ai
+        .expect("configured");
+    assert_eq!(remote.base_url.host_str(), Some("ollama"));
+    assert!(remote.key.is_none());
+}
+
+#[test]
+fn openai_itself_still_needs_a_key() {
+    let mut env = minimal();
+    env.insert(vars::REMOTE_AI_PROVIDER.into(), "openai".into());
+    env.insert(vars::REMOTE_AI_MODEL.into(), "gpt-test".into());
+
+    assert_eq!(
+        ServerConfig::from_source(&env).expect_err("key required"),
+        ConfigError::Missing(vars::REMOTE_AI_KEY)
+    );
+}
+
+#[test]
+fn provider_addresses_are_web_addresses_only() {
+    for bad in [
+        "ftp://example.com",
+        "not a url",
+        "https://user:pass@example.com",
+    ] {
+        let mut env = minimal();
+        env.insert(vars::REMOTE_AI_PROVIDER.into(), "anthropic".into());
+        env.insert(vars::REMOTE_AI_KEY.into(), "sk".into());
+        env.insert(vars::REMOTE_AI_URL.into(), bad.into());
+        assert!(
+            matches!(
+                ServerConfig::from_source(&env),
+                Err(ConfigError::Invalid { .. })
+            ),
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn an_unknown_provider_is_rejected() {
+    let mut env = minimal();
+    env.insert(vars::REMOTE_AI_PROVIDER.into(), "gemini".into());
+    env.insert(vars::REMOTE_AI_KEY.into(), "k".into());
+    assert!(matches!(
+        ServerConfig::from_source(&env),
+        Err(ConfigError::Invalid { .. })
+    ));
+}

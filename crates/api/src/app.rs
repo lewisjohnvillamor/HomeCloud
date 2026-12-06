@@ -18,8 +18,8 @@ use crate::ratelimit::AttemptLimiter;
 use crate::scanjob::ScanRegistry;
 use crate::security::OriginPolicy;
 use crate::{
-    ai, albums, auth, backup, bootstrap, health, items, library, members, observability, passkeys,
-    recovery, requests, security, shares, thumbnails, transfers, tv, uploads, versions,
+    ai, albums, ask, auth, backup, bootstrap, health, items, library, members, observability,
+    passkeys, recovery, requests, security, shares, thumbnails, transfers, tv, uploads, versions,
 };
 
 /// Everything a handler is allowed to reach. Cheap to clone: the pool is
@@ -38,6 +38,8 @@ struct Inner {
     login_attempts: AttemptLimiter,
     scans: Arc<ScanRegistry>,
     objects: Option<Arc<homecloud_ai::objects::ObjectDetector>>,
+    remote: Option<Arc<homecloud_ai::remote::QuestionReader>>,
+    ask_limiter: crate::ask::AskLimiter,
     passkeys: Option<homecloud_auth::PasskeyService>,
     ceremonies: Ceremonies,
     share_unlocks: shares::ShareUnlocks,
@@ -61,6 +63,9 @@ pub struct AppSettings {
     /// The object model, loaded at startup when the operator installed
     /// one. `None` means photo understanding is unavailable here.
     pub objects: Option<Arc<homecloud_ai::objects::ObjectDetector>>,
+    /// The remote model questions may be sent to, when the operator
+    /// configured one (ADR 0008). Each library owner still decides.
+    pub remote: Option<Arc<homecloud_ai::remote::QuestionReader>>,
 }
 
 impl AppSettings {
@@ -72,6 +77,7 @@ impl AppSettings {
             trusted_origins: Vec::new(),
             public_origin: None,
             objects: None,
+            remote: None,
         }
     }
 }
@@ -113,6 +119,8 @@ impl AppState {
                 login_attempts: AttemptLimiter::new(),
                 scans: Arc::new(ScanRegistry::new(settings.objects.clone())),
                 objects: settings.objects,
+                remote: settings.remote,
+                ask_limiter: crate::ask::AskLimiter::new(),
                 passkeys,
                 ceremonies: Ceremonies::new(),
                 share_unlocks: shares::ShareUnlocks::new(),
@@ -152,6 +160,15 @@ impl AppState {
     /// on this server.
     pub fn objects(&self) -> Option<&Arc<homecloud_ai::objects::ObjectDetector>> {
         self.inner.objects.as_ref()
+    }
+
+    /// The remote question reader, or `None` when none is configured.
+    pub fn remote(&self) -> Option<&Arc<homecloud_ai::remote::QuestionReader>> {
+        self.inner.remote.as_ref()
+    }
+
+    pub fn ask_limiter(&self) -> &crate::ask::AskLimiter {
+        &self.inner.ask_limiter
     }
 
     pub fn origin_policy(&self) -> &OriginPolicy {
@@ -223,6 +240,7 @@ pub fn router(state: AppState) -> Router {
             get(library::memories),
         )
         .route("/api/v1/libraries/{library}/search", get(library::search))
+        .route("/api/v1/libraries/{library}/ask", post(ask::ask))
         .route("/api/v1/libraries/{library}/trash", get(library::trash))
         .route(
             "/api/v1/libraries/{library}/scan",

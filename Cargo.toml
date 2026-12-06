@@ -65,6 +65,10 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 webauthn-rs = { version = "0.5", features = ["danger-allow-state-serialisation"] }
 url = "2"
+# Only for the optional remote question reader (ADR 0008). No bundled crypto
+# backend: it shares ring with the database driver.
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "http2"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # ONNX Runtime, loaded from a shared library at runtime rather than linked:
 # a deployment without it builds, starts, and reports the capability absent.
 # `api-20` is the oldest runtime accepted (1.20), so an operator who must pin
