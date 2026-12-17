@@ -130,6 +130,19 @@ pub async fn remove_member(
 
     let member = uuid::Uuid::parse_str(&member).map_err(|_| ApiError::not_found())?;
 
+    let failed = |error: sqlx::Error| {
+        tracing::warn!(error = %error, "member removal failed");
+        ApiError::dependency_unavailable("database")
+    };
+
+    // Ending the membership ends everything that stood in for it, in the
+    // same transaction: a removed member's account survives, and the
+    // links, screens and half-finished uploads they set up do not ask
+    // for a session. Left alone, a shared link kept serving, a TV they
+    // approved kept reading every photo, and they could sign back in and
+    // finish writing an upload into the library.
+    let mut transaction = state.db().begin().await.map_err(failed)?;
+
     // The owner cannot be removed — the domain says so, and the query
     // says so too, so neither layer alone can be talked out of it.
     let removed = sqlx::query(
@@ -138,17 +151,36 @@ pub async fn remove_member(
     )
     .bind(library.as_uuid())
     .bind(member)
-    .execute(state.db())
+    .execute(&mut *transaction)
     .await
-    .map_err(|error| {
-        tracing::warn!(error = %error, "member removal failed");
-        ApiError::dependency_unavailable("database")
-    })?
+    .map_err(failed)?
     .rows_affected();
 
     if removed == 0 {
         return Err(ApiError::not_found());
     }
+
+    for statement in [
+        "UPDATE shares SET revoked_at = now()
+         WHERE library_id = $1 AND created_by = $2 AND revoked_at IS NULL",
+        "UPDATE upload_requests SET revoked_at = now()
+         WHERE library_id = $1 AND created_by = $2 AND revoked_at IS NULL",
+        "UPDATE tv_devices SET revoked_at = now()
+         WHERE library_id = $1 AND approved_by = $2 AND revoked_at IS NULL",
+        // Expired rather than deleted, so the sweep that removes an
+        // abandoned upload's staged bytes removes these too.
+        "UPDATE upload_sessions SET expires_at = now()
+         WHERE library_id = $1 AND created_by = $2 AND completed_at IS NULL",
+    ] {
+        sqlx::query(statement)
+            .bind(library.as_uuid())
+            .bind(member)
+            .execute(&mut *transaction)
+            .await
+            .map_err(failed)?;
+    }
+
+    transaction.commit().await.map_err(failed)?;
 
     // Access ends now, not when their session happens to expire.
     if let Err(error) =

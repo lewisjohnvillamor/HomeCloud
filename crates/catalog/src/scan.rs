@@ -159,10 +159,17 @@ pub async fn reconcile(
 
 /// HomeCloud's own directories live inside the root so everything a user
 /// owns stays in one place, but they are not library content.
+///
+/// Without regard to case, matching the API's check: on a
+/// case-insensitive volume ".HOMECLOUD-TRASH" is the trash.
 fn is_reserved(entry: &Entry, depth: usize) -> bool {
     depth == 0
-        && matches!(
-            entry.name.as_str(),
-            TRASH_DIRECTORY | UPLOAD_DIRECTORY | DERIVATIVES_DIRECTORY | VERSIONS_DIRECTORY
-        )
+        && [
+            TRASH_DIRECTORY,
+            UPLOAD_DIRECTORY,
+            DERIVATIVES_DIRECTORY,
+            VERSIONS_DIRECTORY,
+        ]
+        .iter()
+        .any(|reserved| reserved.eq_ignore_ascii_case(&entry.name))
 }

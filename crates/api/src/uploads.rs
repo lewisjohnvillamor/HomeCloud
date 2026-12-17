@@ -385,7 +385,14 @@ async fn load(state: &AppState, user: UserId, id: &str) -> Result<Session, ApiEr
             "SELECT id, library_id, destination_path, declared_size, staging_name, expires_at
              FROM upload_sessions
              WHERE id = $1 AND created_by = $2
-               AND completed_at IS NULL AND expires_at > now()",
+               AND completed_at IS NULL AND expires_at > now()
+               -- Still a member: an upload begun before removal must not
+               -- be finishable after it.
+               AND EXISTS (
+                   SELECT 1 FROM library_members m
+                   WHERE m.library_id = upload_sessions.library_id
+                     AND m.user_id = upload_sessions.created_by
+               )",
         )
         .bind(id)
         .bind(user.as_uuid())

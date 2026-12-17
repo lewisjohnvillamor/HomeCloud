@@ -342,6 +342,98 @@ async fn a_removed_member_loses_access_immediately() {
 }
 
 #[tokio::test]
+async fn a_removed_member_keeps_no_way_back_in() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let library = signed_in_library(&app).await;
+    let uploaded = app.upload(&library, "family.txt", b"contents").await;
+    let item = uploaded.json()["id"].as_str().expect("id").to_owned();
+    let token = invite(&app, &library).await;
+    accept_as(&app, &token, "Grace").await;
+    let grace_id = app.get("/api/v1/session").await.json()["user_id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+
+    // Before she is removed, Grace sets up three ways of reaching the
+    // library that do not depend on her session.
+    let share = app
+        .post_json(&format!("/api/v1/items/{item}/shares"), json!({}))
+        .await;
+    let share_token = share.json()["token"].as_str().expect("token").to_owned();
+    let upload = app
+        .post_json(
+            "/api/v1/uploads",
+            json!({ "library_id": library, "path": "big.bin", "size_bytes": 10 }),
+        )
+        .await;
+    let upload_id = upload.json()["id"].as_str().expect("id").to_owned();
+    sqlx::query(
+        "INSERT INTO tv_devices (library_id, approved_by, token_hash, name)
+         VALUES ($1, $2, '\\x01', 'Grace''s screen')",
+    )
+    .bind(uuid::Uuid::parse_str(&library).expect("uuid"))
+    .bind(uuid::Uuid::parse_str(&grace_id).expect("uuid"))
+    .execute(&app.db.pool)
+    .await
+    .expect("a screen Grace approved");
+
+    // The owner removes her.
+    app.forget_session();
+    app.post_json(
+        "/api/v1/auth/login",
+        json!({"display_name": "Ada", "password": "correct horse battery staple"}),
+    )
+    .await;
+    let removed = app
+        .delete(&format!("/api/v1/libraries/{library}/members/{grace_id}"))
+        .await;
+    assert_eq!(removed.status, StatusCode::NO_CONTENT);
+
+    // The link she made no longer opens.
+    app.forget_session();
+    let opened = app.get(&format!("/api/v1/public/{share_token}")).await;
+    assert_eq!(opened.status, StatusCode::NOT_FOUND, "{}", opened.text());
+
+    // Her account still exists, but signing back in does not let her
+    // finish writing into the library.
+    app.post_json(
+        "/api/v1/auth/login",
+        json!({"display_name": "Grace", "password": "a perfectly good passphrase"}),
+    )
+    .await;
+    let appended = app
+        .send(
+            axum::http::Request::builder()
+                .method("PATCH")
+                .uri(format!("/api/v1/uploads/{upload_id}?offset=0"))
+                .header(axum::http::header::CONTENT_TYPE, "application/octet-stream")
+                .body(axum::body::Body::from(vec![0u8; 10]))
+                .expect("valid request"),
+        )
+        .await;
+    assert_eq!(
+        appended.status,
+        StatusCode::NOT_FOUND,
+        "{}",
+        appended.text()
+    );
+
+    // And the screen she approved is switched off.
+    let live_screens: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM tv_devices WHERE approved_by = $1 AND revoked_at IS NULL",
+    )
+    .bind(uuid::Uuid::parse_str(&grace_id).expect("uuid"))
+    .fetch_one(&app.db.pool)
+    .await
+    .expect("count");
+    assert_eq!(live_screens, 0);
+
+    app.cleanup().await;
+}
+
+#[tokio::test]
 async fn members_can_see_who_else_is_in_the_library() {
     let Some(app) = TestApp::create().await else {
         return;

@@ -120,8 +120,13 @@ pub struct CreateShareRequest {
 #[derive(Debug, Serialize)]
 pub struct ShareView {
     pub id: String,
+    /// Empty for a link to an album, which is not an item.
     pub item_id: String,
+    /// The item's name, or the album's for a link to an album.
     pub item_name: String,
+    /// Set for a link to an album.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album_id: Option<String>,
     pub created_at: String,
     pub expires_at: Option<String>,
     pub access_count: i64,
@@ -218,6 +223,7 @@ pub async fn create(
     tracing::info!(item = %item.id, "share link created");
 
     Ok(Json(ShareView {
+        album_id: None,
         id: row.0.to_string(),
         item_id: item.id.to_string(),
         item_name: item.name,
@@ -264,6 +270,7 @@ pub async fn list_for_item(
         rows.into_iter()
             .map(
                 |(id, created_at, expires_at, access_count, protected)| ShareView {
+                    album_id: None,
                     id: id.to_string(),
                     item_id: item.id.to_string(),
                     item_name: item.name.clone(),
@@ -328,7 +335,8 @@ pub async fn list_for_library(
     /// One row of the library-wide share listing.
     type LibraryShareRow = (
         uuid::Uuid,
-        uuid::Uuid,
+        Option<uuid::Uuid>,
+        Option<uuid::Uuid>,
         String,
         OffsetDateTime,
         Option<OffsetDateTime>,
@@ -336,13 +344,18 @@ pub async fn list_for_library(
         bool,
     );
 
+    // Links to albums too: an inner join on items left them out, and a
+    // link whose creation response was lost could then never be found to
+    // revoke.
     let rows: Vec<LibraryShareRow> = sqlx::query_as(
-        "SELECT s.id, s.item_id, i.name, s.created_at, s.expires_at, s.access_count,
-                    s.password_hash IS NOT NULL
-             FROM shares s
-             JOIN items i ON i.id = s.item_id
-             WHERE s.library_id = $1 AND s.revoked_at IS NULL
-             ORDER BY s.created_at DESC",
+        "SELECT s.id, s.item_id, s.album_id, COALESCE(i.name, a.name, ''),
+                s.created_at, s.expires_at, s.access_count,
+                s.password_hash IS NOT NULL
+         FROM shares s
+         LEFT JOIN items i ON i.id = s.item_id
+         LEFT JOIN albums a ON a.id = s.album_id
+         WHERE s.library_id = $1 AND s.revoked_at IS NULL
+         ORDER BY s.created_at DESC",
     )
     .bind(library.as_uuid())
     .fetch_all(state.db())
@@ -355,17 +368,25 @@ pub async fn list_for_library(
     Ok(Json(
         rows.into_iter()
             .map(
-                |(id, item_id, item_name, created_at, expires_at, access_count, protected)| {
-                    ShareView {
-                        id: id.to_string(),
-                        item_id: item_id.to_string(),
-                        item_name,
-                        created_at: rfc3339(created_at),
-                        expires_at: expires_at.map(rfc3339),
-                        access_count,
-                        protected,
-                        token: None,
-                    }
+                |(
+                    id,
+                    item_id,
+                    album_id,
+                    item_name,
+                    created_at,
+                    expires_at,
+                    access_count,
+                    protected,
+                )| ShareView {
+                    id: id.to_string(),
+                    item_id: item_id.map(|id| id.to_string()).unwrap_or_default(),
+                    item_name,
+                    album_id: album_id.map(|id| id.to_string()),
+                    created_at: rfc3339(created_at),
+                    expires_at: expires_at.map(rfc3339),
+                    access_count,
+                    protected,
+                    token: None,
                 },
             )
             .collect(),
@@ -885,6 +906,7 @@ pub async fn create_for_album(
         id: row.0.to_string(),
         item_id: album.to_string(),
         item_name: name,
+        album_id: Some(album.to_string()),
         created_at: rfc3339(row.1),
         expires_at: expires_at.map(rfc3339),
         access_count: 0,
