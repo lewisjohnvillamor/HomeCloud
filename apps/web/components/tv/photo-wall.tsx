@@ -1,14 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  contentUrl,
-  fetchMemories,
-  fetchTvMemories,
-  thumbnailUrl,
-  tvContentUrl,
-  tvThumbnailUrl,
-} from "@/lib/api/endpoints";
+import { fetchMemories, fetchTvMemories, thumbnailUrl, tvThumbnailUrl } from "@/lib/api/endpoints";
 import type { ApiResult } from "@/lib/api/client";
 import type { Item, MemoryGroup } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
@@ -66,7 +59,13 @@ const DRIFT_POSITIONS = [
 export type WallSource = {
   memories: (signal: AbortSignal) => Promise<ApiResult<MemoryGroup[]>>;
   thumbnail: (item: string) => string;
-  content: (item: string) => string;
+  /**
+   * What the slideshow and the photo frame show: a large generated
+   * picture, never the original. An original can be a 40 MB file a TV
+   * browser stalls on, a HEIC it cannot show, or a video, which an
+   * `<img>` cannot play.
+   */
+  display: (item: string) => string;
 };
 
 /** A signed-in browser showing the TV view. */
@@ -74,7 +73,7 @@ export function sessionSource(library: string): WallSource {
   return {
     memories: (signal) => fetchMemories(library, { signal }),
     thumbnail: (item) => thumbnailUrl(item, "medium"),
-    content: (item) => contentUrl(item),
+    display: (item) => thumbnailUrl(item, "large"),
   };
 }
 
@@ -98,7 +97,8 @@ export function pairedSource(token: string, onRevoked?: () => void): WallSource 
       return result;
     },
     thumbnail: (item) => tvThumbnailUrl(token, item),
-    content: (item) => tvContentUrl(token, item),
+    // The screen's thumbnail route already serves the large size.
+    display: (item) => tvThumbnailUrl(token, item),
   };
 }
 
@@ -129,7 +129,7 @@ export function PhotoWall({ source }: { source: WallSource }) {
     setNow(new Date());
     setFraming(true);
   }, []);
-  const columns = useGridColumns(wall);
+  const columns = useGridColumns(wall, state.phase === "ready");
 
   const groups = useMemo(() => (state.phase === "ready" ? state.data : []), [state]);
   // One flat list: the remote moves through photos, not through sections.
@@ -308,7 +308,7 @@ export function PhotoWall({ source }: { source: WallSource }) {
     return (
       <div className={styles.frame} role="img" aria-label={`Photo frame: ${framed.name}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className={styles.frameImage} src={source.content(framed.id)} alt={framed.name} />
+        <img className={styles.frameImage} src={source.display(framed.id)} alt={framed.name} />
 
         {/* Low contrast and drifting: a clock on a shelf, not a caption,
             and never in the same pixels long enough to burn in. */}
@@ -372,7 +372,7 @@ export function PhotoWall({ source }: { source: WallSource }) {
       {current ? (
         <div className={styles.slideshow} role="dialog" aria-modal="true" aria-label="Slideshow">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className={styles.slide} src={source.content(current.id)} alt={current.name} />
+          <img className={styles.slide} src={source.display(current.id)} alt={current.name} />
           <div className={styles.slideBar}>
             <p className={styles.slideName}>{current.name}</p>
             <p className={styles.slideHint}>
@@ -396,7 +396,7 @@ export function PhotoWall({ source }: { source: WallSource }) {
  * rows, so if the layout narrows and the code does not notice, the
  * cursor jumps to the wrong photo.
  */
-function useGridColumns(grid: React.RefObject<HTMLElement | null>): number {
+function useGridColumns(grid: React.RefObject<HTMLElement | null>, shown: boolean): number {
   const [columns, setColumns] = useState(DEFAULT_COLUMNS);
 
   useEffect(() => {
@@ -417,7 +417,10 @@ function useGridColumns(grid: React.RefObject<HTMLElement | null>): number {
     observer.observe(element);
 
     return () => observer.disconnect();
-  }, [grid]);
+    // `shown`: the grid is not in the page while memories load, and with
+    // only the ref to go on this ran once, found nothing, and the count
+    // stayed at the default — so on a narrower screen Down skipped rows.
+  }, [grid, shown]);
 
   return columns;
 }

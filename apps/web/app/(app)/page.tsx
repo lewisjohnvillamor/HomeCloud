@@ -4,14 +4,25 @@ import { useEffect, useState } from "react";
 import { useActiveLibrary } from "@/components/session/session-provider";
 import { MemoriesSection } from "@/components/memories/memories-section";
 import { EmptyState } from "@/components/ui/states";
-import { browse, fetchPhotos } from "@/lib/api/endpoints";
+import { browse, fetchPhotos, PHOTO_PAGE_SIZE } from "@/lib/api/endpoints";
 import styles from "./home.module.css";
 
-type Counts = { items: number | null; photos: number | null; videos: number | null };
+type Counts = {
+  items: number | null;
+  photos: number | null;
+  videos: number | null;
+  /** The timeline is longer than the one page read to count it. */
+  more: boolean;
+};
 
 export default function HomePage() {
   const library = useActiveLibrary();
-  const [counts, setCounts] = useState<Counts>({ items: null, photos: null, videos: null });
+  const [counts, setCounts] = useState<Counts>({
+    items: null,
+    photos: null,
+    videos: null,
+    more: false,
+  });
 
   const libraryId = library?.id ?? null;
 
@@ -24,7 +35,7 @@ export default function HomePage() {
 
     void Promise.all([
       browse(libraryId, "", { signal: controller.signal }),
-      fetchPhotos(libraryId, { signal: controller.signal }),
+      fetchPhotos(libraryId, { limit: PHOTO_PAGE_SIZE }, { signal: controller.signal }),
     ]).then(([listing, photos]) => {
       if (controller.signal.aborted) {
         return;
@@ -34,6 +45,7 @@ export default function HomePage() {
         items: listing.ok ? listing.data.items.length : null,
         photos: photos.ok ? photos.data.filter((item) => !item.isVideo).length : null,
         videos: photos.ok ? photos.data.filter((item) => item.isVideo).length : null,
+        more: photos.ok && photos.data.length >= PHOTO_PAGE_SIZE,
       });
     });
 
@@ -72,10 +84,17 @@ function plural(count: number, one: string, many: string) {
 }
 
 /** One plain sentence about what is here and where it lives. */
-function summary({ items, photos, videos }: Counts) {
+function summary({ items, photos, videos, more }: Counts) {
+  // Counted from one page of the timeline. Past that, the true thing to
+  // say is that there are more than a page's worth, not a wrong number.
+  const media = more
+    ? [`More than ${PHOTO_PAGE_SIZE} photos and videos`]
+    : [
+        photos === null ? null : plural(photos, "photo", "photos"),
+        videos ? plural(videos, "video", "videos") : null,
+      ];
   const parts = [
-    photos === null ? null : plural(photos, "photo", "photos"),
-    videos ? plural(videos, "video", "videos") : null,
+    ...media,
     items === null ? null : `${plural(items, "item", "items")} at the top level`,
   ].filter(Boolean);
 

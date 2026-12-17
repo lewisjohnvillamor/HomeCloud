@@ -60,7 +60,7 @@ export default function SharePage({ params }: { params: Promise<{ token: string 
         title="The link could not be opened"
         description={state.problem.detail}
         actionLabel="Try again"
-        onAction={() => void reload()}
+        onAction={() => void reload({ showPending: true })}
       />
     );
   }
@@ -188,12 +188,15 @@ function FilePreview({
 }) {
   return (
     <>
-      {item.isImage ? (
+      {item.isImage || item.isVideo ? (
+        // A large thumbnail, not the original: that could be a 40 MB
+        // file, a HEIC no browser shows, or a video an <img> cannot play.
+        // The download below is still the original.
         // The optimizer cannot reach a capability-protected origin.
         // eslint-disable-next-line @next/next/no-img-element
         <img
           className={styles.preview}
-          src={publicContentUrl(token, openItem, unlockKey)}
+          src={publicThumbnailUrl(token, openItem, unlockKey, "large")}
           alt={item.name}
           decoding="async"
         />

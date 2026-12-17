@@ -1,9 +1,11 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PhotoGrid } from "@/components/photos/photo-grid";
 import type { Item } from "@/lib/api/types";
 
 const endpoints = vi.hoisted(() => ({
+  PHOTO_PAGE_SIZE: 500,
   fetchPhotos: vi.fn(),
   contentUrl: (id: string) => `/content/${id}`,
   thumbnailUrl: (id: string) => `/thumb/${id}`,
@@ -113,4 +115,28 @@ describe("PhotoGrid", () => {
 
     expect(await screen.findByRole("heading", { name: "No photos yet" })).toBeInTheDocument();
   });
+
+  it("goes on past the first page of a large library", async () => {
+    // The server pages the timeline. Asking once showed the newest page
+    // and nothing older, and counted "500 photos" in a library of 5,000.
+    const page = (from: number, count: number) =>
+      Array.from({ length: count }, (_, index) => media(`IMG_${from + index}.png`));
+    endpoints.fetchPhotos.mockImplementation(
+      async (_library: string, { offset = 0 }: { offset?: number } = {}) => ({
+        ok: true,
+        data: offset === 0 ? page(0, 500) : offset === 500 ? page(500, 3) : [],
+      }),
+    );
+    const user = userEvent.setup();
+
+    render(<PhotoGrid library="lib-1" />);
+
+    expect(await screen.findByText("500 photos so far")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show more photos" }));
+
+    expect(await screen.findByText("503 photos")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show more photos" })).not.toBeInTheDocument();
+    expect(endpoints.fetchPhotos).toHaveBeenLastCalledWith("lib-1", { limit: 500, offset: 500 });
+  });
 });
+

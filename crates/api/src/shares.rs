@@ -718,6 +718,11 @@ pub struct PublicQuery {
     /// because `<img>` and download links cannot send headers; the
     /// request log records paths only, never query strings.
     pub key: Option<String>,
+    /// Thumbnail size; `small` when absent. Lets the preview of a shared
+    /// photo be a large thumbnail rather than the original, which could
+    /// be a 40 MB file, a HEIC no browser shows, or a video.
+    #[serde(default)]
+    pub size: Option<String>,
 }
 
 /// What a visitor is told about a shared album: its name, and the
@@ -953,9 +958,15 @@ pub async fn public_thumbnail(
         ));
     }
 
+    let size = match query.size.as_deref() {
+        None => ThumbnailSize::Small,
+        Some(raw) => ThumbnailSize::parse(raw)
+            .ok_or_else(|| ApiError::bad_request("Unknown thumbnail size."))?,
+    };
+
     let storage = storage_for(&state, capability.library).await?;
 
-    crate::thumbnails::render(&storage, &item, ThumbnailSize::Small).await
+    crate::thumbnails::render(&storage, &item, size).await
 }
 
 /// Removes shares whose expiry has passed. Correctness does not depend

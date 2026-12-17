@@ -34,7 +34,7 @@ const MEMORIES: MemoryGroup[] = [
 const source: WallSource = {
   memories: () => Promise.resolve({ ok: true, data: MEMORIES }),
   thumbnail: (item) => `/thumb/${item}`,
-  content: (item) => `/content/${item}`,
+  display: (item) => `/display/${item}`,
 };
 
 function renderWall() {

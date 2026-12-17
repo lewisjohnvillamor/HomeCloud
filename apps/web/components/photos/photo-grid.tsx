@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useMemo } from "react";
-import { fetchPhotos } from "@/lib/api/endpoints";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { fetchPhotos, PHOTO_PAGE_SIZE } from "@/lib/api/endpoints";
 import type { Item } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
@@ -26,6 +27,8 @@ function describe(items: Item[]): string {
 
   return parts.join(" · ");
 }
+
+const NO_ITEMS: Item[] = [];
 
 /** Photos grouped under the month they were taken. */
 type Month = { key: string; label: string; photos: Item[] };
@@ -88,13 +91,66 @@ export function PhotoGrid({
   onToggleFavorite?: (photo: Item) => void;
 }) {
   const load = useCallback(
-    (signal: AbortSignal) => fetchPhotos(library, { signal }),
+    (signal: AbortSignal) => fetchPhotos(library, { limit: PHOTO_PAGE_SIZE }, { signal }),
     [library],
   );
   const { state, reload } = useAsyncData<Item[]>(load);
+  const firstPage = useMemo(() => (state.phase === "ready" ? state.data : NO_ITEMS), [state]);
 
-  const photos = useMemo(() => (state.phase === "ready" ? state.data : []), [state]);
+  // Later pages, kept against the first page they follow: a reload or a
+  // different library starts again from the newest, with no effect to
+  // reset them. The server pages the timeline; asking once showed the
+  // newest page and nothing older.
+  const [later, setLater] = useState<{ after: Item[]; items: Item[]; done: boolean }>({
+    after: NO_ITEMS,
+    items: NO_ITEMS,
+    done: false,
+  });
+  const ownPages = later.after === firstPage;
+  const laterItems = useMemo(() => (ownPages ? later.items : NO_ITEMS), [ownPages, later.items]);
+  const photos = useMemo(() => [...firstPage, ...laterItems], [firstPage, laterItems]);
   const months = useMemo(() => groupByMonth(photos), [photos]);
+
+  const lastPageFull = ownPages ? !later.done : firstPage.length === PHOTO_PAGE_SIZE;
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreFailed, setMoreFailed] = useState<string | null>(null);
+
+  const loadMore = useCallback(async () => {
+    if (loadingMore || !lastPageFull) return;
+    setLoadingMore(true);
+    setMoreFailed(null);
+    const result = await fetchPhotos(library, {
+      limit: PHOTO_PAGE_SIZE,
+      offset: firstPage.length + laterItems.length,
+    });
+    setLoadingMore(false);
+    if (!result.ok) {
+      setMoreFailed(result.problem.detail);
+      return;
+    }
+    setLater({
+      after: firstPage,
+      items: [...laterItems, ...result.data],
+      done: result.data.length < PHOTO_PAGE_SIZE,
+    });
+  }, [library, firstPage, laterItems, lastPageFull, loadingMore]);
+
+  // The next page is asked for as the end of the grid comes near, so
+  // scrolling simply carries on. The button does the same from a
+  // keyboard, or where there is no observer.
+  const sentinel = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const target = sentinel.current;
+    if (!target || !lastPageFull || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) void loadMore();
+      },
+      { rootMargin: "800px 0px" },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [lastPageFull, loadMore]);
 
   if (state.phase === "loading") {
     return <PendingState label="Loading photos…" />;
@@ -106,7 +162,7 @@ export function PhotoGrid({
         title="Photos could not be loaded"
         description={state.problem.detail}
         actionLabel="Try again"
-        onAction={() => void reload()}
+        onAction={() => void reload({ showPending: true })}
       />
     );
   }
@@ -122,7 +178,10 @@ export function PhotoGrid({
 
   return (
     <>
-      <p className={styles.note}>{describe(photos)}</p>
+      <p className={styles.note}>
+        {describe(photos)}
+        {lastPageFull ? " so far" : ""}
+      </p>
 
       {months.map((month) => (
         <section key={month.key} className={styles.month} aria-labelledby={`month-${month.key}`}>
@@ -146,6 +205,15 @@ export function PhotoGrid({
           </ul>
         </section>
       ))}
+
+      {lastPageFull ? (
+        <div ref={sentinel} className={styles.more}>
+          {moreFailed ? <p className={styles.note}>{moreFailed}</p> : null}
+          <Button onClick={() => void loadMore()} disabled={loadingMore}>
+            {loadingMore ? "Loading more…" : moreFailed ? "Try again" : "Show more photos"}
+          </Button>
+        </div>
+      ) : null}
     </>
   );
 }

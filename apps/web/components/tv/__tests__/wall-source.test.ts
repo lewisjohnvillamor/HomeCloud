@@ -7,7 +7,10 @@ describe("wall sources", () => {
 
     expect(source.thumbnail("item-1")).toContain("token=device-token");
     expect(source.thumbnail("item-1")).toContain("item=item-1");
-    expect(source.content("item-1")).toContain("/api/v1/tv/content");
+    // A generated picture, not the original: a TV browser cannot show a
+    // HEIC or play a video in an image, and stalls on a 40 MB file.
+    expect(source.display("item-1")).toContain("/api/v1/tv/thumbnail");
+    expect(source.display("item-1")).toContain("token=device-token");
   });
 
   it("escapes a token rather than pasting it into a URL", () => {
@@ -18,6 +21,6 @@ describe("wall sources", () => {
     const source = sessionSource("library-1");
 
     expect(source.thumbnail("item-1")).not.toContain("token=");
-    expect(source.content("item-1")).toContain("/api/v1/items/item-1/content");
+    expect(source.display("item-1")).toBe("/api/v1/items/item-1/thumbnail?size=large");
   });
 });

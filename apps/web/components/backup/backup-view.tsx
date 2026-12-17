@@ -51,7 +51,7 @@ export function BackupView({ library }: { library: string }) {
         title="Your devices could not be loaded"
         description={state.problem.detail}
         actionLabel="Try again"
-        onAction={() => void reload()}
+        onAction={() => void reload({ showPending: true })}
       />
     );
   }

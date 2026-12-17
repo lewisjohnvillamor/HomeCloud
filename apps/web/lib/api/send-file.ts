@@ -27,8 +27,28 @@ import type { Item } from "./types";
  */
 export const RESUMABLE_THRESHOLD_BYTES = 8 * 1024 * 1024;
 
-/** How many times a stalled chunk is retried before giving up. */
-const MAX_RETRIES = 3;
+/**
+ * How long to wait before each retry of a stalled chunk, in turn. Then
+ * the upload gives up. About half a minute in all: long enough for a
+ * phone to rejoin Wi-Fi, short enough that a dead server is reported
+ * while someone is still looking. Retrying at once, as this used to, spent
+ * every attempt inside the same two-second drop.
+ */
+export const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 15000];
+
+function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener(
+      "abort",
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true },
+    );
+  });
+}
 
 export type UploadProgress = {
   /** Bytes the server has confirmed. */
@@ -40,7 +60,10 @@ export async function sendFile(
   input: { library: string; path: string; file: File },
   onProgress?: (progress: UploadProgress) => void,
   signal?: AbortSignal,
+  /** For tests: how to wait between retries. */
+  timing: { wait?: (ms: number) => Promise<void> } = {},
 ): Promise<ApiResult<Item>> {
+  const wait = timing.wait ?? ((ms: number) => pause(ms, signal));
   const { library, path, file } = input;
 
   if (file.size <= RESUMABLE_THRESHOLD_BYTES) {
@@ -83,26 +106,30 @@ export async function sendFile(
     }
 
     // The connection dropped, or this client and the server disagree
-    // about where they are. Both are answered the same way: ask the
-    // server what it actually has, and continue from there.
-    attempts += 1;
-    if (attempts > MAX_RETRIES) {
+    // about where they are. Both are answered the same way: wait a
+    // little longer each time, then ask the server what it actually has
+    // and continue from there.
+    if (signal?.aborted) {
       return sent;
     }
+    const delay = RETRY_DELAYS_MS[attempts];
+    if (delay === undefined) {
+      return sent;
+    }
+    attempts += 1;
+    await wait(delay);
 
     const status = await fetchUploadStatus(session, { signal });
     if (!status.ok) {
-      return status;
-    }
-
-    if (status.data.offset === offset) {
-      // No progress at all this time round; the next attempt is the
-      // last chance before this is reported as a failure.
+      // Still unreachable. The next chunk attempt is the next try; a
+      // failed status check is not a reason to give up early.
       continue;
     }
 
-    offset = status.data.offset;
-    onProgress?.({ sent: offset, total: file.size });
+    if (status.data.offset !== offset) {
+      offset = status.data.offset;
+      onProgress?.({ sent: offset, total: file.size });
+    }
   }
 
   return completeUpload(session, { signal });

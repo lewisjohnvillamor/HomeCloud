@@ -152,9 +152,22 @@ export function browse(
   );
 }
 
-export function fetchPhotos(library: string, options?: RequestOptions): Promise<ApiResult<Item[]>> {
+/** The most the server returns in one page of the timeline. */
+export const PHOTO_PAGE_SIZE = 500;
+
+/**
+ * One page of the timeline, newest first. The server pages it, so a
+ * library larger than a page is read a page at a time.
+ */
+export function fetchPhotos(
+  library: string,
+  page: { limit?: number; offset?: number } = {},
+  options?: RequestOptions,
+): Promise<ApiResult<Item[]>> {
+  const limit = page.limit ?? PHOTO_PAGE_SIZE;
+  const offset = page.offset ?? 0;
   return getJson(
-    `/api/v1/libraries/${encodeURIComponent(library)}/photos`,
+    `/api/v1/libraries/${encodeURIComponent(library)}/photos?limit=${limit}&offset=${offset}`,
     parseItems,
     options,
   );
@@ -346,8 +359,15 @@ export function publicContentUrl(token: string, item?: string, key?: string | nu
   return `/api/v1/public/${encodeURIComponent(token)}/content${publicQuery(item, key)}`;
 }
 
-export function publicThumbnailUrl(token: string, item?: string, key?: string | null): string {
-  return `/api/v1/public/${encodeURIComponent(token)}/thumbnail${publicQuery(item, key)}`;
+export function publicThumbnailUrl(
+  token: string,
+  item?: string,
+  key?: string | null,
+  size: "small" | "large" = "small",
+): string {
+  const query = publicQuery(item, key);
+  const sized = size === "small" ? "" : `${query ? "&" : "?"}size=${size}`;
+  return `/api/v1/public/${encodeURIComponent(token)}/thumbnail${query}${sized}`;
 }
 
 // --- People ---
@@ -548,12 +568,13 @@ export function updateAiSettings(
 }
 
 /** Photos that recorded where they were taken. Members only. */
+/** The newest photos with a location, one page's worth at most. */
 export function fetchPlaces(
   library: string,
   options?: RequestOptions,
 ): Promise<ApiResult<Item[]>> {
   return getJson(
-    `/api/v1/libraries/${encodeURIComponent(library)}/places`,
+    `/api/v1/libraries/${encodeURIComponent(library)}/places?limit=${PHOTO_PAGE_SIZE}`,
     parseItems,
     options,
   );

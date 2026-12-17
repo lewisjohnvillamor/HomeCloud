@@ -54,7 +54,7 @@ export function MemoriesSection({ library }: { library: string }) {
         title="Memories could not be loaded"
         description={state.problem.detail}
         actionLabel="Try again"
-        onAction={() => void reload()}
+        onAction={() => void reload({ showPending: true })}
       />
     );
   }

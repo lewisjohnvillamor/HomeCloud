@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from "react";
 import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
-import { fetchPlaces, thumbnailUrl, contentUrl } from "@/lib/api/endpoints";
+import { fetchPlaces, PHOTO_PAGE_SIZE, thumbnailUrl, contentUrl } from "@/lib/api/endpoints";
 import type { Item } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import styles from "./places.module.css";
@@ -67,7 +67,7 @@ export function PlacesView({ library }: { library: string }) {
         title="Places could not be loaded"
         description={state.problem.detail}
         actionLabel="Try again"
-        onAction={() => void reload()}
+        onAction={() => void reload({ showPending: true })}
       />
     );
   }
@@ -98,8 +98,10 @@ export function PlacesView({ library }: { library: string }) {
   return (
     <>
       <p className={styles.note}>
-        {photos.length} {photos.length === 1 ? "photo" : "photos"} recorded where they were
-        taken, plotted by latitude and longitude. No map service is asked where your photos
+        {photos.length >= PHOTO_PAGE_SIZE
+          ? `The ${photos.length} most recent photos`
+          : `${photos.length} ${photos.length === 1 ? "photo" : "photos"}`}{" "}
+        recorded where they were taken, plotted by latitude and longitude. No map service is asked where your photos
         are, and a shared link never carries a location.
       </p>
 

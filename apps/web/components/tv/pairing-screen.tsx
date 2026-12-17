@@ -3,11 +3,20 @@
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { pollPairing, startPairing } from "@/lib/api/endpoints";
+import { isRetryable } from "@/lib/api/problem";
 import type { Pairing } from "@/lib/api/types";
 import styles from "./pairing-screen.module.css";
 
 /** How often the television asks whether anyone has approved it. */
 const POLL_MS = 2000;
+
+/**
+ * Waits before asking the server again after it could not be reached,
+ * in turn, then the last one over and over. A television often starts
+ * before the server it talks to, and nobody can reload a page with a
+ * four-arrow remote, so it never stops trying.
+ */
+const RECONNECT_MS = [5_000, 10_000, 20_000, 30_000];
 
 /**
  * What a television shows when it is not paired yet.
@@ -34,6 +43,7 @@ export function PairingScreen({ onPaired }: { onPaired: (token: string) => void 
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
 
     async function begin() {
       const opened = await startPairing();
@@ -43,9 +53,14 @@ export function PairingScreen({ onPaired }: { onPaired: (token: string) => void 
       }
       if (!opened.ok) {
         setProblem(opened.problem.detail);
+        const wait = RECONNECT_MS[Math.min(failures, RECONNECT_MS.length - 1)];
+        failures += 1;
+        timer = setTimeout(() => void begin(), wait);
         return;
       }
 
+      failures = 0;
+      setProblem(null);
       setPairing(opened.data);
 
       const link = `${window.location.origin}/pair?code=${encodeURIComponent(opened.data.code)}`;
@@ -71,6 +86,12 @@ export function PairingScreen({ onPaired }: { onPaired: (token: string) => void 
         }
 
         if (!status.ok) {
+          if (isRetryable(status.problem)) {
+            // A dropped connection, not a dead code: someone may be
+            // typing this code on their phone right now, so it stays.
+            timer = setTimeout(() => void check(), POLL_MS * 2);
+            return;
+          }
           // The code expired, or was collected by something else.
           // Starting over is the only useful thing a television can do.
           void begin();
@@ -103,6 +124,7 @@ export function PairingScreen({ onPaired }: { onPaired: (token: string) => void 
         <p className={styles.detail} role="alert">
           {problem}
         </p>
+        <p className={styles.detail}>Trying again on its own. Nothing needs pressing.</p>
       </div>
     );
   }

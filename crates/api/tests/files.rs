@@ -1274,3 +1274,34 @@ async fn uploads_of_one_name_at_the_same_moment_all_land() {
 
     app.cleanup().await;
 }
+
+#[tokio::test]
+async fn a_shared_photo_has_a_large_preview_short_of_the_original() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let library = signed_in_library(&app).await;
+    let uploaded = app
+        .upload(&library, "beach.png", &png_bytes(2000, 2000))
+        .await;
+    let id = uploaded.json()["id"].as_str().expect("id").to_owned();
+    let share = app
+        .post_json(&format!("/api/v1/items/{id}/shares"), json!({}))
+        .await;
+    let token = share.json()["token"].as_str().expect("token").to_owned();
+    app.forget_session();
+
+    let large = app
+        .get(&format!("/api/v1/public/{token}/thumbnail?size=large"))
+        .await;
+    assert_eq!(large.status, StatusCode::OK);
+    let decoded = image::load_from_memory(&large.body).expect("a readable image");
+    assert_eq!(decoded.width(), 1280);
+
+    // Without a size it is the small one, as before.
+    let small = app.get(&format!("/api/v1/public/{token}/thumbnail")).await;
+    let decoded = image::load_from_memory(&small.body).expect("a readable image");
+    assert_eq!(decoded.width(), 320);
+
+    app.cleanup().await;
+}
