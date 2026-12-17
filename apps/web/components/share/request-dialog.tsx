@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/states";
 import { createUploadRequest } from "@/lib/api/endpoints";
 import type { ApiProblem } from "@/lib/api/problem";
 import type { Item, UploadRequest } from "@/lib/api/types";
+import { useModal } from "@/lib/hooks/use-modal";
 import styles from "./share-dialog.module.css";
 
 /** Expiry choices, in days. `null` means "until I revoke it". */
@@ -37,21 +38,8 @@ export function RequestDialog({ item, onClose }: { item: Item; onClose: () => vo
   const [copied, setCopied] = useState(false);
   const [problem, setProblem] = useState<ApiProblem | null>(null);
 
-  useEffect(() => {
-    closeButton.current?.focus();
-  }, []);
 
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    }
-
-    document.addEventListener("keydown", onKeyDown);
-
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  useModal(panel, closeButton, onClose);
 
   async function onCreate() {
     setBusy(true);
