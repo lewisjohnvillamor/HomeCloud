@@ -16,7 +16,6 @@ use axum::extract::{Path, Query, State};
 use axum::Json;
 use futures::StreamExt;
 use homecloud_domain::identity::{LibraryId, UserId};
-use homecloud_storage::MutableStorage;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
@@ -262,20 +261,18 @@ pub async fn complete(
     }
 
     let requested = parse_path(&session.destination_path)?;
-    // The name is chosen now, not when the session opened: something
-    // else may have taken it during a long upload.
-    let destination = storage
-        .available_path(&requested)
-        .await
-        .map_err(storage_error)?;
 
     let staged = storage
         .resume_upload(&session.staging_name)
         .await
         .map_err(storage_error)?;
 
-    storage
-        .finish_upload(staged, &destination)
+    // The name is chosen now, not when the session opened: something
+    // else may have taken it during a long upload. The staged bytes are
+    // kept if finishing fails, so it can be tried again without sending
+    // the whole file a second time.
+    let destination = storage
+        .finish_upload_as_new(staged, &requested, true)
         .await
         .map_err(storage_error)?;
 

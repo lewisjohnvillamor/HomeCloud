@@ -468,6 +468,70 @@ impl FilesystemStorage {
         }
     }
 
+    /// Completes an upload under `desired`, or the next free name beside
+    /// it, and returns the name it landed under.
+    ///
+    /// The free name is chosen at the moment of linking, and chosen again
+    /// if something takes it first. Picking it before streaming, as the
+    /// callers used to, meant two uploads of one name at once both chose
+    /// "IMG_0001.JPG", and the slower was refused after sending the whole
+    /// file — and its bytes deleted.
+    ///
+    /// On any other failure the staged bytes are removed only when
+    /// `keep_on_failure` is false. A resumable upload keeps them, so
+    /// finishing can be tried again without sending everything twice.
+    pub async fn finish_upload_as_new(
+        &self,
+        mut staged: StagedUpload,
+        desired: &LibraryPath,
+        keep_on_failure: bool,
+    ) -> Result<LibraryPath, StorageError> {
+        /// Collisions survived before giving up: each one means another
+        /// upload of the same name finished in the instant between
+        /// choosing a name and linking it.
+        const ATTEMPTS: usize = 32;
+
+        let prepared = async {
+            staged.file.flush().await.map_err(map_io_error)?;
+            // Durability before visibility, as in `finish_upload`.
+            staged.file.sync_all().await.map_err(map_io_error)
+        }
+        .await;
+        let temporary = staged.temporary.clone();
+        drop(staged.file);
+
+        let outcome = match prepared {
+            Ok(()) => self.link_to_free_name(&temporary, desired, ATTEMPTS).await,
+            Err(error) => Err(error),
+        };
+
+        if outcome.is_ok() || !keep_on_failure {
+            let _ = fs::remove_file(&temporary).await;
+        }
+        outcome
+    }
+
+    async fn link_to_free_name(
+        &self,
+        temporary: &Path,
+        desired: &LibraryPath,
+        attempts: usize,
+    ) -> Result<LibraryPath, StorageError> {
+        for _ in 0..attempts {
+            let destination = self.available_path(desired).await?;
+            let target = self.resolve_for_write(&destination).await?;
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).await.map_err(map_io_error)?;
+            }
+            match link_into_new(temporary, &target).await {
+                Ok(()) => return Ok(destination),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(map_io_error(error)),
+            }
+        }
+        Err(StorageError::AlreadyExists)
+    }
+
     /// The filesystem path of an existing entry, for the rare caller
     /// that must hand a real path to something else — an external tool
     /// reading a video, for instance.

@@ -230,14 +230,9 @@ pub async fn restore_item(
         .await
         .map_err(storage_error)?;
 
-    mutation::record_restore(state.db(), item.library, item.id, &item.path)
+    mutation::record_restore(state.db(), item.library, item.id, &item.path, &destination)
         .await
         .map_err(catalog_error)?;
-    if destination != item.path {
-        mutation::record_move(state.db(), item.library, item.id, &item.path, &destination)
-            .await
-            .map_err(catalog_error)?;
-    }
 
     let restored = repository::item_for_user(state.db(), user, item.id)
         .await
