@@ -36,6 +36,24 @@ pub async fn verify_recovery_code(code: String, stored_hash: String) -> bool {
     .unwrap_or(false)
 }
 
+/// Hashes a share-link password exactly as typed, without blocking.
+///
+/// Not a recovery code: those are normalised because case and dashes are
+/// noise in something copied off paper. In a password they are the
+/// password, and normalising dropped every non-ASCII character.
+pub async fn hash_share_password(password: String) -> Result<String, PasswordError> {
+    tokio::task::spawn_blocking(move || password::hash_share_password_blocking(&password))
+        .await
+        .unwrap_or(Err(PasswordError::Hashing))
+}
+
+/// Verifies a share-link password exactly as typed, without blocking.
+pub async fn verify_share_password(password: String, stored_hash: String) -> bool {
+    tokio::task::spawn_blocking(move || password::verify_password_blocking(&password, &stored_hash))
+        .await
+        .unwrap_or(false)
+}
+
 /// Verifies a password without blocking the async executor.
 pub async fn verify_password(password: String, stored_hash: String) -> bool {
     tokio::task::spawn_blocking(move || password::verify_password_blocking(&password, &stored_hash))

@@ -65,8 +65,15 @@ pub async fn request_id_middleware(mut request: Request, next: Next) -> Response
         .unwrap_or_else(RequestId::generate);
 
     let method = request.method().clone();
-    // Path only: query strings can carry user data.
-    let path = request.uri().path().to_owned();
+    // The route, never the path as sent. For a public link, an invitation
+    // or a TV pairing poll the path is the credential, and a log line is
+    // not a place for credentials. An unmatched path is someone's guess
+    // and is not worth keeping either.
+    let path = request
+        .extensions()
+        .get::<axum::extract::MatchedPath>()
+        .map_or("unmatched", axum::extract::MatchedPath::as_str)
+        .to_owned();
 
     request.extensions_mut().insert(request_id.clone());
 

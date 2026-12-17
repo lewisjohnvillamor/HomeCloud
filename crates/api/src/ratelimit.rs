@@ -37,31 +37,24 @@ impl AttemptLimiter {
         Self::default()
     }
 
-    /// Returns `Err(retry_after)` when the key is currently locked out.
-    pub fn check(&self, key: &str) -> Result<(), Duration> {
+    /// Counts one attempt against `key`, before it is checked, or returns
+    /// `Err(retry_after)` when the key is locked out.
+    ///
+    /// Counted up front, not after a failure: a failure is only known once
+    /// the password hash has been verified, so a burst of hundreds of
+    /// concurrent guesses all passed a check that came before any of them
+    /// had failed. A success clears the count with [`Self::record_success`].
+    pub fn begin(&self, key: &str) -> Result<(), Duration> {
         let mut entries = self.lock();
 
-        let Some(attempts) = entries.get(key) else {
-            return Ok(());
-        };
-
-        let elapsed = attempts.first_failure.elapsed();
-        if elapsed >= WINDOW {
-            entries.remove(key);
-            return Ok(());
+        if let Some(attempts) = entries.get(key) {
+            let elapsed = attempts.first_failure.elapsed();
+            if elapsed < WINDOW && attempts.failures >= MAX_FAILURES {
+                return Err(WINDOW - elapsed);
+            }
         }
 
-        if attempts.failures >= MAX_FAILURES {
-            return Err(WINDOW - elapsed);
-        }
-
-        Ok(())
-    }
-
-    pub fn record_failure(&self, key: &str) {
-        let mut entries = self.lock();
-
-        if entries.len() >= MAX_TRACKED_KEYS {
+        if entries.len() >= MAX_TRACKED_KEYS && !entries.contains_key(key) {
             entries.retain(|_, attempts| attempts.first_failure.elapsed() < WINDOW);
         }
 
@@ -79,6 +72,8 @@ impl AttemptLimiter {
                 );
             }
         }
+
+        Ok(())
     }
 
     /// A successful sign-in clears the count for that key.
@@ -96,46 +91,78 @@ impl AttemptLimiter {
     }
 }
 
+/// The key for guesses at an account's password or recovery code.
+///
+/// Lowercased because the account is found by `lower(display_name)`:
+/// keyed on the name as typed, "ada", "Ada" and "ADA" each had their own
+/// ten guesses at the same account.
+pub fn account_key(display_name: &str) -> String {
+    format!("account:{}", display_name.trim().to_lowercase())
+}
+
+/// The key for passkey sign-in, kept apart from [`account_key`]: a passkey
+/// cannot be guessed, so someone spraying passwords at an account must not
+/// be able to lock its owner out of the way in that still works.
+pub fn passkey_key(display_name: &str) -> String {
+    format!("passkey:{}", display_name.trim().to_lowercase())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn an_unknown_key_is_allowed() {
-        assert!(AttemptLimiter::new().check("ada").is_ok());
+        assert!(AttemptLimiter::new().begin("ada").is_ok());
     }
 
     #[test]
-    fn repeated_failures_lock_the_key_out() {
+    fn repeated_attempts_lock_the_key_out() {
         let limiter = AttemptLimiter::new();
 
         for _ in 0..MAX_FAILURES {
-            assert!(limiter.check("ada").is_ok());
-            limiter.record_failure("ada");
+            assert!(limiter.begin("ada").is_ok());
         }
 
-        assert!(limiter.check("ada").is_err());
+        assert!(limiter.begin("ada").is_err());
+    }
+
+    #[test]
+    fn attempts_in_flight_count_before_they_fail() {
+        // Concurrent guesses all start before any has been verified; each
+        // must still use up one of the ten.
+        let limiter = AttemptLimiter::new();
+        let allowed = (0..100).filter(|_| limiter.begin("ada").is_ok()).count();
+
+        assert_eq!(allowed, MAX_FAILURES as usize);
     }
 
     #[test]
     fn a_successful_sign_in_clears_the_count() {
         let limiter = AttemptLimiter::new();
         for _ in 0..MAX_FAILURES {
-            limiter.record_failure("ada");
+            let _ = limiter.begin("ada");
         }
 
         limiter.record_success("ada");
 
-        assert!(limiter.check("ada").is_ok());
+        assert!(limiter.begin("ada").is_ok());
     }
 
     #[test]
     fn one_account_cannot_lock_out_another() {
         let limiter = AttemptLimiter::new();
         for _ in 0..MAX_FAILURES {
-            limiter.record_failure("ada");
+            let _ = limiter.begin("ada");
         }
 
-        assert!(limiter.check("grace").is_ok());
+        assert!(limiter.begin("grace").is_ok());
+    }
+
+    #[test]
+    fn the_case_a_name_is_typed_in_does_not_buy_more_guesses() {
+        assert_eq!(account_key("Ada"), account_key("ADA"));
+        assert_eq!(account_key(" ada "), account_key("ada"));
+        assert_ne!(account_key("ada"), passkey_key("ada"));
     }
 }
