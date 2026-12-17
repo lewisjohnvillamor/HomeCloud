@@ -97,6 +97,20 @@ pub async fn render(
         return Ok(image_response(cached));
     }
 
+    // A bounded number at a time: a cold grid of a hundred tiles, a TV,
+    // or anyone holding a share link could otherwise start a hundred
+    // 24-megapixel decodes or two hundred FFmpeg processes at once.
+    let _slot = generation_slots()
+        .acquire()
+        .await
+        .map_err(|_| ApiError::internal())?;
+
+    // Whoever held the slot before may have just made this very one: the
+    // same tile asked for twice is generated once.
+    if let Some(cached) = storage.read_derivative(&key).await {
+        return Ok(image_response(cached));
+    }
+
     let generated = if video::is_video(item.content_type.as_deref()) {
         // A video is read by FFmpeg from the file itself, so a large
         // clip costs no memory here. The path goes through the same
@@ -131,6 +145,15 @@ pub async fn render(
     }
 
     Ok(image_response(generated))
+}
+
+/// Thumbnails and posters generated at once, process-wide: one per core.
+fn generation_slots() -> &'static tokio::sync::Semaphore {
+    static SLOTS: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
+    SLOTS.get_or_init(|| {
+        let cores = std::thread::available_parallelism().map_or(2, std::num::NonZeroUsize::get);
+        tokio::sync::Semaphore::new(cores.max(1))
+    })
 }
 
 fn image_response(bytes: Vec<u8>) -> Response {

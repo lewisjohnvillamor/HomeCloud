@@ -806,14 +806,14 @@ async fn public_album(
         ApiError::dependency_unavailable("database")
     })?;
 
-    let mut items = Vec::with_capacity(ids.len());
-    for id in ids {
-        if let Ok(item) =
-            repository::item_in_library(state.db(), capability.library, ItemId::from_uuid(id)).await
-        {
-            items.push(item);
-        }
-    }
+    // One query, not one per photo: anyone holding the link can ask.
+    let ids: Vec<ItemId> = ids.into_iter().map(ItemId::from_uuid).collect();
+    let items = repository::items_by_ids(state.db(), capability.library, &ids)
+        .await
+        .map_err(|error| {
+            tracing::warn!(error = %error, "shared album items lookup failed");
+            ApiError::dependency_unavailable("database")
+        })?;
 
     // The album stands in for the item a file share would name, so the
     // shape of the response does not change for one kind of link.

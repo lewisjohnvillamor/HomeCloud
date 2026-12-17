@@ -371,12 +371,14 @@ pub async fn items_by_ids(
     .fetch_all(pool)
     .await?;
 
-    let items = items_from_rows(rows)?;
+    let mut by_id: std::collections::HashMap<ItemId, Item> = items_from_rows(rows)?
+        .into_iter()
+        .map(|item| (item.id, item))
+        .collect();
 
-    Ok(ids
-        .iter()
-        .filter_map(|id| items.iter().find(|item| item.id == *id).cloned())
-        .collect())
+    // In the order asked for, each item once. (Callers pass distinct ids:
+    // an album's members, a page of search hits.)
+    Ok(ids.iter().filter_map(|id| by_id.remove(id)).collect())
 }
 
 /// Items currently in the trash, most recently trashed first.
