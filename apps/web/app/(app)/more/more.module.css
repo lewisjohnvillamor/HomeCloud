@@ -23,7 +23,6 @@
 .heading {
   margin-block: 0 var(--space-3);
   font-size: var(--text-lg);
-  letter-spacing: -0.01em;
 }
 
 .detail {
@@ -37,7 +36,7 @@
 }
 
 .code {
-  padding: 0.125rem var(--space-1);
+  padding: 2px var(--space-1);
   border-radius: var(--radius-sm);
   background: var(--surface-hover);
   font-size: 0.9em;
@@ -53,9 +52,9 @@
 .trashList {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
   margin: 0;
   padding: 0;
+  border-block-start: 1px solid var(--border);
   list-style: none;
 }
 
@@ -65,16 +64,15 @@
   gap: var(--space-3);
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-2) var(--space-4);
-  /* Inside a panel these are nested, so they take the page ground rather
-     than another layer of the same surface. */
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--background);
+  /* Rows divided by a hairline, not boxes inside the panel: a card in a
+     card is two frames around one name. */
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--border);
 }
 
 .trashName {
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 .hidden {
@@ -89,10 +87,10 @@
 
 .subheading {
   margin-block: var(--space-6) var(--space-3);
+  /* The same voice as the panel heading, one step down: sentence case
+     and weight, never letter-spaced capitals. */
   font-size: var(--text-md);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
+  font-weight: 600;
 }
 
 /* A link out of More to a page of its own — the television, the phone

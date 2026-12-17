@@ -32,12 +32,15 @@
 .primary {
   border-color: var(--focus);
   background: var(--focus);
-  color: #fff;
+  color: var(--on-focus);
 }
 
+/* Toward the text colour: darker in light mode, lighter in dark, from
+   the palette rather than a brightness filter that also tinted the
+   label. */
 .primary:hover:not(:disabled) {
-  filter: brightness(1.08);
-  background: var(--focus);
+  border-color: color-mix(in srgb, var(--focus) 88%, var(--text));
+  background: color-mix(in srgb, var(--focus) 88%, var(--text));
 }
 
 .quiet {

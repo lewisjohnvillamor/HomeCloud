@@ -4,43 +4,28 @@
 }
 
 .header {
-  margin-block-end: 1.5rem;
+  margin-block-end: var(--space-6);
 }
 
 .brand {
-  margin: 0 0 0.25rem;
+  margin: 0 0 var(--space-2);
   color: var(--text-muted);
-  font-size: 0.8125rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--text-md);
 }
 
-.title {
-  margin: 0;
-  font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2rem);
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
+.header h1 {
+  margin-block-end: 0;
 }
 
 .meta {
-  margin-block: 0.25rem 0;
+  margin-block: var(--space-1) 0;
   color: var(--text-muted);
 }
 
-.back {
-  min-block-size: 2.75rem;
-  margin-block-end: 0.75rem;
-  border: none;
-  background: none;
-  padding: 0;
-  color: var(--focus);
-  font: inherit;
-  cursor: pointer;
-}
-
-.back:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+/* Pulled back so its icon lines up with the title above it. */
+button.back {
+  margin-block-end: var(--space-4);
+  margin-inline-start: calc(-1 * var(--space-4));
 }
 
 .preview {
@@ -48,53 +33,42 @@
   inline-size: 100%;
   block-size: auto;
   max-block-size: 70dvh;
-  margin-block-end: 1rem;
-  border-radius: 0.75rem;
+  margin-block-end: var(--space-5);
+  border-radius: var(--radius-lg);
   object-fit: contain;
   background: var(--surface-hover);
 }
 
-.download {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 2.75rem;
-  padding: 0 1.125rem;
-  border-radius: 0.5rem;
-  background: var(--focus);
-  color: #fff;
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.download:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
+/* Hairline rows, like the file list the owner sees. */
 .list {
   display: flex;
   flex-direction: column;
-  gap: 0.375rem;
   margin: 0;
   padding: 0;
+  border-block-start: 1px solid var(--border);
   list-style: none;
 }
 
 .row {
   display: flex;
-  gap: 0.75rem;
+  gap: var(--space-4);
   align-items: center;
   justify-content: space-between;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 0.625rem;
-  background: var(--surface);
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--border);
 }
 
 .rowName {
   display: flex;
-  gap: 0.625rem;
+  flex: 1 1 auto;
+  gap: var(--space-3);
   align-items: center;
+  min-inline-size: 0;
+}
+
+/* The ellipsis has to be on the text's own box: on the flex row it
+   clipped the name mid-letter with nothing to say it went on. */
+.rowLabel {
   min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -105,7 +79,7 @@
   flex: none;
   inline-size: 2rem;
   block-size: 2rem;
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
   object-fit: cover;
   background: var(--surface-hover);
 }
@@ -118,32 +92,15 @@
 
 .rowActions {
   display: flex;
-  gap: 0.75rem;
+  flex: none;
+  gap: var(--space-1);
   align-items: center;
   white-space: nowrap;
 }
 
 .rowMeta {
   color: var(--text-muted);
-  font-size: 0.875rem;
-}
-
-.action {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: 2.25rem;
-  border: none;
-  background: none;
-  padding: 0;
-  color: var(--focus);
-  font: inherit;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.action:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+  font-size: var(--text-md);
 }
 
 .hidden {
@@ -159,38 +116,34 @@
 .unlock {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: var(--space-3);
   align-items: flex-start;
   inline-size: min(100%, 22rem);
 }
 
-.unlockLabel {
-  font-size: 0.875rem;
-  font-weight: 600;
-}
-
-.unlockInput {
+.unlock input {
   inline-size: 100%;
-  min-block-size: 2.75rem;
-  padding: 0 0.625rem;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
 }
 
-.unlockError {
-  margin: 0;
-  color: var(--danger);
-  font-size: 0.875rem;
-}
-
-/* A link on a phone is a finger target, like any other control. */
-@media (max-width: 40rem) {
-  .action {
-    min-block-size: var(--control-height);
+/* On the narrowest phones the word goes and the arrow stays, so the
+   name keeps the room. It is still read out in full. */
+@media (max-width: 22.5rem) {
+  .actionLabel {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
+}
+
+/* An icon-only download beside a photo's name: square, and a full
+   finger target. */
+a.iconAction {
+  flex: none;
+  min-inline-size: var(--control-height);
+  padding-inline: 0;
 }
 
 /* A shared album: the photos are the page. */

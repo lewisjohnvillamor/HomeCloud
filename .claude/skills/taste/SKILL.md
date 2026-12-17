@@ -76,8 +76,15 @@ row work. They are the only off-grid values allowed.
 | `--text-lg` | 1.0625rem | section leads |
 | `--text-xl` | 1.25rem | dialog titles |
 
-Page titles use `clamp()` so they scale with the viewport rather than
-stepping at a breakpoint. Never set a font size in `px`.
+Page titles are a bare `<h1>`, styled once in `globals.css` with `clamp()`
+so they scale with the viewport rather than stepping at a breakpoint. A
+page never sizes its own title — that is how Home, Search and the share
+page ended up with three different ones. Never set a font size in `px`.
+
+**No letter-spaced capitals.** Not for eyebrows ("SHARED FROM…"), not for
+section labels ("PASSKEYS"). A subheading is the heading's voice one step
+down: sentence case, weight 600. The only tracked text is a code a person
+copies character by character (a pairing code, a recovery code).
 
 ### Colour
 
@@ -86,6 +93,25 @@ The existing colour tokens are the whole palette: `--background`,
 `--text-muted`, `--focus`, `--danger`. **Do not add a colour.** If something
 needs to stand out, it needs `--focus` or weight, not a new hue. Every token
 has a dark-mode value; anything you add must too.
+
+Tokens that are not hues, and so do not break that rule:
+
+| Token | Use |
+|---|---|
+| `--on-focus` | text and icons on a `--focus` fill (the primary button) — white in light mode, near-black in dark, where `--focus` is pale |
+| `--shadow-overlay` | the one shadow, for menus and dialogs |
+| `--backdrop` | what a dialog dims behind it |
+| `--on-photo`, `--scrim`, `--scrim-soft`, `--scrim-gradient` | marks over a photo; a photo has no theme, so these are the same in light and dark |
+
+A hover on a filled control mixes it toward `--text`
+(`color-mix(in srgb, var(--focus) 88%, var(--text))`), never a
+`brightness()` filter. "On" is shape, not a new colour: a favourite is a
+filled star, not a gold one.
+
+The TV view (`app/tv`) is the one place with its own palette: `--tv-*`
+tokens scoped to `.tv` in `tv-layout.module.css`, because a television is
+dark whatever the phone prefers. Literal colours live only in those two
+token blocks.
 
 Colour is never the only signal. A destructive action says "Delete", a
 selected tile carries a check, an error carries text.
@@ -113,6 +139,39 @@ reported by browsers — key off width, not `pointer: coarse`.
   whatever is left, which is nothing.
 - Bottom navigation is fixed; leave room for `env(safe-area-inset-bottom)`.
 
+## Patterns
+
+Use these rather than inventing a variant on the page.
+
+- **Lists are hairline rows.** A file, a search result, a person, a
+  shared link, a trashed item: one row, divided from the next by a 1px
+  `--border` line, with quiet buttons (icon + word) at the end — the file
+  list is the model. Not a stack of bordered cards, and never a card
+  inside a panel. Long names truncate with an ellipsis on the text's own
+  box (`text-overflow` does nothing on a flex row) or wrap with
+  `overflow-wrap: anywhere`.
+- **Row actions are quiet buttons, not blue text links.** A link that
+  does something (Download, Show in Files) takes
+  `buttonStyles.button + buttonStyles.quiet` and an icon. Blue underlined
+  text is for links inside a sentence.
+- **Choosing a view is a segmented control** —
+  `components/ui/segmented.module.css` (`.group`, `button.option`). The
+  selected option uses `--surface-selected`, the same fill as the current
+  page in the navigation; a filled primary button would read as an action.
+  Photos' views and Search/Ask both use it.
+- **Panels only for unrelated subjects side by side** (the More page).
+  Inside a panel, everything is rows and text.
+- **Home is the person's content, not a dashboard.** No greeting
+  ("Welcome back, …") and no cards that repeat the navigation. The title
+  is the library's name, one plain sentence says what is there, then
+  memories.
+- **Inputs are `form.module.css`.** A public page's password field is the
+  same input as the sign-in form's.
+- **No navigation for a signed-out visitor.** The sign-in and setup
+  screens have no bar: every destination in it would lead back to the
+  form. It stays while loading and when the server cannot be reached,
+  where it is the way to move on.
+
 ## Icons
 
 Icons are labels' companions, never their replacement.
@@ -138,7 +197,7 @@ enforces globally. Transitions are 150–200ms and only on `opacity` and
 
 Both of these, in this order. Neither alone is enough.
 
-1. **Measure it.** At 390px and 320px: no horizontal overflow on the page,
+1. **Measure it.** At 390px and 320px, in light and dark: no horizontal overflow on the page,
    no interactive target under 44px, focus visible on every control, and the
    accessible name of every control says what it does and to what.
 2. **Look at it.** Take the screenshot and actually look. A layout can pass

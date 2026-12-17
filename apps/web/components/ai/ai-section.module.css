@@ -59,7 +59,7 @@
 }
 
 .code {
-  padding: 0.125rem var(--space-1);
+  padding: 2px var(--space-1);
   border-radius: var(--radius-sm);
   background: var(--surface-hover);
   font-size: 0.9em;

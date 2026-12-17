@@ -1,19 +1,17 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useActiveLibrary, useSession } from "@/components/session/session-provider";
+import { useActiveLibrary } from "@/components/session/session-provider";
 import { MemoriesSection } from "@/components/memories/memories-section";
 import { EmptyState } from "@/components/ui/states";
 import { browse, fetchPhotos } from "@/lib/api/endpoints";
 import styles from "./home.module.css";
 
-type Counts = { items: number | null; photos: number | null };
+type Counts = { items: number | null; photos: number | null; videos: number | null };
 
 export default function HomePage() {
-  const { state } = useSession();
   const library = useActiveLibrary();
-  const [counts, setCounts] = useState<Counts>({ items: null, photos: null });
+  const [counts, setCounts] = useState<Counts>({ items: null, photos: null, videos: null });
 
   const libraryId = library?.id ?? null;
 
@@ -34,76 +32,58 @@ export default function HomePage() {
 
       setCounts({
         items: listing.ok ? listing.data.items.length : null,
-        photos: photos.ok ? photos.data.length : null,
+        photos: photos.ok ? photos.data.filter((item) => !item.isVideo).length : null,
+        videos: photos.ok ? photos.data.filter((item) => item.isVideo).length : null,
       });
     });
 
     return () => controller.abort();
   }, [libraryId]);
 
-  const name = state.phase === "signed-in" ? state.session.displayName : null;
-
   return (
     <>
-      <h1>{name ? `Welcome back, ${name}` : "HomeCloud"}</h1>
-
       {library ? (
         <>
-          <p className={styles.lead}>
-            <strong>{library.name}</strong> is stored on this server. Nothing here is
-            uploaded anywhere else.
-          </p>
+          <h1>{library.name}</h1>
+          <p className={styles.lead}>{summary(counts)}</p>
 
-          <section className={styles.memories} aria-labelledby="memories-heading">
-            <h2 id="memories-heading" className={styles.sectionHeading}>
+          <section aria-labelledby="memories-heading">
+            <h2 id="memories-heading" className={styles.visuallyHidden}>
               Memories
             </h2>
             <MemoriesSection library={library.id} />
           </section>
-
-          <ul className={styles.cards}>
-            <li className={styles.card}>
-              <Link className={styles.cardLink} href="/files">
-                <span className={styles.cardTitle}>Files</span>
-                <span className={styles.cardDetail}>
-                  {counts.items === null
-                    ? "Browse your library"
-                    : `${counts.items} item${counts.items === 1 ? "" : "s"} in the top level`}
-                </span>
-              </Link>
-            </li>
-            <li className={styles.card}>
-              <Link className={styles.cardLink} href="/photos">
-                <span className={styles.cardTitle}>Photos</span>
-                <span className={styles.cardDetail}>
-                  {counts.photos === null
-                    ? "See your pictures"
-                    : `${counts.photos} photo${counts.photos === 1 ? "" : "s"} indexed`}
-                </span>
-              </Link>
-            </li>
-            <li className={styles.card}>
-              <Link className={styles.cardLink} href="/search">
-                <span className={styles.cardTitle}>Search</span>
-                <span className={styles.cardDetail}>
-                  By name, by what a document says, or by what is in a photo
-                </span>
-              </Link>
-            </li>
-            <li className={styles.card}>
-              <Link className={styles.cardLink} href="/more">
-                <span className={styles.cardTitle}>Library and trash</span>
-                <span className={styles.cardDetail}>Scan for new files, restore deletions</span>
-              </Link>
-            </li>
-          </ul>
         </>
       ) : (
-        <EmptyState
-          title="No library yet"
-          description="This account is not a member of any library."
-        />
+        <>
+          <h1>HomeCloud</h1>
+          <EmptyState
+            title="No library yet"
+            description="This account is not a member of any library. Ask the person who runs this server to add you to one."
+          />
+        </>
       )}
     </>
   );
+}
+
+function plural(count: number, one: string, many: string) {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+/** One plain sentence about what is here and where it lives. */
+function summary({ items, photos, videos }: Counts) {
+  const parts = [
+    photos === null ? null : plural(photos, "photo", "photos"),
+    videos ? plural(videos, "video", "videos") : null,
+    items === null ? null : `${plural(items, "item", "items")} at the top level`,
+  ].filter(Boolean);
+
+  const where = "Kept on this server; nothing here is uploaded anywhere else.";
+  if (parts.length === 0) {
+    return where;
+  }
+  const list =
+    parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+  return `${list}. ${where}`;
 }

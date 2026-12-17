@@ -2,6 +2,7 @@
 
 import { use, useCallback, useId, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { AuthScreen } from "@/components/session/auth-screen";
 import { Button } from "@/components/ui/button";
 import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
 import { acceptInvitation, previewInvitation } from "@/lib/api/endpoints";
@@ -9,7 +10,6 @@ import type { ApiProblem } from "@/lib/api/problem";
 import type { InvitationPreview } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import formStyles from "@/components/ui/form.module.css";
-import styles from "./invite.module.css";
 
 /** Mirrors the server's policy so the message arrives before a round trip. */
 const MIN_PASSWORD_LENGTH = 12;
@@ -73,14 +73,14 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
   const invitation = state.data;
 
   return (
-    <div className={styles.screen}>
-      <div className={styles.lockup}>
-        <p className={styles.name}>HomeCloud</p>
-        <p className={styles.promise}>
+    <AuthScreen
+      promise={
+        <>
           <strong>{invitation.invitedBy}</strong> invited you to{" "}
           <strong>{invitation.libraryName}</strong>.
-        </p>
-      </div>
+        </>
+      }
+    >
 
       <form className={formStyles.form} onSubmit={submit}>
         <h2 className={formStyles.title}>Create your account</h2>
@@ -135,6 +135,6 @@ export default function InvitePage({ params }: { params: Promise<{ token: string
           </Button>
         </div>
       </form>
-    </div>
+    </AuthScreen>
   );
 }

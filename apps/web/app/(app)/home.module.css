@@ -1,58 +1,14 @@
 .lead {
-  margin-block: 0 1.5rem;
+  margin-block: calc(-1 * var(--space-3)) var(--space-7);
   color: var(--text-muted);
   max-inline-size: 44rem;
 }
 
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: 0.75rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.card {
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
-  background: var(--surface);
-}
-
-.cardLink {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 1rem;
-  border-radius: 0.75rem;
-  color: inherit;
-  text-decoration: none;
-}
-
-.cardLink:hover {
-  background: var(--surface-hover);
-}
-
-.cardLink:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.cardTitle {
-  font-size: 1.0625rem;
-  font-weight: 600;
-}
-
-.cardDetail {
-  color: var(--text-muted);
-}
-
-.memories {
-  margin-block: var(--space-7) var(--space-7);
-}
-
-.sectionHeading {
-  margin-block: 0 var(--space-4);
-  font-size: var(--text-xl);
-  letter-spacing: -0.01em;
+.visuallyHidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

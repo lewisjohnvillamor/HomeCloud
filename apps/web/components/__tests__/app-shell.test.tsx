@@ -34,4 +34,15 @@ describe("AppShell", () => {
 
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveFocus();
   });
+
+  it("leaves out the navigation for someone who is not signed in", () => {
+    render(
+      <AppShell nav={false}>
+        <h1>Sign in</h1>
+      </AppShell>,
+    );
+
+    expect(screen.queryByRole("navigation", { name: "Primary" })).not.toBeInTheDocument();
+    expect(screen.getByRole("main")).toBeInTheDocument();
+  });
 });

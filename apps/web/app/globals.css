@@ -10,6 +10,22 @@
   --text-muted: #565b66;
   --focus: #2f5bd7;
   --danger: #a3232b;
+  /* Text and icons on a --focus fill (the primary button). Not a new hue:
+     it is whichever end of the palette reads on --focus in this mode. */
+  --on-focus: #ffffff;
+
+  /* Floating layers: menus and dialogs lift off the page with one
+     shadow, and a dialog dims what is behind it with one backdrop. */
+  --shadow-overlay: 0 0.5rem 1.5rem rgb(0 0 0 / 14%);
+  --backdrop: rgb(0 0 0 / 45%);
+
+  /* Over a photo. A photo has no theme, so these are the same in light
+     and dark: white marks on a dark scrim, the scrim only as deep as it
+     needs to be for the mark to read on a bright sky. */
+  --on-photo: #ffffff;
+  --scrim: rgb(0 0 0 / 55%);
+  --scrim-soft: rgb(0 0 0 / 35%);
+  --scrim-gradient: linear-gradient(transparent, rgb(0 0 0 / 65%));
 
   /* Scale tokens. Every spacing, radius, type and control value in the
      app comes from here — a hardcoded 0.6rem somewhere is how a design
@@ -30,6 +46,7 @@
   --radius-sm: 0.375rem;
   --radius-md: 0.5rem;
   --radius-lg: 0.75rem;
+  --radius-round: 50%;
 
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
@@ -56,6 +73,9 @@
     --text-muted: #a6adba;
     --focus: #86a6ff;
     --danger: #ff8f8f;
+    --on-focus: #0e1013;
+    --shadow-overlay: 0 0.5rem 1.5rem rgb(0 0 0 / 45%);
+    --backdrop: rgb(0 0 0 / 60%);
   }
 }
 
@@ -78,6 +98,18 @@ body {
     "Segoe UI",
     sans-serif;
   line-height: 1.5;
+}
+
+/* One title style for every page, public pages included. Pages set no
+   size of their own; that is how Home, Search and a share page used to
+   end up with three different titles. */
+h1 {
+  margin-block: 0 var(--space-5);
+  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  overflow-wrap: anywhere;
 }
 
 /* Motion is opt-out by default: animation is decoration here, never the
