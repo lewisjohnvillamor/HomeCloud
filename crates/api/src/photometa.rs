@@ -31,6 +31,14 @@ pub struct MetadataSummary {
 struct Pending {
     item: ItemId,
     path: String,
+    source: Source,
+}
+
+/// The version of a file a header was read from.
+#[derive(Debug, Clone, Copy)]
+struct Source {
+    size_bytes: i64,
+    modified_at: Option<OffsetDateTime>,
 }
 
 /// Reads headers for photos whose metadata is missing or stale.
@@ -79,7 +87,7 @@ pub async fn describe_library(
             summary.described += 1;
         }
 
-        if let Err(error) = record(pool, photo.item, &metadata).await {
+        if let Err(error) = record(pool, photo.item, photo.source, &metadata).await {
             tracing::warn!(error = %error, "could not store a photo's metadata");
         }
     }
@@ -121,7 +129,11 @@ pub async fn describe_one(
         return item;
     };
 
-    if let Err(error) = record(pool, item.id, &metadata).await {
+    let source = Source {
+        size_bytes: item.size_bytes,
+        modified_at: item.modified_at,
+    };
+    if let Err(error) = record(pool, item.id, source, &metadata).await {
         tracing::warn!(error = %error, "could not store an uploaded photo's metadata");
         return item;
     }
@@ -140,14 +152,19 @@ async fn pending(
     library: LibraryId,
     limit: i64,
 ) -> Result<Vec<Pending>, sqlx::Error> {
-    let rows: Vec<(uuid::Uuid, String)> = sqlx::query_as(
-        "SELECT id, relative_path FROM items
+    // Changed means the file is not the one the header was read from.
+    // Not `photo_metadata_at < indexed_at`: a scan stamps `indexed_at` on
+    // every row it sees, so that made every photo stale after every scan.
+    let rows: Vec<(uuid::Uuid, String, i64, Option<OffsetDateTime>)> = sqlx::query_as(
+        "SELECT id, relative_path, size_bytes, modified_at FROM items
          WHERE library_id = $1
            AND kind = 'file'
            AND content_type LIKE 'image/%'
            AND trashed_at IS NULL
            AND missing_since IS NULL
-           AND (photo_metadata_at IS NULL OR photo_metadata_at < indexed_at)
+           AND (photo_metadata_at IS NULL
+                OR photo_metadata_size IS DISTINCT FROM size_bytes
+                OR photo_metadata_modified IS DISTINCT FROM modified_at)
          ORDER BY indexed_at DESC
          LIMIT $2",
     )
@@ -158,9 +175,13 @@ async fn pending(
 
     Ok(rows
         .into_iter()
-        .map(|(id, path)| Pending {
+        .map(|(id, path, size_bytes, modified_at)| Pending {
             item: ItemId::from_uuid(id),
             path,
+            source: Source {
+                size_bytes,
+                modified_at,
+            },
         })
         .collect())
 }
@@ -172,12 +193,14 @@ async fn pending(
 async fn record(
     pool: &PgPool,
     item: ItemId,
+    source: Source,
     metadata: &exif::PhotoMetadata,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE items
          SET taken_at = $2, camera = $3, photo_metadata_at = $4,
-             latitude = $5, longitude = $6
+             latitude = $5, longitude = $6,
+             photo_metadata_size = $7, photo_metadata_modified = $8
          WHERE id = $1",
     )
     .bind(item.as_uuid())
@@ -186,6 +209,8 @@ async fn record(
     .bind(OffsetDateTime::now_utc())
     .bind(metadata.latitude)
     .bind(metadata.longitude)
+    .bind(source.size_bytes)
+    .bind(source.modified_at)
     .execute(pool)
     .await?;
 

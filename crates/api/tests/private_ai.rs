@@ -318,3 +318,87 @@ async fn a_server_that_cannot_read_text_promises_none_will_be_read() {
         assert_eq!(settings.json()["pending_items"], 1, "{}", settings.text());
     }
 }
+
+#[tokio::test]
+async fn an_edited_picture_is_read_again_rather_than_losing_its_words() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    if !homecloud_ai::ocr::is_available().await {
+        eprintln!("skipping: tesseract is not installed");
+        return;
+    }
+    let library = signed_in_library(&app).await;
+    let directory = tempfile::tempdir().expect("a temporary directory");
+    let first = directory.path().join("first.png");
+    let second = directory.path().join("second.png");
+    if !scan_image(&first, "ARBORETUM 77341").await
+        || !scan_image(&second, "QUINCE 90210 ORCHARD").await
+    {
+        eprintln!("skipping: no ffmpeg or font to render the fixture with");
+        return;
+    }
+    set_profile(&app, &library, "text").await;
+    app.put_on_disk("IMG_4821.png", &std::fs::read(&first).expect("first"));
+    app.scan(&library).await;
+    let found = |word: &'static str| {
+        let app = &app;
+        let library = library.clone();
+        async move {
+            app.get(&format!("/api/v1/libraries/{library}/search?q={word}"))
+                .await
+                .json()
+                .as_array()
+                .expect("results")
+                .len()
+        }
+    };
+    assert_eq!(found("arboretum").await, 1);
+
+    // The picture is edited in place. Document indexing marked it as
+    // having no text but left the row labelled as OCR's, so OCR thought
+    // it had already been read, and the picture had no words for good.
+    app.put_on_disk("IMG_4821.png", &std::fs::read(&second).expect("second"));
+    app.scan(&library).await;
+
+    assert_eq!(
+        found("quince").await,
+        1,
+        "the edited picture was not read again"
+    );
+    assert_eq!(found("arboretum").await, 0);
+
+    app.cleanup().await;
+}
+
+#[tokio::test]
+async fn a_picture_that_cannot_be_read_is_not_tried_on_every_scan() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    if !homecloud_ai::ocr::is_available().await {
+        eprintln!("skipping: tesseract is not installed");
+        return;
+    }
+    let library = signed_in_library(&app).await;
+    set_profile(&app, &library, "text").await;
+    // Claims to be a picture and is not one. Small, so it sorted first;
+    // a hundred of these stopped OCR from ever reaching a real photo.
+    app.put_on_disk("icon.png", b"\x89PNG\r\n\x1a\nnot really");
+    app.scan(&library).await;
+
+    let recorded: Option<(String, String)> = sqlx::query_as(
+        "SELECT t.status, t.source FROM item_text t JOIN items i ON i.id = t.item_id
+         WHERE i.name = 'icon.png'",
+    )
+    .fetch_optional(&app.db.pool)
+    .await
+    .expect("lookup");
+    assert_eq!(
+        recorded,
+        Some(("failed".to_owned(), "ocr".to_owned())),
+        "a failure has to be remembered, or it is the first thing tried every time"
+    );
+
+    app.cleanup().await;
+}

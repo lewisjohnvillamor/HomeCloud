@@ -284,7 +284,7 @@ pub async fn search(
            AND missing_since IS NULL
            AND (
              to_tsvector('simple', replace(name, '.', ' ')) @@ websearch_to_tsquery('simple', $2)
-             OR name ILIKE '%' || $2 || '%'
+             OR strpos(lower(name), lower($2)) > 0
            )
          ORDER BY (kind = 'folder') DESC, lower(name)
          LIMIT $3"

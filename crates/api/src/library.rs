@@ -209,7 +209,10 @@ pub async fn memory_groups(
         let years: Vec<String> = {
             let mut years: Vec<i32> = on_this_day
                 .iter()
-                .filter_map(|item| item.modified_at.map(|value| value.year()))
+                // The year it was taken, which is what selected it. The
+                // file's own date said "2024" for a 2019 photo copied
+                // onto this disk in 2024.
+                .filter_map(|item| item.happened_at().map(|value| value.year()))
                 .collect();
             years.sort_unstable();
             years.dedup();
