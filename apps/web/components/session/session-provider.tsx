@@ -62,12 +62,19 @@ async function loadSnapshot(signal: AbortSignal): Promise<ApiResult<Snapshot>> {
 
   const libraries = await fetchLibraries({ signal });
 
+  // A failed list is a failure, not an empty one: read as "no libraries",
+  // every page said "This account is not a member of any library" with
+  // no way to try again.
+  if (!libraries.ok) {
+    return libraries;
+  }
+
   return {
     ok: true,
     data: {
       authenticated: true,
       session: session.data,
-      libraries: libraries.ok ? libraries.data : [],
+      libraries: libraries.data,
     },
   };
 }

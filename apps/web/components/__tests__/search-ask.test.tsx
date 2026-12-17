@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SearchPage from "@/app/(app)/search/page";
@@ -79,7 +79,7 @@ describe("asking the library", () => {
     await user.type(screen.getByLabelText("Ask your library"), "photos of the dog last summer");
     await user.click(screen.getAllByRole("button", { name: "Ask" })[1]!);
 
-    expect(endpoints.askLibrary).toHaveBeenCalledWith("lib-1", "photos of the dog last summer");
+    expect(endpoints.askLibrary).toHaveBeenCalledWith("lib-1", "photos of the dog last summer", expect.anything());
     const status = await screen.findByRole("status");
     expect(status.textContent).toContain("Photos");
     expect(status.textContent).toContain("“dog”");
@@ -102,7 +102,44 @@ describe("asking the library", () => {
 
     await user.click(await screen.findByRole("button", { name: "Search for these words instead" }));
 
-    expect(endpoints.searchLibrary).toHaveBeenCalledWith("lib-1", "dog");
+    expect(endpoints.searchLibrary).toHaveBeenCalledWith("lib-1", "dog", expect.anything());
     expect(await screen.findByRole("link", { name: /^Download\s*IMG_dog_beach\.jpg$/ })).toBeTruthy();
+  });
+
+  it("shows the last search typed, not the slowest one to answer", async () => {
+    let answerSlowQuestion: (value: unknown) => void = () => {};
+    endpoints.askLibrary.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answerSlowQuestion = resolve;
+        }),
+    );
+    endpoints.searchLibrary.mockResolvedValue({
+      ok: true,
+      data: [{ ...PHOTO, id: "item-2", name: "invoice.pdf", path: "invoice.pdf", isImage: false }],
+    });
+    const user = userEvent.setup();
+    render(<SearchPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Ask" }));
+    await user.type(screen.getByLabelText("Ask your library"), "dog photos last summer");
+    await user.click(screen.getAllByRole("button", { name: "Ask" })[1]!);
+
+    await user.click(screen.getAllByRole("button", { name: "Search" })[0]!);
+    await user.clear(screen.getByLabelText("Search your library"));
+    await user.type(screen.getByLabelText("Search your library"), "invoice");
+    await user.click(screen.getAllByRole("button", { name: "Search" })[1]!);
+    expect(await screen.findByRole("link", { name: /^Download\s*invoice\.pdf$/ })).toBeTruthy();
+
+    // The question answers only now, after the search it was replaced by.
+    await act(async () => {
+      answerSlowQuestion({
+        ok: true,
+        data: { understood: { words: "dog", kind: "photos", from: null, to: null }, results: [PHOTO] },
+      });
+    });
+
+    expect(screen.getByRole("link", { name: /^Download\s*invoice\.pdf$/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /IMG_dog_beach/ })).toBeNull();
   });
 });

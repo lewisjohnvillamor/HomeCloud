@@ -19,15 +19,36 @@ export type AsyncState<T> =
  */
 export function useAsyncData<T>(
   load: (signal: AbortSignal) => Promise<ApiResult<T>>,
-): { state: AsyncState<T>; reload: () => Promise<void> } {
+): {
+  state: AsyncState<T>;
+  reload: (options?: { showPending?: boolean }) => Promise<void>;
+} {
   const [state, setState] = useState<AsyncState<T>>({ phase: "loading" });
 
   // Identifies the most recent request, so a slow earlier response
   // cannot overwrite a newer one.
   const generation = useRef(0);
 
+  // The loader for what the view shows now. `reload` reads it from here
+  // rather than closing over it: an upload or action that started in
+  // folder A holds the `reload` from that render, and when it finishes
+  // after the person has opened folder B it must reload B — reloading A
+  // put A's listing under B's address.
+  const latestLoad = useRef(load);
+  useEffect(() => {
+    latestLoad.current = load;
+  }, [load]);
+
+  // The reload in flight, so a second press of "Try again" replaces the
+  // first instead of racing it.
+  const reloading = useRef<AbortController | null>(null);
+
   const run = useCallback(
-    async (signal: AbortSignal, showPending: boolean) => {
+    async (
+      fetch: (signal: AbortSignal) => Promise<ApiResult<T>>,
+      signal: AbortSignal,
+      showPending: boolean,
+    ) => {
       generation.current += 1;
       const current = generation.current;
 
@@ -35,7 +56,7 @@ export function useAsyncData<T>(
         setState({ phase: "loading" });
       }
 
-      const result = await load(signal);
+      const result = await fetch(signal);
 
       if (signal.aborted || current !== generation.current) {
         return;
@@ -47,7 +68,7 @@ export function useAsyncData<T>(
           : { phase: "failed", problem: result.problem },
       );
     },
-    [load],
+    [],
   );
 
   useEffect(() => {
@@ -57,15 +78,23 @@ export function useAsyncData<T>(
     // starts here and state is set from its callback, never
     // synchronously during the effect body.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void run(controller.signal, false);
+    void run(load, controller.signal, false);
 
     return () => controller.abort();
-  }, [run]);
+  }, [load, run]);
 
-  const reload = useCallback(async () => {
-    const controller = new AbortController();
-    await run(controller.signal, false);
-  }, [run]);
+  useEffect(() => () => reloading.current?.abort(), []);
+
+  /** `showPending` for a retry after a failure, so the press is seen. */
+  const reload = useCallback(
+    async ({ showPending = false }: { showPending?: boolean } = {}) => {
+      reloading.current?.abort();
+      const controller = new AbortController();
+      reloading.current = controller;
+      await run(latestLoad.current, controller.signal, showPending);
+    },
+    [run],
+  );
 
   return { state, reload };
 }
