@@ -16,6 +16,7 @@ pub mod backup;
 pub mod bootstrap;
 pub mod config;
 pub mod db;
+pub mod devices;
 pub mod error;
 pub mod hashing;
 pub mod health;
@@ -40,6 +41,7 @@ pub mod tv;
 pub mod uploads;
 pub mod versions;
 pub mod view;
+pub mod webdav;
 
 /// Name reported by the API in logs and startup output.
 pub const SERVICE_NAME: &str = "homecloud-api";

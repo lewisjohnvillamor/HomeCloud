@@ -18,8 +18,9 @@ use crate::ratelimit::AttemptLimiter;
 use crate::scanjob::ScanRegistry;
 use crate::security::OriginPolicy;
 use crate::{
-    ai, albums, ask, auth, backup, bootstrap, health, items, library, members, observability,
-    passkeys, recovery, requests, security, shares, thumbnails, transfers, tv, uploads, versions,
+    ai, albums, ask, auth, backup, bootstrap, devices, health, items, library, members,
+    observability, passkeys, recovery, requests, security, shares, thumbnails, transfers, tv,
+    uploads, versions, webdav,
 };
 
 /// Everything a handler is allowed to reach. Cheap to clone: the pool is
@@ -41,6 +42,7 @@ struct Inner {
     remote: Option<Arc<homecloud_ai::remote::QuestionReader>>,
     ask_limiter: crate::ask::AskLimiter,
     link_uploads: crate::requests::LinkUploads,
+    locks: crate::webdav::Locks,
     passkeys: Option<homecloud_auth::PasskeyService>,
     ceremonies: Ceremonies,
     share_unlocks: shares::ShareUnlocks,
@@ -123,6 +125,7 @@ impl AppState {
                 remote: settings.remote,
                 ask_limiter: crate::ask::AskLimiter::new(),
                 link_uploads: crate::requests::LinkUploads::default(),
+                locks: crate::webdav::Locks::default(),
                 passkeys,
                 ceremonies: Ceremonies::new(),
                 share_unlocks: shares::ShareUnlocks::new(),
@@ -171,6 +174,10 @@ impl AppState {
 
     pub fn ask_limiter(&self) -> &crate::ask::AskLimiter {
         &self.inner.ask_limiter
+    }
+
+    pub fn locks(&self) -> &crate::webdav::Locks {
+        &self.inner.locks
     }
 
     pub fn link_uploads(&self) -> &crate::requests::LinkUploads {
@@ -385,6 +392,14 @@ pub fn router(state: AppState) -> Router {
         )
         // Resumable uploads. The bytes themselves go through the
         // transfer router below, which has the larger body limit.
+        .route(
+            "/api/v1/auth/devices",
+            get(devices::list).post(devices::create),
+        )
+        .route(
+            "/api/v1/auth/devices/{device}",
+            axum::routing::delete(devices::revoke),
+        )
         .route("/api/v1/uploads", post(uploads::create))
         .route(
             "/api/v1/uploads/{id}",
@@ -475,8 +490,18 @@ pub fn router(state: AppState) -> Router {
             transfers::MAX_UPLOAD_BYTES as usize,
         ));
 
+    // The library as a drive. Its own bound again: a file manager sends a
+    // whole file in one request and has no other way to.
+    let drive = Router::new()
+        .route("/dav", axum::routing::any(webdav::serve))
+        .route("/dav/", axum::routing::any(webdav::serve))
+        .route("/dav/{*path}", axum::routing::any(webdav::serve))
+        .layer(axum::extract::DefaultBodyLimit::disable())
+        .layer(RequestBodyLimitLayer::new(webdav::MAX_FILE_BYTES as usize));
+
     metadata
         .merge(transfers)
+        .merge(drive)
         .layer(axum::middleware::from_fn_with_state(
             security_state,
             security::security_middleware,

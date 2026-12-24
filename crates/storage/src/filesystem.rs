@@ -478,6 +478,21 @@ impl FilesystemStorage {
         })
     }
 
+    /// Sets when a file was last changed, for a copy that should keep the
+    /// date the original had.
+    pub async fn set_modified(
+        &self,
+        path: &LibraryPath,
+        modified: std::time::SystemTime,
+    ) -> Result<(), StorageError> {
+        let (file, _) = self.open_file(path).await?;
+        let file = file.into_std().await;
+        tokio::task::spawn_blocking(move || file.set_modified(modified))
+            .await
+            .map_err(|error| map_io_error(io::Error::other(error)))?
+            .map_err(map_io_error)
+    }
+
     /// How many bytes a named staging file already holds, or zero when
     /// nothing has arrived yet.
     pub async fn staged_bytes(&self, name: &str) -> u64 {

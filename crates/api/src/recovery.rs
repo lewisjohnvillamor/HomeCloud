@@ -188,6 +188,10 @@ pub async fn recover(
     if let Err(error) = homecloud_auth::session::revoke_all_for_user(state.db(), user).await {
         tracing::warn!(error = %error, "could not end sessions after recovery");
     }
+    // And the devices they connected: a drive mapping outlives a session.
+    if let Err(error) = crate::devices::revoke_all(&state, user).await {
+        tracing::warn!(error = %error, "could not disconnect devices after recovery");
+    }
 
     state.login_attempts().record_success(&throttle_key);
     tracing::info!("an account was recovered with its recovery code");

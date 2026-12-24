@@ -1183,6 +1183,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "base64 0.23.1",
  "futures",
  "homecloud-ai",
  "homecloud-auth",
@@ -1195,6 +1196,7 @@ dependencies = [
  "http-body-util",
  "image",
  "percent-encoding",
+ "roxmltree",
  "serde",
  "serde_json",
  "sqlx",
@@ -2712,6 +2714,15 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "roxmltree"
+version = "0.21.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]
