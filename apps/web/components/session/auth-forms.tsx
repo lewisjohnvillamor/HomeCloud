@@ -284,7 +284,7 @@ export function SignInForm() {
  * recovery ends every existing session and hands back a fresh code,
  * which is shown once here before the app opens.
  */
-export function RecoverForm({ onCancel }: { onCancel: () => void }) {
+function RecoverForm({ onCancel }: { onCancel: () => void }) {
   const { refresh } = useSession();
   const nameId = useId();
   const codeId = useId();

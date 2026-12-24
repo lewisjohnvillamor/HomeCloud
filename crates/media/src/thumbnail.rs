@@ -5,7 +5,7 @@ use std::io::Cursor;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageFormat, ImageReader, Limits, RgbImage};
+use image::{DynamicImage, ImageReader, Limits, RgbImage};
 
 /// Largest source file accepted. A file bigger than this is almost
 /// certainly not a photo anyone wants a thumbnail of, and reading it
@@ -241,9 +241,4 @@ fn classify(error: image::ImageError) -> MediaError {
         // common enough in a real library to be an expected outcome.
         _ => MediaError::Damaged,
     }
-}
-
-/// Format tag used when naming a cached derivative.
-pub fn source_format(source: &[u8]) -> Option<ImageFormat> {
-    image::guess_format(source).ok()
 }

@@ -5,7 +5,7 @@
  * line: everything becomes one of these, so every call site has the same
  * shape to render.
  */
-export const ERROR_CODES = [
+const ERROR_CODES = [
   "bad_request",
   "unauthenticated",
   "password_required",
@@ -20,10 +20,10 @@ export const ERROR_CODES = [
   "internal",
 ] as const;
 
-export type ErrorCode = (typeof ERROR_CODES)[number];
+type ErrorCode = (typeof ERROR_CODES)[number];
 
 /** Codes the client adds for failures that never reached the server. */
-export type ClientErrorCode = "network" | "malformed_response";
+type ClientErrorCode = "network" | "malformed_response";
 
 export type ApiProblem = {
   code: ErrorCode | ClientErrorCode;

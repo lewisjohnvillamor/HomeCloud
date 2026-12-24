@@ -34,7 +34,7 @@ export const RESUMABLE_THRESHOLD_BYTES = 8 * 1024 * 1024;
  * while someone is still looking. Retrying at once, as this used to, spent
  * every attempt inside the same two-second drop.
  */
-export const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 15000];
+const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 15000];
 
 function pause(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve) => {

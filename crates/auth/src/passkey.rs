@@ -251,18 +251,6 @@ pub async fn remove(pool: &PgPool, user: UserId, credential: Uuid) -> Result<boo
     Ok(removed > 0)
 }
 
-/// Whether an account has any passkey, which decides whether the sign-in
-/// screen offers one.
-pub async fn user_has_passkeys(pool: &PgPool, user: UserId) -> Result<bool, PasskeyError> {
-    let exists: bool =
-        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM credentials WHERE user_id = $1)")
-            .bind(user.as_uuid())
-            .fetch_one(pool)
-            .await?;
-
-    Ok(exists)
-}
-
 async fn credentials_for(
     pool: &PgPool,
     user: UserId,

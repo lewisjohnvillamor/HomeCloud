@@ -635,16 +635,3 @@ pub async fn mark_missing(
 
     Ok(result.rows_affected())
 }
-
-/// Total live items in a library, for the scan summary.
-pub async fn count_live(pool: &PgPool, library: LibraryId) -> Result<i64, CatalogError> {
-    let count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM items
-         WHERE library_id = $1 AND trashed_at IS NULL AND missing_since IS NULL",
-    )
-    .bind(library.as_uuid())
-    .fetch_one(pool)
-    .await?;
-
-    Ok(count)
-}

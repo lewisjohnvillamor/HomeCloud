@@ -221,10 +221,7 @@ pub fn router(state: AppState) -> Router {
         )
         // Recovering takes no session, by definition.
         .route("/api/v1/auth/recover", post(recovery::recover))
-        .route(
-            "/api/v1/auth/passkeys",
-            get(passkeys::list).post(passkeys::register_options),
-        )
+        .route("/api/v1/auth/passkeys", get(passkeys::list))
         .route(
             "/api/v1/auth/passkeys/register/options",
             post(passkeys::register_options),

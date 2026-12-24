@@ -627,7 +627,7 @@ test("the television view is driven entirely by a remote", async ({ browser }) =
   await ownerPage.goto("/tv");
   await expect(ownerPage.getByRole("heading", { level: 1 })).toHaveText("Photos");
 
-  // No sidebar: the TV has its own interaction model.
+  // No navigation bar: the TV has its own interaction model.
   await expect(ownerPage.getByRole("navigation", { name: "Primary" })).toHaveCount(0);
 
   // The first tile is selected without anyone touching a mouse.

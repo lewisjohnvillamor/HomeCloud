@@ -26,7 +26,7 @@ export type Item = {
   trashed: boolean;
 };
 
-export type Breadcrumb = { name: string; path: string };
+type Breadcrumb = { name: string; path: string };
 
 export type Browse = {
   folder: Item | null;
@@ -305,7 +305,7 @@ export type Member = {
 };
 
 /** `viewer` may look and change nothing. */
-export type MemberRole = "owner" | "member" | "viewer";
+type MemberRole = "owner" | "member" | "viewer";
 
 export function parseMembers(value: unknown): Member[] | undefined {
   if (!Array.isArray(value)) {
@@ -831,7 +831,7 @@ export type FileVersion = {
   replacedAt: string;
 };
 
-export function parseFileVersion(value: unknown): FileVersion | undefined {
+function parseFileVersion(value: unknown): FileVersion | undefined {
   const raw = record(value);
   if (!raw || typeof raw.id !== "string") {
     return undefined;

@@ -12,7 +12,7 @@ import type { ApiProblem } from "@/lib/api/problem";
 import type { Library, Session } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 
-export type SessionState =
+type SessionState =
   | { phase: "loading" }
   /** Reached the server; nobody is signed in. */
   | { phase: "anonymous"; needsOwner: boolean }

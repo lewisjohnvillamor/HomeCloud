@@ -784,23 +784,6 @@ function parseUploadSession(value: unknown): UploadSession | undefined {
   };
 }
 
-function parseUploadSessions(value: unknown): UploadSession[] | undefined {
-  if (!Array.isArray(value)) {
-    return undefined;
-  }
-
-  const sessions: UploadSession[] = [];
-  for (const entry of value) {
-    const session = parseUploadSession(entry);
-    if (!session) {
-      return undefined;
-    }
-    sessions.push(session);
-  }
-
-  return sessions;
-}
-
 export function createUploadSession(
   input: { library: string; path: string; sizeBytes: number },
   options?: RequestOptions,
@@ -843,22 +826,6 @@ export function completeUpload(
     `/api/v1/uploads/${encodeURIComponent(session)}/complete`,
     {},
     parseItem,
-    options,
-  );
-}
-
-export function abortUpload(session: string, options?: RequestOptions): Promise<ApiResult<unknown>> {
-  return deleteJson(`/api/v1/uploads/${encodeURIComponent(session)}`, asUnknown, options);
-}
-
-/** Unfinished uploads, so one can be picked up after a reload. */
-export function fetchUploadSessions(
-  library: string,
-  options?: RequestOptions,
-): Promise<ApiResult<UploadSession[]>> {
-  return getJson(
-    `/api/v1/libraries/${encodeURIComponent(library)}/uploads`,
-    parseUploadSessions,
     options,
   );
 }
@@ -1103,10 +1070,6 @@ export function tvThumbnailUrl(token: string, item: string): string {
   return `/api/v1/tv/thumbnail?token=${encodeURIComponent(token)}&item=${encodeURIComponent(item)}`;
 }
 
-export function tvContentUrl(token: string, item: string): string {
-  return `/api/v1/tv/content?token=${encodeURIComponent(token)}&item=${encodeURIComponent(item)}`;
-}
-
 export { contentUrl, thumbnailUrl };
 
 // --- Phone backup ---
@@ -1171,15 +1134,3 @@ export function finishBackup(
   );
 }
 
-/** Forgets a phone. Its photographs stay where they are. */
-export function forgetBackupDevice(
-  library: string,
-  device: string,
-  options?: RequestOptions,
-): Promise<ApiResult<unknown>> {
-  return deleteJson(
-    `/api/v1/libraries/${encodeURIComponent(library)}/backup/devices/${encodeURIComponent(device)}`,
-    (value) => value ?? null,
-    options,
-  );
-}
