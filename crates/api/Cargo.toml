@@ -18,9 +18,7 @@ homecloud-catalog.workspace = true
 homecloud-domain.workspace = true
 homecloud-media.workspace = true
 homecloud-search.workspace = true
-webauthn-rs.workspace = true
 homecloud-storage.workspace = true
-
 
 anyhow.workspace = true
 axum.workspace = true
@@ -42,22 +40,14 @@ tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 uuid.workspace = true
+webauthn-rs.workspace = true
 
 [dev-dependencies]
 homecloud-sync.workspace = true
-base64.workspace = true
-roxmltree.workspace = true
 time = { workspace = true, features = ["macros"] }
-homecloud-auth.workspace = true
 image.workspace = true
-homecloud-domain.workspace = true
-homecloud-media.workspace = true
-homecloud-search.workspace = true
-webauthn-rs.workspace = true
-serde_json.workspace = true
 tempfile.workspace = true
 http.workspace = true
 http-body-util.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 tower = { workspace = true, features = ["util"] }
-tower-http.workspace = true

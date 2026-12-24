@@ -1,260 +1,91 @@
 # Architecture
 
-## 1. Architecture Style
-
-Start as a **modular monolith in Rust** with separately deployable workers only where isolation is operationally useful. Avoid premature microservices.
+One Rust server, one Next.js web app, one PostgreSQL database, and a folder of
+ordinary files.
 
 ```mermaid
 flowchart LR
-    UI[Next.js / PWA / TV UI] -->|HTTPS + SSE/WS| API[Axum API]
-    API --> AUTH[Auth]
-    API --> CAT[Catalog]
-    API --> SHARE[Sharing]
-    API --> SEARCH[Search]
-    API --> SYNC[Sync]
-    CAT --> DB[(PostgreSQL)]
-    SEARCH --> DB
-    SYNC --> DB
-    CAT --> STORAGE[Storage Abstraction]
-    STORAGE --> FS[Native Filesystem]
-    STORAGE --> S3[S3-compatible / RustFS optional]
-    API --> JOBS[Durable Job Queue]
-    JOBS --> MEDIA[Media Worker]
-    JOBS --> AI[AI Worker optional]
-    MEDIA --> STORAGE
-    AI --> DB
+    B[Browser, phone, TV] --> API
+    D[Finder, Explorer, homecloud-sync] -->|WebDAV| API
+    API[homecloud-api] -->|pages| WEB[Next.js web app]
+    API --> DB[(PostgreSQL)]
+    API --> FS[Library folder]
+    API -.->|child processes| T[FFmpeg, Tesseract]
+    API -.->|loaded library| O[ONNX Runtime]
 ```
 
-## 2. Why Rust
+In the Docker package only the API is published. It answers for data and files and
+fetches pages from the web app (ADR 0009). In development it is the other way
+round: the Next.js server proxies `/api` to the API.
 
-Use Rust where it materially helps:
-- concurrent scanning/indexing;
-- high-throughput upload/download streaming;
-- BLAKE3 hashing;
-- safe filesystem operations;
-- long-running daemon reliability;
-- media job orchestration;
-- resource-bounded background work;
-- protocol implementations.
+## Crates
 
-Do not use Rust as an excuse to reimplement PostgreSQL, FFmpeg, image codecs, or mature standards.
+| Crate | Responsibility | Depends on |
+|---|---|---|
+| `domain` | Identifiers and rules that hold everywhere. No I/O | nothing |
+| `storage` | Reading and changing files, confined to one folder | nothing |
+| `media` | EXIF, thumbnails, video posters | nothing |
+| `ai` | OCR, object labels, reading a question. All optional | nothing |
+| `auth` | Passwords, sessions, passkeys, recovery codes | `domain` |
+| `catalog` | The database's picture of the files: scanning, moving, hashing, trips | `domain`, `storage` |
+| `search` | Text extraction and the ranked query | `domain` |
+| `api` | HTTP, WebDAV, sharing, the scan pipeline; joins the rest | all of the above |
+| `sync` | `homecloud-sync`, a separate program for people's computers | none; it speaks WebDAV |
 
-## 3. Core Crates
+It is one process on purpose (ADR 0003). A new service needs a measured reason and
+an ADR.
 
-### `domain`
-Pure types, IDs, authorization concepts, value objects, invariants. Minimal dependencies.
+## A scan
 
-### `storage`
-Backend-neutral interface:
+A scan runs at startup, every `HOMECLOUD_SCAN_INTERVAL_HOURS`, and when asked for.
+One runs per library at a time, in the background:
 
-```rust
-trait StorageBackend {
-    async fn stat(&self, key: &StorageKey) -> Result<ObjectStat>;
-    async fn open_range(&self, key: &StorageKey, range: ByteRange) -> Result<ByteStream>;
-    async fn write_atomic(&self, request: WriteRequest, body: ByteStream) -> Result<WriteReceipt>;
-    async fn move_object(&self, from: &StorageKey, to: &StorageKey) -> Result<()>;
-    async fn delete(&self, key: &StorageKey) -> Result<()>;
-}
-```
+1. **Reconcile:** compare the folder with the database. New files can be browsed
+   from here on.
+2. **Describe:** dates, places and picture sizes from photos.
+3. **Index:** text from documents.
+4. **Hash:** BLAKE3, for finding duplicates.
+5. **Recognise:** text in pictures, then things in photos, if the owner turned
+   them on. Last, so it never holds up the rest.
 
-The actual interface should be refined through TDD and object-safety/streaming requirements; this snippet establishes responsibility, not final syntax.
+Each step is limited per pass, and what is left waits for the next one. Nothing
+about a scan is stored except its results. One interrupted by a restart
+starts again and does no harm.
 
-Backends:
-- filesystem;
-- optional S3-compatible;
-- read-only imported root mode.
+There is no job queue, and nothing watches the folder for changes. Both would help
+a scan start sooner; neither may replace it, because watchers miss events and do
+not work on network disks.
 
-### `catalog`
-Files, folders, media assets, extracted metadata, scans, watchers, change reconciliation.
+## Changing files
 
-### `auth`
-Passkeys, sessions, OIDC, device grants, capability grants, rate limiting hooks.
+- Permission is checked first, then the path is resolved inside the library
+  folder. Links are refused.
+- New content is written to a temporary file in the library and then put in place
+  in one step, so a half-written file never appears under its real name.
+- A name that is taken is never overwritten.
+- Deleting moves to the trash; replacing keeps a version.
+- Where two disks meet, a move becomes a copy, and the original goes only once the
+  copy is complete and written to disk. See `STORAGE_AND_SYNC.md`.
 
-### `sharing`
-Share lifecycle, passwords, expiration, download/upload permissions, public landing state.
+## Background and blocking work
 
-### `search`
-Query parser, PostgreSQL lexical search, filters, optional semantic provider.
+Decoding, hashing, parsing and password hashing run on a blocking pool, never on
+the threads that answer requests. FFmpeg and Tesseract run as child processes with
+a time limit and an argument list, never through a shell.
 
-### `sync`
-Change sequence, per-device cursor, offline pin intent, conflict detection.
+## Logging
 
-### `jobs`
-Durable job state. Jobs must be idempotent and resumable where practical.
+`tracing`, with a request id on every line that belongs to a request; error answers
+carry the same id. Tokens, passwords, document text and questions are never logged,
+and the request log records paths without their query, because links carry keys
+there.
 
-### `media`
-Metadata extraction, thumbnails, posters, transcodes, visual hashes.
+## A change is wrong if it
 
-### `observability`
-Tracing fields, metrics, audit events, request IDs, privacy-aware logging.
-
-## 4. Database
-
-PostgreSQL is metadata/control-plane storage, not the source of truth for original filesystem-backed files.
-
-Use SQLx migrations. Critical schema changes must include:
-- migration plan;
-- backward/forward compatibility story;
-- index impact;
-- lock risk analysis;
-- rollback or roll-forward strategy.
-
-See `DATA_MODEL.md` and PlanetScale Postgres workflow in `SKILLS_AND_AGENT_WORKFLOW.md`.
-
-## 5. Job Model
-
-Initial implementation may store jobs in PostgreSQL with `FOR UPDATE SKIP LOCKED`, bounded worker concurrency, leases, attempts, and next-run timestamps. Do not introduce Redis solely for queues before measurements justify it.
-
-Job properties:
-- idempotency key;
-- kind/version;
-- input reference;
-- state;
-- attempts;
-- lease owner/expiry;
-- progress;
-- structured last error;
-- created/started/completed timestamps.
-
-Examples:
-- hash_file;
-- extract_image_metadata;
-- generate_thumbnail;
-- generate_video_poster;
-- extract_text;
-- compute_embedding;
-- reconcile_root;
-- create_version_cleanup_candidates.
-
-## 6. Realtime
-
-Use Server-Sent Events for one-way status streams where sufficient. Use WebSocket only for bidirectional interactions that require it.
-
-Event categories:
-- transfer progress;
-- job progress;
-- catalog changes;
-- device status;
-- share activity where enabled.
-
-Events are hints; clients must be able to recover authoritative state through REST/query APIs.
-
-## 7. Transfers
-
-### Upload
-Use a resumable session protocol owned by the API. Consider tus compatibility only if it meaningfully reduces implementation risk.
-
-Flow:
-1. create upload session;
-2. reserve destination and policy check;
-3. stream chunks;
-4. persist offset/checkpoint;
-5. finalize atomically;
-6. enqueue indexing/derivatives;
-7. verify hash if calculated.
-
-Never buffer an entire large upload in RAM.
-
-### Download
-- authorization before opening the file;
-- support HTTP range;
-- stream with bounded buffers;
-- safe content disposition;
-- ETag based on stable version identity where possible.
-
-## 8. Indexing
-
-The catalog maintains a logical record for each discovered item. A scan has two layers:
-
-1. **fast discovery:** path, stat data, basic MIME/type;
-2. **enrichment:** hash, EXIF, thumbnails, text, embeddings.
-
-Browsing must not wait for enrichment.
-
-Use filesystem watchers only as accelerators. Periodic reconciliation remains authoritative because watchers can drop events or be unavailable on network filesystems.
-
-## 9. File Operations
-
-Filesystem mutations require race-aware behavior:
-- validate authorization against logical resource;
-- resolve current physical location;
-- use atomic rename where supported;
-- detect cross-filesystem move and fall back to verified copy + delete;
-- write temporary files in destination filesystem then rename;
-- never overwrite unexpectedly;
-- record result transactionally with catalog reconciliation.
-
-## 10. Versioning
-
-Portable v1 strategy:
-- before replacing/deleting a versioned file, move/copy the prior content into an application-managed `.homecloud-versions` area or configured version store;
-- maintain version metadata in PostgreSQL;
-- apply retention asynchronously;
-- never prune the last original due to duplicate heuristics.
-
-Backend-specific snapshot integrations can come later.
-
-## 11. Optional RustFS/S3 Mode
-
-RustFS is a good optional backend when the operator wants S3-compatible distributed object storage. It is **not** required in filesystem mode.
-
-S3/object mode accepts that objects may no longer map 1:1 to a human-browsable native path. The UI must communicate this storage mode clearly.
-
-## 12. AI Boundary
-
-AI never receives arbitrary data without explicit provider policy. Provider interface records:
-- local vs remote;
-- allowed media types;
-- max bytes;
-- retention expectations;
-- whether raw content leaves the server.
-
-Remote AI providers are opt-in and visibly marked.
-
-## 13. Deployment Profiles
-
-### Solo
-- `web`
-- Rust API
-- PostgreSQL
-- same-host filesystem
-- media worker in same process or sidecar
-
-### Home server + NAS
-- API on mini-PC
-- PostgreSQL on local SSD
-- media roots mounted from NAS
-- derivatives/cache on SSD
-
-### Advanced
-- API replicas behind reverse proxy
-- PostgreSQL HA by operator choice
-- S3/RustFS backend
-- separate media/AI workers
-
-The app must not require the Advanced profile for normal features.
-
-## 14. Observability
-
-Use `tracing` structured spans. Standard dimensions:
-- request_id;
-- user_id (opaque internal ID, never email);
-- operation;
-- storage_backend;
-- root_id;
-- job_kind;
-- duration;
-- bytes.
-
-Never log share secrets, session secrets, passkey secrets, raw document content, OCR text, or full sensitive paths at default log level.
-
-## 15. Architecture Fitness Rules
-
-A PR fails architecture review if it:
-- bypasses the storage abstraction from unrelated modules;
-- stores original file bytes in PostgreSQL;
-- performs blocking heavy work on async request executors;
-- requires AI for core browsing/search filters;
-- creates a second source of truth for filesystem originals;
-- introduces a network service without an operational need and failure model;
-- leaks domain authorization into frontend-only checks.
+- goes around `storage` to reach library files;
+- stores file contents in PostgreSQL;
+- does heavy work on a request thread;
+- needs AI for browsing, search by name, photos or sharing;
+- makes something other than the folder the truth about what files exist;
+- adds a service without a measured need;
+- checks permission only in the browser.

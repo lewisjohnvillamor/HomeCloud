@@ -9,7 +9,7 @@ Read `AGENTS.md` and the relevant product/architecture documents.
 For non-trivial features:
 1. open/design the problem first;
 2. write an approved spec;
-3. create an implementation plan under `docs/superpowers/plans/`;
+3. create an implementation plan under `docs/superpowers/plans/`, removed again by the pull request that ships it;
 4. work in a focused branch/worktree.
 
 ## Pull Requests
@@ -52,4 +52,7 @@ Changes to a binding invariant require an ADR in `docs/adr/` describing context,
 
 ## Licensing
 
-Before first public release, maintainers must select and publish the repository license explicitly. Do not assume code copied from dependencies or skill repositories can be redistributed under this project's license; follow each upstream license.
+`Cargo.toml` declares AGPL-3.0-or-later, and the maintainers have yet to publish the
+licence text (see `OPEN_SOURCE_STRATEGY.md`). Do not assume code copied from
+dependencies or skill repositories can be redistributed here; follow each upstream
+licence.

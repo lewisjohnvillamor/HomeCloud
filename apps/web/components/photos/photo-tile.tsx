@@ -13,7 +13,7 @@ import styles from "./photo-grid.module.css";
  * What a photo says about itself, for the tile's hover text: the day it
  * was taken and what took it, when the camera recorded either.
  */
-export function details(photo: Item): string {
+function details(photo: Item): string {
   const parts = [photo.name];
 
   if (photo.takenAt) {

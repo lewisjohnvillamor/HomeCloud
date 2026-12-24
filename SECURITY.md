@@ -2,13 +2,15 @@
 
 ## Supported Versions
 
-Before the first stable release, security fixes target the latest published release/branch unless maintainers explicitly document additional supported versions.
+HomeCloud is pre-1.0. Security fixes go to the latest release and `main` only.
 
 ## Reporting a Vulnerability
 
-Do not publish unpatched exploit details in a public issue.
+Do not publish exploit details in a public issue.
 
-Once the repository is created, enable GitHub Private Vulnerability Reporting and list the exact security contact here. Until then, this document is a policy template and must be finalized before public launch.
+If the repository's **Security** tab offers **Report a vulnerability**, use it: the
+report is private. If it does not, open an issue that says only that you have found
+a security problem and would like a private way to send it.
 
 A useful report includes:
 - affected version/commit;

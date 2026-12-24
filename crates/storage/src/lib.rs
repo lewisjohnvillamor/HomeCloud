@@ -1,7 +1,7 @@
 //! Storage backends.
 //!
-//! Only read-only primitives exist today: containment behaviour is
-//! proven before any code can mutate a user's files.
+//! Every path is resolved inside one root, and a link anywhere along it
+//! is refused.
 
 // Application crates have no need for `unsafe`; an exception requires an ADR.
 #![forbid(unsafe_code)]

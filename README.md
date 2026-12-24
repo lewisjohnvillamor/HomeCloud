@@ -1,7 +1,6 @@
-# Project HomeCloud
+# HomeCloud
 
-> **Working title.** An open-source personal cloud built around one principle:
-> **your files remain yours, on storage you control**.
+**Your files and photos, on storage you control.**
 
 HomeCloud brings together the good parts of Google Drive, Google Photos and a
 media library in one self-hosted app for a home PC, mini-PC, NAS or server. It
@@ -32,6 +31,15 @@ curl -L -o .env https://raw.githubusercontent.com/lewisjohnvillamor/HomeCloud/ma
 docker compose up -d
 ```
 
+**No release has been published yet**, so there are no images to download. Until
+there are, build them first and set `HOMECLOUD_VERSION=local` in `.env`:
+
+```bash
+git clone https://github.com/lewisjohnvillamor/HomeCloud.git && cd HomeCloud
+docker build -f docker/api.Dockerfile -t ghcr.io/lewisjohnvillamor/homecloud-api:local .
+docker build -f docker/web.Dockerfile -t ghcr.io/lewisjohnvillamor/homecloud-web:local .
+```
+
 That runs the web app, the API and PostgreSQL, with FFmpeg, Tesseract, ONNX
 Runtime and the YOLOX-s model included (and off until you turn them on).
 [`deploy/README.md`](deploy/README.md) covers updates, backups, HTTPS and
@@ -45,7 +53,8 @@ choosing a different object model.
 - Open a photo, video, song or text file without downloading it, and step to
   the next with the arrow keys or a swipe. Sort by any column, show files as a
   list or a grid, tick several to move or delete together, and undo a delete
-  from the message that reports it.
+  from the message that reports it. On a wide screen the folders sit at the left
+  and a preview at the right.
 - Drop files anywhere on the page to upload them into the folder you are in.
 - Uploads never overwrite. A name that is taken is saved beside the original,
   and the transfer tray says which name it landed under. Large files go in
@@ -111,7 +120,7 @@ choosing a different object model.
   gets a credential that shows one library's photos and nothing else.
 
 **Private AI (off by default)**
-- An owner-only switch in **Settings, Private AI**, with three levels:
+- An owner-only switch in **Settings → Private AI**, with three levels:
   - **Off:** nothing runs.
   - **Read text in pictures:** OCR with Tesseract.
   - **Also recognise what is in photos:** object labels from a local model.
@@ -130,7 +139,7 @@ choosing a different object model.
 - Off until the operator adds a key *and* the library owner turns it on. The
   key lives in the server's environment, never in the database or a backup. See
   [the install guide](deploy/README.md#asking-in-plain-language-with-your-own-key)
-  and ADR 0008.
+  and [ADR 0008](docs/adr/0008-bring-your-own-key-for-asking.md).
 
 **Accounts and security**
 - Argon2id passwords, passkeys (when `HOMECLOUD_PUBLIC_ORIGIN` is set), and a
@@ -139,6 +148,13 @@ choosing a different object model.
 - `HttpOnly` session cookies and throttled sign-in.
 - Library membership is checked by the server on every route, every path is
   kept inside the library folder, and symlinks are never followed.
+
+## Not built yet
+
+Scheduled backups, access to single folders, search by meaning ("sunset by the
+lake"), faces, two-step sign-in, editing office documents, converting video for
+playback, a phone app, and ARM (Raspberry Pi) images. [`ROADMAP.md`](ROADMAP.md) has
+the order.
 
 ## Screenshots
 
@@ -160,12 +176,6 @@ The photographs in these screenshots are from the
 domain; `scripts/fetch-demo-library.sh` downloads the same set (see
 [Try it with demo photos](#try-it-with-demo-photos)).
 
-**Not built yet:** open-ended semantic search ("sunset by the lake"), faces and
-people, answers written by a model (Ask turns a question into a search; it does
-not read your files), video transcoding for playback, a phone app,
-OIDC sign-in, ARM (Raspberry Pi) images, and native packages without Docker.
-See `ROADMAP.md`.
-
 ## Try it with demo photos
 
 To see HomeCloud with something in it before pointing it at your own files:
@@ -176,8 +186,8 @@ scripts/fetch-demo-library.sh ~/homecloud-demo   # 19 NASA photos, 3 documents, 
 
 Then point HomeCloud at it — `HOMECLOUD_LIBRARY=/home/you/homecloud-demo` in
 the Docker `.env`, or `HOMECLOUD_STORAGE_ROOT` for a development checkout — and
-start it. Turn on **Also recognise what is in photos** in Settings, Private AI, run a
-scan from Settings, Library, and search for "dog", "boat" or "airplane".
+start it. Turn on **Also recognise what is in photos** in Settings → Private AI, run a
+scan from Settings → Library, and search for "dog", "boat" or "airplane".
 
 ## Development
 
@@ -224,7 +234,7 @@ All settings are environment variables, documented in `.env.example`:
 | `HOMECLOUD_DATABASE_MAX_CONNECTIONS` | `8` | Pool size, 1–128 |
 | `HOMECLOUD_SCAN_INTERVAL_HOURS` | `24` | How often to look for files that arrived without HomeCloud, and once at startup. `0` turns it off |
 | `HOMECLOUD_WEB_ORIGIN` | — | The web server to fetch pages from, when the API is the address people use. Needed for files over 10 MB by drive or upload link (ADR 0009) |
-| `HOMECLOUD_OBJECT_MODEL` | — | Object model file, for photo understanding |
+| `HOMECLOUD_OBJECT_MODEL` | — | Object model file. See [photo understanding](docs/photo-understanding.md) |
 | `HOMECLOUD_ONNXRUNTIME` | system loader | ONNX Runtime library, if not installed system-wide |
 | `HOMECLOUD_REMOTE_AI_PROVIDER` | — | `anthropic` or `openai`, to let owners turn on Ask (ADR 0008) |
 | `HOMECLOUD_REMOTE_AI_KEY` / `_KEY_FILE` | — | The provider key, or a file holding it |
@@ -234,86 +244,6 @@ All settings are environment variables, documented in `.env.example`:
 `HOMECLOUD_API_ORIGIN` is read when the web app is *built*: `next build` bakes
 the proxy rules in. Behind a real reverse proxy that serves both apps from one
 origin you don't need it.
-
-## Photo understanding (optional)
-
-Recognising what is in photos needs two things the operator installs: an
-object model file and ONNX Runtime. Neither is needed to build or run
-HomeCloud.
-
-### Choose a model
-
-Measured on 300 COCO photos through HomeCloud's own pipeline, on 2 threads of a
-4-core machine (ADR 0006 has the method):
-
-| Model | Time per photo | Download | Labels right | Visible things found | Pick it when |
-|---|---|---|---|---|---|
-| **YOLOX-s** | 114 ms | 35 MB | 92.2% | 79.2% | You want the default |
-| **D-FINE-N** | 89 ms | 15 MB | 93.1% | 76.0% | The server is a NAS or small board |
-| **D-FINE-S** | 185 ms | 42 MB | 93.7% | 80.4% | You have a desktop CPU and want the best labels |
-
-All three are Apache-2.0, run on the processor only, recognise the same 80
-everyday things (people, pets, vehicles, food, furniture, and so on) and are
-picked up automatically: HomeCloud reads which kind of model a file is.
-Switching models relabels the library on the next scans.
-
-**YOLOX-s** is published as ONNX by its authors:
-
-```bash
-mkdir -p ~/homecloud-models && cd ~/homecloud-models
-curl -LO https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx
-sha256sum yolox_s.onnx
-# c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063
-```
-
-**D-FINE** is exported once from the official weights, on any machine with
-Python. It's reproducible, so your file's checksum will match:
-
-```bash
-python3 -m venv .venv && . .venv/bin/activate
-pip install --index-url https://download.pytorch.org/whl/cpu torch==2.15.0
-pip install transformers==5.25.0 onnx onnxscript
-python3 scripts/export-object-model.py n   # dfine_n_coco.onnx  eba1cdfa…46434f
-python3 scripts/export-object-model.py s   # dfine_s_coco.onnx  a0ce6d87…feca5ab
-```
-
-Don't use the onnx-community conversion of D-FINE-N found online. It predates
-a fix to the upstream weights and finds almost nothing.
-
-### Install ONNX Runtime
-
-Any release from 1.20 on works. Either take the release archive from
-<https://github.com/microsoft/onnxruntime/releases> (`onnxruntime-linux-x64-<version>.tgz`,
-library in `lib/`), or use the copy inside the Python package:
-
-```bash
-pip download onnxruntime --no-deps -d /tmp/ort && cd /tmp/ort && unzip -o onnxruntime-*.whl
-ls onnxruntime/capi/libonnxruntime.so.*
-```
-
-To use an older NVIDIA card later, pin a release built against CUDA 12 (1.26 or
-earlier). This release is processor-only.
-
-### Turn it on
-
-In `.env`, with absolute paths (`~` and `$HOME` are not expanded there):
-
-```bash
-HOMECLOUD_OBJECT_MODEL=/home/you/homecloud-models/dfine_n_coco.onnx
-HOMECLOUD_ONNXRUNTIME=/home/you/homecloud-models/libonnxruntime.so.1.26.0
-```
-
-Restart the API. It logs `photo understanding enabled` with the model's name
-and kind, or says why not. As owner, choose **Also recognise what is in
-photos** in Settings, Private AI. That page shows which model is in use. Each scan
-then labels photos newest first, for up to ten minutes, using half the
-processor so uploads and previews stay quick.
-
-To compare models on your own hardware, run:
-
-```bash
-cargo run --release -p homecloud-ai --example object_benchmark -- <model.onnx> <manifest.tsv> <images/> [libonnxruntime.so]
-```
 
 ## Developer commands
 
@@ -330,9 +260,8 @@ PostgreSQL server it may create and drop databases on. Without it they skip and
 say so. The real-model tests run when `HOMECLOUD_OBJECT_MODEL` is set.
 `scripts/smoke-test-package.sh` starts the Docker package from locally built
 images and checks setup, scanning, search and AI availability; CI runs it on
-every pull request. `make e2e-full` recreates the `homecloud_e2e` database first, because the
-journeys start at first-run setup. CI (`.github/workflows/ci.yml`) runs exactly
-these commands.
+every pull request. `make e2e-full` recreates the `homecloud_e2e` database first,
+because the journeys start at first-run setup.
 
 ## Repository layout
 
@@ -345,6 +274,7 @@ crates/
   storage/           filesystem access, confined to the library root
   media/             EXIF, thumbnails, video posters
   search/            text extraction and the ranked search query
+  sync/              homecloud-sync, the folder sync program for computers
   ai/                optional local AI: OCR, object labels
   domain/            shared identifiers and invariants
 migrations/          PostgreSQL schema, applied at startup
@@ -353,7 +283,6 @@ docker/              Dockerfiles for the API and web images
 docs/screenshots/    the images in this README
 scripts/             developer and operator scripts, the package smoke test
 docs/adr/            architecture decisions
-docs/superpowers/plans/  implementation plans
 ```
 
 ## Stack
@@ -366,13 +295,10 @@ docs/superpowers/plans/  implementation plans
 | Hashing | BLAKE3 |
 | Web | Next.js, React, TypeScript, CSS Modules with design tokens |
 | Media | `image` crate for thumbnails, FFmpeg for video posters |
-| Search | PostgreSQL full-text search |
+| Search | PostgreSQL full-text and trigram search |
 | Local AI | Tesseract for OCR; ONNX Runtime for object labels |
 | Auth | Argon2id passwords, WebAuthn passkeys, session cookies |
 | Packaging | Docker Compose: API and web images on GitHub's container registry, published on each `v*` tag (ADR 0007) |
-
-Planned, not built: an S3-compatible backend, OIDC, vector search for semantic
-queries, ARM images, and native packages.
 
 ## Principles
 
@@ -390,18 +316,22 @@ queries, ARM images, and native packages.
 
 ## Documentation
 
-- `PRODUCT_SPEC.md`: scope, personas, requirements.
-- `EXPERIENCE_SPEC.md`: interaction design across devices.
-- `ARCHITECTURE.md`: components and boundaries.
-- `STORAGE_AND_SYNC.md`: the filesystem model, indexing and hashes.
-- `DATA_MODEL.md`: the PostgreSQL schema.
-- `API_CONTRACT.md`: the HTTP API.
-- `AI_AND_SEARCH.md`: private AI and search, with implementation status.
-- `SECURITY_AND_PRIVACY.md` and `SECURITY.md`: threat model, controls,
-  reporting.
-- `ENGINEERING_STANDARDS.md`, `CONTRIBUTING.md`,
-  `SKILLS_AND_AGENT_WORKFLOW.md`: how work is done here.
-- `ROADMAP.md`: phases and release gates.
-- `deploy/README.md`: installing, updating and backing up with Docker Compose.
-- `docs/adr/`: binding decisions, including 0005 and 0006 on the object models
-  and 0007 on packaging.
+| Read | For |
+|---|---|
+| [`deploy/README.md`](deploy/README.md) | Installing, updating, backing up, network drive, folder sync |
+| [`docs/photo-understanding.md`](docs/photo-understanding.md) | Choosing and installing an object model |
+| [`ROADMAP.md`](ROADMAP.md) | What comes next |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md) | How the pieces fit together |
+| [`STORAGE_AND_SYNC.md`](STORAGE_AND_SYNC.md) | What HomeCloud does with your files |
+| [`DATA_MODEL.md`](DATA_MODEL.md) | The database |
+| [`API_CONTRACT.md`](API_CONTRACT.md) | Every HTTP route |
+| [`AI_AND_SEARCH.md`](AI_AND_SEARCH.md) | Search and private AI |
+| [`SECURITY_AND_PRIVACY.md`](SECURITY_AND_PRIVACY.md) | Threats and protections. To report a problem: [`SECURITY.md`](SECURITY.md) |
+| [`PRODUCT_SPEC.md`](PRODUCT_SPEC.md), [`EXPERIENCE_SPEC.md`](EXPERIENCE_SPEC.md) | What it should be, and how it should feel |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md), [`ENGINEERING_STANDARDS.md`](ENGINEERING_STANDARDS.md) | Working on the code |
+| [`docs/adr/`](docs/adr/) | Why things are the way they are |
+
+## Licence
+
+`Cargo.toml` declares AGPL-3.0-or-later. The licence text has not been published in
+this repository yet; see [`OPEN_SOURCE_STRATEGY.md`](OPEN_SOURCE_STRATEGY.md).

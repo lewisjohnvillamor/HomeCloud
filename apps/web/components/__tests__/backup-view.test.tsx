@@ -10,7 +10,6 @@ const endpoints = vi.hoisted(() => ({
   registerBackupDevice: vi.fn(),
   checkBackup: vi.fn(),
   finishBackup: vi.fn(),
-  forgetBackupDevice: vi.fn(),
 }));
 
 const transfer = vi.hoisted(() => ({ sendFile: vi.fn() }));

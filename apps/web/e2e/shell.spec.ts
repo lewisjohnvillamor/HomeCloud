@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** The sidebar has room for all of it; the bar on a phone, for five. */
+/** The bar across the top has room for all of it; the bar on a phone, for five. */
 const SIDEBAR = ["Home", "Files", "Photos", "Search", "Shared links", "Trash", "Settings"];
 const BAR = ["Home", "Files", "Photos", "Search", "More"];
 

@@ -31,7 +31,7 @@ Out of initial scope:
 Preferred login:
 - passkeys/WebAuthn;
 - recovery codes generated once and stored hashed/encrypted as appropriate;
-- optional OIDC for advanced deployments.
+- optional OIDC for advanced deployments (not built).
 
 Password login, if included, uses a modern password hash (Argon2id) and remains optional.
 
@@ -56,7 +56,7 @@ Capabilities/public links have narrower permissions than user sessions.
 - capability secret is high entropy;
 - DB stores a hash, not plaintext capability;
 - optional password uses Argon2id;
-- optional expiration and max-use/download count;
+- optional expiration;
 - revocation immediate;
 - upload-only shares cannot list folder content;
 - cache headers appropriate to private content;
@@ -184,8 +184,9 @@ Baseline response headers set by the API on every response:
 `Cross-Origin-Opener-Policy: same-origin`, `Permissions-Policy` with all
 optional capabilities disabled, and `Cache-Control: no-store`.
 
-Metadata request bodies are capped at 64 KiB. File transfer endpoints will
-define their own, larger, bounded limits when they are implemented.
+Metadata request bodies are capped at 64 KiB. File transfers have their own,
+larger limits: 64 MiB for one chunk of a resumable upload and 512 GiB for a
+resumable or network drive file.
 
 ## 15. Image Derivatives
 
