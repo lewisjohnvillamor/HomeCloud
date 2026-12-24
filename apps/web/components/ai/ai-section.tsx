@@ -78,7 +78,7 @@ export function AiSection({ library, isOwner }: { library: string; isOwner: bool
         title="AI settings could not be loaded"
         description={state.problem.detail}
         actionLabel="Try again"
-        onAction={() => void reload()}
+        onAction={() => void reload({ showPending: true })}
       />
     );
   }

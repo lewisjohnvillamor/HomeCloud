@@ -263,3 +263,41 @@ async fn a_picture_taken_out_of_a_shared_album_stops_being_reachable() {
         StatusCode::NOT_FOUND
     );
 }
+
+#[tokio::test]
+async fn an_album_link_is_in_the_list_of_live_links_and_can_be_revoked_from_it() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let library = signed_in_library(&app).await;
+    let (album, _, _) = album_with_photos(&app, &library).await;
+    let created = app
+        .post_json(&format!("/api/v1/albums/{album}/shares"), json!({}))
+        .await;
+    let token = created.json()["token"].as_str().expect("token").to_owned();
+
+    // The owner's audit of what is public has to include it, or a link
+    // whose creation response was lost can never be found to revoke.
+    let listed = app
+        .get(&format!("/api/v1/libraries/{library}/shares"))
+        .await;
+    assert_eq!(listed.status, StatusCode::OK);
+    let shares = listed.json();
+    let shares = shares.as_array().expect("a list");
+    assert_eq!(shares.len(), 1, "{shares:?}");
+    assert_eq!(shares[0]["item_name"], "Wales, summer 2019");
+    assert_eq!(shares[0]["album_id"], album.as_str());
+
+    let id = shares[0]["id"].as_str().expect("id").to_owned();
+    assert_eq!(
+        app.delete(&format!("/api/v1/shares/{id}")).await.status,
+        StatusCode::NO_CONTENT
+    );
+    app.forget_session();
+    assert_eq!(
+        app.get(&format!("/api/v1/public/{token}")).await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    app.cleanup().await;
+}

@@ -292,7 +292,7 @@ function AlbumsView({
         title="Albums could not be loaded"
         description={state.problem.detail}
         actionLabel="Try again"
-        onAction={() => void reload()}
+        onAction={() => void reload({ showPending: true })}
       />
     );
   }
@@ -362,6 +362,7 @@ function AlbumView({
   onClose: () => void;
 }) {
   const [problem, setProblem] = useState<ApiProblem | null>(null);
+  const [sharing, setSharing] = useState(false);
 
   const load = useCallback(
     (signal: AbortSignal) => fetchAlbum(album, { signal }),
@@ -397,9 +398,14 @@ function AlbumView({
   }
 
   async function onShare(name: string) {
+    // One link per press: a double click made two live public links, and
+    // only one of them was ever shown.
+    if (sharing) return;
+    setSharing(true);
     setProblem(null);
 
     const created = await createAlbumShare(album, { expiresInDays: 30 });
+    setSharing(false);
     if (!created.ok) {
       setProblem(created.problem);
       return;
@@ -454,7 +460,7 @@ function AlbumView({
         <span className={styles.barNote}>
           {details.name} · {items.length} {items.length === 1 ? "photo" : "photos"}
         </span>
-        <Button onClick={() => void onShare(details.name)}>
+        <Button onClick={() => void onShare(details.name)} disabled={sharing}>
           <Icon name="share" />
           Share
         </Button>

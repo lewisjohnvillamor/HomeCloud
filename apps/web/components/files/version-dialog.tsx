@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PendingState } from "@/components/ui/states";
 import {
@@ -13,6 +13,7 @@ import type { ApiProblem } from "@/lib/api/problem";
 import type { FileVersion, Item } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { formatBytes, formatDate } from "@/lib/format";
+import { useModal } from "@/lib/hooks/use-modal";
 import styles from "@/components/share/share-dialog.module.css";
 
 /**
@@ -45,21 +46,8 @@ export function VersionDialog({
   );
   const { state, reload } = useAsyncData<FileVersion[]>(load);
 
-  useEffect(() => {
-    closeButton.current?.focus();
-  }, []);
 
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    }
-
-    document.addEventListener("keydown", onKeyDown);
-
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  useModal(panel, closeButton, onClose);
 
   async function onReplace(files: FileList | null) {
     const file = files?.[0];

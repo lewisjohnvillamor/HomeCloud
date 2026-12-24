@@ -153,4 +153,21 @@ describe("session expiry", () => {
 
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
   });
+
+  it("says the server failed, rather than that there is no library, when the list cannot load", async () => {
+    vi.stubGlobal(
+      "fetch",
+      server({
+        "/api/v1/session": () => json({ authenticated: true, display_name: "Ada" }),
+        "/api/v1/libraries": () =>
+          json({ code: "internal", detail: "Something went wrong." }, { status: 500 }),
+      }),
+    );
+
+    renderGate();
+
+    expect(await screen.findByRole("heading", { name: "The server is not responding" })).toBeInTheDocument();
+    expect(screen.queryByText("Private content")).not.toBeInTheDocument();
+  });
 });
+

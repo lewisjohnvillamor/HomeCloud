@@ -59,6 +59,13 @@ pub fn hash_password_blocking(password: &str) -> Result<String, PasswordError> {
     hash_secret(password)
 }
 
+/// Hashes a share-link password as typed. Its length rule is the
+/// caller's; the account-password policy is not, since a share password
+/// is a shared secret with a shorter floor.
+pub fn hash_share_password_blocking(password: &str) -> Result<String, PasswordError> {
+    hash_secret(password)
+}
+
 /// Hashes any secret with the shared Argon2 parameters.
 fn hash_secret(secret: &str) -> Result<String, PasswordError> {
     // 16 random bytes: the salt only has to be unique per password, and

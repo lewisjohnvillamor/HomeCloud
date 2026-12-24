@@ -16,7 +16,6 @@ use axum::extract::{Path, Query, State};
 use axum::Json;
 use futures::StreamExt;
 use homecloud_domain::identity::{LibraryId, UserId};
-use homecloud_storage::MutableStorage;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
@@ -262,20 +261,18 @@ pub async fn complete(
     }
 
     let requested = parse_path(&session.destination_path)?;
-    // The name is chosen now, not when the session opened: something
-    // else may have taken it during a long upload.
-    let destination = storage
-        .available_path(&requested)
-        .await
-        .map_err(storage_error)?;
 
     let staged = storage
         .resume_upload(&session.staging_name)
         .await
         .map_err(storage_error)?;
 
-    storage
-        .finish_upload(staged, &destination)
+    // The name is chosen now, not when the session opened: something
+    // else may have taken it during a long upload. The staged bytes are
+    // kept if finishing fails, so it can be tried again without sending
+    // the whole file a second time.
+    let destination = storage
+        .finish_upload_as_new(staged, &requested, true)
         .await
         .map_err(storage_error)?;
 
@@ -385,7 +382,14 @@ async fn load(state: &AppState, user: UserId, id: &str) -> Result<Session, ApiEr
             "SELECT id, library_id, destination_path, declared_size, staging_name, expires_at
              FROM upload_sessions
              WHERE id = $1 AND created_by = $2
-               AND completed_at IS NULL AND expires_at > now()",
+               AND completed_at IS NULL AND expires_at > now()
+               -- Still a member: an upload begun before removal must not
+               -- be finishable after it.
+               AND EXISTS (
+                   SELECT 1 FROM library_members m
+                   WHERE m.library_id = upload_sessions.library_id
+                     AND m.user_id = upload_sessions.created_by
+               )",
         )
         .bind(id)
         .bind(user.as_uuid())

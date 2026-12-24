@@ -209,7 +209,8 @@ pub async fn login(
     // login form must not report which accounts exist.
     let invalid = || ApiError::unauthorized("That name and password do not match.");
 
-    if let Err(retry_after) = state.login_attempts().check(&display_name) {
+    let throttle_key = crate::ratelimit::account_key(&display_name);
+    if let Err(retry_after) = state.login_attempts().begin(&throttle_key) {
         return Err(ApiError::too_many_requests(retry_after));
     }
 
@@ -227,16 +228,14 @@ pub async fn login(
         // Still spend time hashing so a missing account is not
         // distinguishable by response time.
         homecloud_auth::verify_password(request.password, dummy_hash()).await;
-        state.login_attempts().record_failure(&display_name);
         return Err(invalid());
     };
 
     if !homecloud_auth::verify_password(request.password, password_hash).await {
-        state.login_attempts().record_failure(&display_name);
         return Err(invalid());
     }
 
-    state.login_attempts().record_success(&display_name);
+    state.login_attempts().record_success(&throttle_key);
     issue_session(&state, UserId::from_uuid(user_id), display_name).await
 }
 

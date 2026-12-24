@@ -207,7 +207,10 @@ pub async fn login_options(
     let service = state.passkeys().ok_or_else(not_configured)?;
     let display_name = request.display_name.trim().to_owned();
 
-    if let Err(retry_after) = state.login_attempts().check(&display_name) {
+    if let Err(retry_after) = state
+        .login_attempts()
+        .begin(&crate::ratelimit::passkey_key(&display_name))
+    {
         return Err(ApiError::too_many_requests(retry_after));
     }
 
@@ -229,7 +232,6 @@ pub async fn login_options(
     let (options, ceremony) = match service.start_authentication(state.db(), user).await {
         Ok(started) => started,
         Err(PasskeyError::NoCredentials) => {
-            state.login_attempts().record_failure(&display_name);
             return Err(refused());
         }
         Err(error) => return Err(passkey_error(error)),
@@ -280,7 +282,9 @@ pub async fn login_verify(
             ApiError::dependency_unavailable("database")
         })?;
 
-    state.login_attempts().record_success(&display_name);
+    state
+        .login_attempts()
+        .record_success(&crate::ratelimit::passkey_key(&display_name));
     tracing::info!("a passkey sign-in succeeded");
 
     auth::issue_session(&state, user, display_name).await

@@ -110,11 +110,14 @@ pub async fn search_filtered(
         return Ok(Vec::new());
     }
 
+    // A name matches when it contains the words as typed: `strpos`, not
+    // `ILIKE '%' || $2 || '%'`, under which "_" matched every name and
+    // "100%" anything containing "100".
     let rows = sqlx::query(
         "WITH q AS (SELECT websearch_to_tsquery('simple', $2) AS tsquery)
          SELECT
              i.id,
-             ($2 <> '' AND (i.name ILIKE '%' || $2 || '%'
+             ($2 <> '' AND (strpos(lower(i.name), lower($2)) > 0
                  OR to_tsvector('simple', replace(i.name, '.', ' ')) @@ q.tsquery)) AS name_match,
              (t.search_vector @@ q.tsquery) AS content_match,
              CASE
@@ -134,7 +137,7 @@ pub async fn search_filtered(
            AND i.missing_since IS NULL
            AND (
              $2 = ''
-             OR i.name ILIKE '%' || $2 || '%'
+             OR strpos(lower(i.name), lower($2)) > 0
              OR to_tsvector('simple', replace(i.name, '.', ' ')) @@ q.tsquery
              OR t.search_vector @@ q.tsquery
              OR o.search_vector @@ q.tsquery
@@ -153,7 +156,7 @@ pub async fn search_filtered(
          ORDER BY
              -- With no words to rank by, newest first, like the timeline.
              CASE WHEN $2 = '' THEN COALESCE(i.taken_at, i.modified_at) END DESC NULLS LAST,
-             (i.name ILIKE '%' || $2 || '%') DESC,
+             (strpos(lower(i.name), lower($2)) > 0) DESC,
              content_rank DESC,
              -- Something in the picture ranks below words in the file:
              -- a document that mentions a dog was written about one; a

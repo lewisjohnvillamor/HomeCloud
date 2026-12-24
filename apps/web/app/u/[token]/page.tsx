@@ -76,7 +76,7 @@ export default function SendPage({ params }: { params: Promise<{ token: string }
         title="The link could not be opened"
         description={state.problem.detail}
         actionLabel="Try again"
-        onAction={() => void reload()}
+        onAction={() => void reload({ showPending: true })}
       />
     );
   }

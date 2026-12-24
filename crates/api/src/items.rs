@@ -230,14 +230,9 @@ pub async fn restore_item(
         .await
         .map_err(storage_error)?;
 
-    mutation::record_restore(state.db(), item.library, item.id, &item.path)
+    mutation::record_restore(state.db(), item.library, item.id, &item.path, &destination)
         .await
         .map_err(catalog_error)?;
-    if destination != item.path {
-        mutation::record_move(state.db(), item.library, item.id, &item.path, &destination)
-            .await
-            .map_err(catalog_error)?;
-    }
 
     let restored = repository::item_for_user(state.db(), user, item.id)
         .await
@@ -306,7 +301,12 @@ pub fn parse_path(raw: &str) -> Result<LibraryPath, ApiError> {
         .next()
         .and_then(|value| value.to_str())
         .unwrap_or_default();
-    if crate::library::RESERVED_DIRECTORIES.contains(&first) {
+    // Without regard to case: on exFAT and other case-insensitive volumes,
+    // which a library may live on, ".HOMECLOUD-TRASH" is the trash.
+    if crate::library::RESERVED_DIRECTORIES
+        .iter()
+        .any(|reserved| reserved.eq_ignore_ascii_case(first))
+    {
         return Err(ApiError::bad_request(
             "That location is reserved by HomeCloud.",
         ));
@@ -346,5 +346,23 @@ pub fn storage_error(error: StorageError) -> ApiError {
             tracing::error!("storage is unavailable");
             ApiError::dependency_unavailable("library storage")
         }
+    }
+}
+
+#[cfg(test)]
+mod reserved_tests {
+    use super::parse_path;
+
+    #[test]
+    fn homecloud_s_own_folders_cannot_be_written_into_in_any_case() {
+        for path in [
+            ".homecloud-versions/x.txt",
+            ".homecloud-trash/x.txt",
+            ".HOMECLOUD-TRASH/x.txt",
+            ".HomeCloud-Versions",
+        ] {
+            assert!(parse_path(path).is_err(), "{path} was accepted");
+        }
+        assert!(parse_path("notes/.homecloud-trash-ish.txt").is_ok());
     }
 }

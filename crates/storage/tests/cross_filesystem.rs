@@ -282,3 +282,69 @@ async fn a_version_survives_a_trip_to_another_disk_and_back() {
         "the version came back changed"
     );
 }
+
+#[tokio::test]
+async fn a_folder_moved_across_disks_keeps_a_link_as_a_link() {
+    let (temp, _mount, storage) = library_or_skip!();
+    let elsewhere = temp.path().join("library/elsewhere");
+    let outside = temp.path().join("not-in-the-library.txt");
+    std::fs::write(&outside, b"someone else's secret").expect("outside file");
+    std::fs::create_dir(elsewhere.join("album")).expect("album");
+    std::fs::write(elsewhere.join("album/photo.jpg"), b"a photo").expect("photo");
+    std::os::unix::fs::symlink(&outside, elsewhere.join("album/shortcut")).expect("symlink");
+
+    // Moving it off the mounted disk is a copy. Opening each entry as a
+    // file followed the link, so the secret it pointed at arrived in the
+    // library as an ordinary file anyone with access could download.
+    storage
+        .move_entry(&path("elsewhere/album"), &path("album"))
+        .await
+        .expect("move across disks");
+
+    let moved = temp.path().join("library/album");
+    assert_eq!(
+        std::fs::read(moved.join("photo.jpg")).expect("photo"),
+        b"a photo"
+    );
+    let link = std::fs::symlink_metadata(moved.join("shortcut")).expect("the link came across");
+    assert!(
+        link.file_type().is_symlink(),
+        "the link was followed and its target copied in"
+    );
+    assert!(!elsewhere.join("album").exists());
+}
+
+#[tokio::test]
+async fn a_folder_that_cannot_be_moved_whole_is_left_where_it_was() {
+    let (temp, _mount, storage) = library_or_skip!();
+    let elsewhere = temp.path().join("library/elsewhere");
+    std::fs::create_dir(elsewhere.join("album")).expect("album");
+    std::fs::write(elsewhere.join("album/a.jpg"), b"first").expect("a");
+    // Something that is not a file: opening a FIFO to copy it blocks for
+    // ever, so it is refused instead.
+    let made = Command::new("mkfifo")
+        .arg(elsewhere.join("album/pipe"))
+        .status();
+    if !made.is_ok_and(|status| status.success()) {
+        eprintln!("skipped: no mkfifo");
+        return;
+    }
+    std::fs::write(elsewhere.join("album/z.jpg"), b"last").expect("z");
+
+    let moved = storage
+        .move_entry(&path("elsewhere/album"), &path("album"))
+        .await;
+
+    assert!(moved.is_err());
+    // Nothing half-done: each file used to be deleted as soon as it was
+    // copied, so a failure part-way split the folder across two places.
+    assert_eq!(
+        std::fs::read(elsewhere.join("album/a.jpg")).expect("a"),
+        b"first"
+    );
+    assert_eq!(
+        std::fs::read(elsewhere.join("album/z.jpg")).expect("z"),
+        b"last"
+    );
+    assert!(!temp.path().join("library/album").exists());
+}

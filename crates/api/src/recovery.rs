@@ -125,7 +125,8 @@ pub async fn recover(
 
     // Recovery is password guessing by another name, so it shares the
     // sign-in throttle rather than offering an unlimited side door.
-    if let Err(retry_after) = state.login_attempts().check(&display_name) {
+    let throttle_key = crate::ratelimit::account_key(&display_name);
+    if let Err(retry_after) = state.login_attempts().begin(&throttle_key) {
         return Err(ApiError::too_many_requests(retry_after));
     }
 
@@ -149,12 +150,10 @@ pub async fn recover(
         // Spend the same time either way: whether an account exists, and
         // whether it has a code, must not be readable from the clock.
         homecloud_auth::verify_recovery_code(request.recovery_code, dummy_hash()).await;
-        state.login_attempts().record_failure(&display_name);
         return Err(refused());
     };
 
     if !homecloud_auth::verify_recovery_code(request.recovery_code, stored_hash).await {
-        state.login_attempts().record_failure(&display_name);
         return Err(refused());
     }
 
@@ -181,7 +180,6 @@ pub async fn recover(
     .rows_affected();
 
     if updated == 0 {
-        state.login_attempts().record_failure(&display_name);
         return Err(refused());
     }
 
@@ -191,7 +189,7 @@ pub async fn recover(
         tracing::warn!(error = %error, "could not end sessions after recovery");
     }
 
-    state.login_attempts().record_success(&display_name);
+    state.login_attempts().record_success(&throttle_key);
     tracing::info!("an account was recovered with its recovery code");
 
     // Issue a fresh code immediately, carried once in this response: an

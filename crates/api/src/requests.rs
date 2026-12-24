@@ -421,10 +421,6 @@ pub async fn send(
         .map_err(|error| ApiError::bad_request(error.to_string()))?;
 
     let storage = storage_for(&state, capability.library).await?;
-    let destination = storage
-        .available_path(&requested)
-        .await
-        .map_err(storage_error)?;
 
     let mut staged = storage
         .begin_upload(capability.bytes_left.max(0) as u64)
@@ -450,8 +446,8 @@ pub async fn send(
 
     let received = staged.written();
 
-    storage
-        .finish_upload(staged, &destination)
+    let destination = storage
+        .finish_upload_as_new(staged, &requested, false)
         .await
         .map_err(storage_error)?;
 

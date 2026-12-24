@@ -137,6 +137,17 @@ export default function MorePage() {
     <>
       <h1>More</h1>
 
+      {/* A failed look at the server used to leave "Loading links…" and
+          "Loading the trash…" spinning for good. */}
+      {overview.phase === "failed" ? (
+        <ErrorState
+          title="Scan status, shared links and the trash could not be loaded"
+          description={overview.problem.detail}
+          actionLabel="Try again"
+          onAction={() => void reload({ showPending: true })}
+        />
+      ) : null}
+
       <div className={styles.grid}>
         <section className={styles.section} aria-labelledby="account-heading">
           <h2 id="account-heading" className={styles.heading}>
@@ -295,7 +306,7 @@ export default function MorePage() {
             Anyone holding one of these links can read that item without signing
             in. Revoking a link takes effect immediately.
           </p>
-          {shares === null ? <PendingState label="Loading links…" /> : null}
+          {overview.phase === "loading" ? <PendingState label="Loading links…" /> : null}
           {shares?.length === 0 ? (
             <p className={styles.detail}>Nothing in this library is shared.</p>
           ) : null}
@@ -397,7 +408,7 @@ export default function MorePage() {
             Deleted items are moved into a folder inside your library and stay
             on disk until you remove them yourself.
           </p>
-          {trash === null ? <PendingState label="Loading the trash…" /> : null}
+          {overview.phase === "loading" ? <PendingState label="Loading the trash…" /> : null}
           {trash?.length === 0 ? (
             <p className={styles.detail}>The trash is empty.</p>
           ) : null}

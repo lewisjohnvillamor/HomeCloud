@@ -100,6 +100,14 @@ pub async fn read_library(
             }
             Err(error) => {
                 tracing::debug!(error = %error, "could not read text from an image");
+                // Remembered against this version of the file, so it is
+                // not tried again until the file changes. Smallest files
+                // are read first, so unremembered failures — icons, HEIC,
+                // files that only claim to be pictures — were retried
+                // every pass and OCR never reached a real photograph.
+                if let Err(error) = record(pool, library, id, "", "failed", size, modified).await {
+                    tracing::warn!(error = %error, "could not record an image that failed to read");
+                }
                 summary.failed += 1;
             }
         }

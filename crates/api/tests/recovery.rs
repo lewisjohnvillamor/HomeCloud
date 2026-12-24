@@ -500,3 +500,138 @@ async fn a_short_link_password_is_refused() {
 
     app.cleanup().await;
 }
+
+/// Creates a protected link to a fresh file and signs out, as a visitor.
+async fn protected_link(app: &TestApp, password: &str) -> String {
+    app.sign_up_owner().await;
+    let library = app.library_id().await;
+    let uploaded = app.upload(&library, "report.txt", b"contents").await;
+    let id = uploaded.json()["id"].as_str().expect("id").to_owned();
+    let share = app
+        .post_json(
+            &format!("/api/v1/items/{id}/shares"),
+            json!({"password": password}),
+        )
+        .await;
+    assert_eq!(share.status, StatusCode::OK, "{}", share.text());
+    app.forget_session();
+    share.json()["token"].as_str().expect("token").to_owned()
+}
+
+#[tokio::test]
+async fn a_link_password_in_any_script_is_a_real_password() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    // Recovery-code normalising kept ASCII letters and digits only, so
+    // this was stored as the empty string and unlocked by anything.
+    let token = protected_link(&app, "пароль секрет").await;
+
+    for guess in ["", "-", "x"] {
+        let response = app
+            .post_json(
+                &format!("/api/v1/public/{token}/unlock"),
+                json!({"password": guess}),
+            )
+            .await;
+        assert_eq!(response.status, StatusCode::UNAUTHORIZED, "{guess:?}");
+    }
+
+    let right = app
+        .post_json(
+            &format!("/api/v1/public/{token}/unlock"),
+            json!({"password": "пароль секрет"}),
+        )
+        .await;
+    assert_eq!(right.status, StatusCode::OK, "{}", right.text());
+
+    app.cleanup().await;
+}
+
+#[tokio::test]
+async fn a_link_password_keeps_its_case_and_punctuation() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let token = protected_link(&app, "Summer-2024!").await;
+
+    let near_miss = app
+        .post_json(
+            &format!("/api/v1/public/{token}/unlock"),
+            json!({"password": "summer2024"}),
+        )
+        .await;
+    assert_eq!(near_miss.status, StatusCode::UNAUTHORIZED);
+
+    app.cleanup().await;
+}
+
+#[tokio::test]
+async fn a_link_made_before_exact_passwords_still_opens_and_is_upgraded() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let token = protected_link(&app, "Sunflower-77").await;
+    // As migration 0025 found it: hashed through the recovery-code normaliser.
+    let legacy = homecloud_auth::hash_recovery_code("Sunflower-77".to_owned())
+        .await
+        .expect("hash");
+    sqlx::query("UPDATE shares SET password_hash = $1, password_normalised = true")
+        .bind(&legacy)
+        .execute(&app.db.pool)
+        .await
+        .expect("make it a legacy link");
+
+    let opened = app
+        .post_json(
+            &format!("/api/v1/public/{token}/unlock"),
+            json!({"password": "Sunflower-77"}),
+        )
+        .await;
+    assert_eq!(opened.status, StatusCode::OK, "{}", opened.text());
+
+    // From now on it is checked exactly as typed.
+    let normalised: bool = sqlx::query_scalar("SELECT password_normalised FROM shares")
+        .fetch_one(&app.db.pool)
+        .await
+        .expect("flag");
+    assert!(!normalised);
+    let near_miss = app
+        .post_json(
+            &format!("/api/v1/public/{token}/unlock"),
+            json!({"password": "sunflower77"}),
+        )
+        .await;
+    assert_eq!(near_miss.status, StatusCode::UNAUTHORIZED);
+
+    app.cleanup().await;
+}
+
+#[tokio::test]
+async fn a_legacy_link_stored_as_nothing_does_not_open_to_nothing() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let token = protected_link(&app, "Sunflower-77").await;
+    // A password in another script, hashed the old way, is the empty string.
+    let legacy = homecloud_auth::hash_recovery_code("пароль секрет".to_owned())
+        .await
+        .expect("hash");
+    sqlx::query("UPDATE shares SET password_hash = $1, password_normalised = true")
+        .bind(&legacy)
+        .execute(&app.db.pool)
+        .await
+        .expect("make it a legacy link");
+
+    for guess in ["", "--------", "x"] {
+        let response = app
+            .post_json(
+                &format!("/api/v1/public/{token}/unlock"),
+                json!({"password": guess}),
+            )
+            .await;
+        assert_eq!(response.status, StatusCode::UNAUTHORIZED, "{guess:?}");
+    }
+
+    app.cleanup().await;
+}

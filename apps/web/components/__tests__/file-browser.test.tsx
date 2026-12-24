@@ -140,6 +140,29 @@ describe("FileBrowser", () => {
     expect(endpoints.browse).toHaveBeenCalledTimes(2);
   });
 
+  it("takes no second batch while the first is still sending", async () => {
+    let finish: (value: unknown) => void = () => {};
+    endpoints.uploadFile.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    renderBrowser();
+    await screen.findByRole("heading", { name: "This folder is empty" });
+
+    await userEvent.upload(
+      screen.getByLabelText("Choose files to upload"),
+      new File(["contents"], "first.txt", { type: "text/plain" }),
+    );
+
+    const upload = screen.getByRole("button", { name: "Upload files" });
+    await waitFor(() => expect(upload).toBeDisabled());
+
+    finish({ ok: true, data: file("first.txt") });
+    await waitFor(() => expect(upload).toBeEnabled());
+  });
+
   it("reports a failed upload without losing the listing", async () => {
     endpoints.uploadFile.mockResolvedValue({
       ok: false,

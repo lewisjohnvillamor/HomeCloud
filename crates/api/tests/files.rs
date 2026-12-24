@@ -1146,3 +1146,162 @@ async fn a_file_that_only_claims_to_be_a_video_is_refused_cleanly() {
 
     app.cleanup().await;
 }
+
+#[tokio::test]
+async fn restoring_beside_a_newer_file_of_the_same_name_keeps_both() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let library = signed_in_library(&app).await;
+    let old = app.upload(&library, "x.txt", b"the old one").await;
+    let old_id = old.json()["id"].as_str().expect("id").to_owned();
+    app.delete(&format!("/api/v1/items/{old_id}")).await;
+    app.upload(&library, "x.txt", b"the new one").await;
+
+    // The name is taken, so the old file comes back beside it. Recording
+    // that used to clear the trash mark at the old, taken path first and
+    // fail, leaving the item stuck: its bytes moved, its row still in
+    // the trash pointing at nothing.
+    let restored = app
+        .post_json(&format!("/api/v1/items/{old_id}/restore"), json!({}))
+        .await;
+    assert_eq!(restored.status, StatusCode::OK, "{}", restored.text());
+    assert_eq!(restored.json()["id"], old_id.as_str());
+    assert_eq!(restored.json()["trashed"], false);
+    assert_ne!(restored.json()["name"], "x.txt");
+
+    let listing = app
+        .get(&format!("/api/v1/libraries/{library}/browse"))
+        .await;
+    let names: Vec<_> = listing.json()["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|item| item["name"].as_str().expect("name").to_owned())
+        .collect();
+    assert_eq!(names.len(), 2, "{names:?}");
+    let restored_name = restored.json()["name"].as_str().expect("name").to_owned();
+    assert_eq!(
+        std::fs::read(app.root_path().join(&restored_name)).expect("restored bytes"),
+        b"the old one"
+    );
+
+    app.cleanup().await;
+}
+
+#[tokio::test]
+async fn restoring_a_folder_leaves_what_was_trashed_on_its_own_in_the_trash() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let library = signed_in_library(&app).await;
+    let folder = app
+        .post_json(
+            &format!("/api/v1/libraries/{library}/folders"),
+            json!({"path": "a"}),
+        )
+        .await;
+    let folder_id = folder.json()["id"].as_str().expect("id").to_owned();
+    let inner = app.upload(&library, "a/x.txt", b"deleted first").await;
+    let inner_id = inner.json()["id"].as_str().expect("id").to_owned();
+    app.upload(&library, "a/keep.txt", b"kept").await;
+
+    app.delete(&format!("/api/v1/items/{inner_id}")).await;
+    app.delete(&format!("/api/v1/items/{folder_id}")).await;
+    let restored = app
+        .post_json(&format!("/api/v1/items/{folder_id}/restore"), json!({}))
+        .await;
+    assert_eq!(restored.status, StatusCode::OK, "{}", restored.text());
+
+    // The folder came back with what was in it when it was deleted...
+    let inside = app
+        .get(&format!("/api/v1/libraries/{library}/browse?path=a"))
+        .await;
+    let names: Vec<_> = inside.json()["items"]
+        .as_array()
+        .expect("items")
+        .iter()
+        .map(|item| item["name"].as_str().expect("name").to_owned())
+        .collect();
+    assert_eq!(names, ["keep.txt"]);
+
+    // ...and x.txt, deleted on its own before that, is still in the trash
+    // where it can be restored, rather than live at a path with no file.
+    let trash = app.get(&format!("/api/v1/libraries/{library}/trash")).await;
+    let trashed: Vec<_> = trash
+        .json()
+        .as_array()
+        .expect("trash")
+        .iter()
+        .map(|item| item["id"].as_str().expect("id").to_owned())
+        .collect();
+    assert_eq!(trashed, std::slice::from_ref(&inner_id));
+    let again = app
+        .post_json(&format!("/api/v1/items/{inner_id}/restore"), json!({}))
+        .await;
+    assert_eq!(again.status, StatusCode::OK, "{}", again.text());
+    assert_eq!(
+        std::fs::read(app.root_path().join("a/x.txt")).expect("bytes"),
+        b"deleted first"
+    );
+
+    app.cleanup().await;
+}
+
+#[tokio::test]
+async fn uploads_of_one_name_at_the_same_moment_all_land() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let library = signed_in_library(&app).await;
+
+    // Truly concurrent this time: each picks a free name, then streams.
+    // Both used to pick the same name, and the slower one was refused
+    // after sending everything, and its bytes deleted.
+    let contents: Vec<Vec<u8>> = (0..6).map(|n| vec![b'a' + n; 256 * 1024]).collect();
+    let uploads = contents
+        .iter()
+        .map(|bytes| app.upload(&library, "IMG_0001.JPG", bytes));
+    let responses = futures::future::join_all(uploads).await;
+
+    for response in &responses {
+        assert_eq!(response.status, StatusCode::OK, "{}", response.text());
+    }
+    let listing = app
+        .get(&format!("/api/v1/libraries/{library}/browse"))
+        .await;
+    assert_eq!(listing.json()["items"].as_array().expect("items").len(), 6);
+
+    app.cleanup().await;
+}
+
+#[tokio::test]
+async fn a_shared_photo_has_a_large_preview_short_of_the_original() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let library = signed_in_library(&app).await;
+    let uploaded = app
+        .upload(&library, "beach.png", &png_bytes(2000, 2000))
+        .await;
+    let id = uploaded.json()["id"].as_str().expect("id").to_owned();
+    let share = app
+        .post_json(&format!("/api/v1/items/{id}/shares"), json!({}))
+        .await;
+    let token = share.json()["token"].as_str().expect("token").to_owned();
+    app.forget_session();
+
+    let large = app
+        .get(&format!("/api/v1/public/{token}/thumbnail?size=large"))
+        .await;
+    assert_eq!(large.status, StatusCode::OK);
+    let decoded = image::load_from_memory(&large.body).expect("a readable image");
+    assert_eq!(decoded.width(), 1280);
+
+    // Without a size it is the small one, as before.
+    let small = app.get(&format!("/api/v1/public/{token}/thumbnail")).await;
+    let decoded = image::load_from_memory(&small.body).expect("a readable image");
+    assert_eq!(decoded.width(), 320);
+
+    app.cleanup().await;
+}

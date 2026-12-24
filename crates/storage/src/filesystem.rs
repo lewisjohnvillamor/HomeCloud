@@ -232,31 +232,66 @@ async fn link_into_new(source: &Path, target: &Path) -> io::Result<()> {
 /// Moves an entry that `rename` could not, by copying it across and
 /// removing the original.
 ///
-/// Boxed because it recurses: a folder is moved by moving everything
-/// inside it. Nothing is removed until its copy is complete, so an
-/// interrupted move leaves the original where it was rather than
-/// somewhere between two disks.
-fn move_across(
+/// The whole tree is copied first and the original removed only once the
+/// copy is complete. Removing each file as soon as it was copied left a
+/// folder split across two disks when anything failed part-way, with the
+/// moved half nowhere the catalog knew of. On failure the partial copy is
+/// removed instead.
+async fn move_across(source: PathBuf, target: PathBuf) -> io::Result<()> {
+    if let Err(error) = copy_tree(source.clone(), target.clone()).await {
+        let _ = remove_entry(&target).await;
+        return Err(error);
+    }
+    remove_entry(&source).await
+}
+
+/// Copies an entry and everything under it to a target that must not
+/// exist. Boxed because it recurses.
+///
+/// A symbolic link is recreated as the same link, never followed: opening
+/// it as a file copied whatever it pointed at — anywhere on the machine —
+/// into the library as an ordinary file. Anything that is neither file,
+/// folder nor link (a FIFO, a device) is refused: opening a FIFO to read
+/// it blocks for ever.
+fn copy_tree(
     source: PathBuf,
     target: PathBuf,
 ) -> Pin<Box<dyn Future<Output = io::Result<()>> + Send>> {
     Box::pin(async move {
         let metadata = fs::symlink_metadata(&source).await?;
+        let kind = metadata.file_type();
 
-        if !metadata.is_dir() {
-            copy_into_new(&source, &target).await?;
-            return fs::remove_file(&source).await;
+        if kind.is_symlink() {
+            let points_to = fs::read_link(&source).await?;
+            return fs::symlink(points_to, &target).await;
+        }
+        if kind.is_file() {
+            return copy_into_new(&source, &target).await;
+        }
+        if !kind.is_dir() {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "not a file, folder or link",
+            ));
         }
 
         fs::create_dir(&target).await?;
-
         let mut entries = fs::read_dir(&source).await?;
         while let Some(entry) = entries.next_entry().await? {
-            move_across(entry.path(), target.join(entry.file_name())).await?;
+            copy_tree(entry.path(), target.join(entry.file_name())).await?;
         }
-
-        fs::remove_dir(&source).await
+        Ok(())
     })
+}
+
+/// Removes a file, link or whole folder, never following a link.
+async fn remove_entry(path: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(path).await {
+        Ok(metadata) if metadata.is_dir() => fs::remove_dir_all(path).await,
+        Ok(_) => fs::remove_file(path).await,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 /// Renames `source` to `target`, falling back to a copy when the two are
@@ -466,6 +501,70 @@ impl FilesystemStorage {
             }
             Err(error) => Err(map_io_error(error)),
         }
+    }
+
+    /// Completes an upload under `desired`, or the next free name beside
+    /// it, and returns the name it landed under.
+    ///
+    /// The free name is chosen at the moment of linking, and chosen again
+    /// if something takes it first. Picking it before streaming, as the
+    /// callers used to, meant two uploads of one name at once both chose
+    /// "IMG_0001.JPG", and the slower was refused after sending the whole
+    /// file — and its bytes deleted.
+    ///
+    /// On any other failure the staged bytes are removed only when
+    /// `keep_on_failure` is false. A resumable upload keeps them, so
+    /// finishing can be tried again without sending everything twice.
+    pub async fn finish_upload_as_new(
+        &self,
+        mut staged: StagedUpload,
+        desired: &LibraryPath,
+        keep_on_failure: bool,
+    ) -> Result<LibraryPath, StorageError> {
+        /// Collisions survived before giving up: each one means another
+        /// upload of the same name finished in the instant between
+        /// choosing a name and linking it.
+        const ATTEMPTS: usize = 32;
+
+        let prepared = async {
+            staged.file.flush().await.map_err(map_io_error)?;
+            // Durability before visibility, as in `finish_upload`.
+            staged.file.sync_all().await.map_err(map_io_error)
+        }
+        .await;
+        let temporary = staged.temporary.clone();
+        drop(staged.file);
+
+        let outcome = match prepared {
+            Ok(()) => self.link_to_free_name(&temporary, desired, ATTEMPTS).await,
+            Err(error) => Err(error),
+        };
+
+        if outcome.is_ok() || !keep_on_failure {
+            let _ = fs::remove_file(&temporary).await;
+        }
+        outcome
+    }
+
+    async fn link_to_free_name(
+        &self,
+        temporary: &Path,
+        desired: &LibraryPath,
+        attempts: usize,
+    ) -> Result<LibraryPath, StorageError> {
+        for _ in 0..attempts {
+            let destination = self.available_path(desired).await?;
+            let target = self.resolve_for_write(&destination).await?;
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).await.map_err(map_io_error)?;
+            }
+            match link_into_new(temporary, &target).await {
+                Ok(()) => return Ok(destination),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(error) => return Err(map_io_error(error)),
+            }
+        }
+        Err(StorageError::AlreadyExists)
     }
 
     /// The filesystem path of an existing entry, for the rare caller

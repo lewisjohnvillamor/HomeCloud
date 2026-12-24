@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ActionMenu, type MenuAction } from "@/components/ui/action-menu";
 import { Icon } from "@/components/ui/icon";
@@ -46,6 +46,16 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
   const [requesting, setRequesting] = useState<Item | null>(null);
   const [history, setHistory] = useState<Item | null>(null);
   const [transfers, setTransfers] = useState<Transfer[]>([]);
+  // One batch at a time: a second choice made while the first was still
+  // sending replaced the tray, so the first batch went on uploading with
+  // nowhere to report to, and its failures were never shown.
+  const uploading = transfers.some(
+    (transfer) => transfer.status === "waiting" || transfer.status === "sending",
+  );
+  // Leaving the page stops what it started, rather than sending on with
+  // no way to see or stop it.
+  const uploadAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => uploadAbort.current?.abort(), []);
   const [notice, setNotice] = useState<string | null>(null);
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const uploadInput = useRef<HTMLInputElement>(null);
@@ -95,6 +105,8 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
       status: "waiting",
     }));
 
+    const controller = new AbortController();
+    uploadAbort.current = controller;
     setTransfers(queued);
     setProblem(null);
     setNotice(null);
@@ -106,12 +118,16 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
     }
 
     for (const [index, file] of chosen.entries()) {
+      if (controller.signal.aborted) {
+        return;
+      }
       const id = queued[index]?.id ?? "";
       update(id, { status: "sending" });
 
       const result = await sendFile(
         { library, path: joinPath(path, file.name), file },
         ({ sent }) => update(id, { sent }),
+        controller.signal,
       );
 
       if (result.ok) {
@@ -213,7 +229,7 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
         title="These files could not be loaded"
         description={state.problem.detail}
         actionLabel="Try again"
-        onAction={() => void reload()}
+        onAction={() => void reload({ showPending: true })}
       />
     );
   }
@@ -281,7 +297,7 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
         <Button
           variant="primary"
           onClick={() => uploadInput.current?.click()}
-          disabled={Boolean(busy)}
+          disabled={Boolean(busy) || uploading}
         >
           <Icon name="upload" />
           Upload files

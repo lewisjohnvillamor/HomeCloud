@@ -120,8 +120,13 @@ pub struct CreateShareRequest {
 #[derive(Debug, Serialize)]
 pub struct ShareView {
     pub id: String,
+    /// Empty for a link to an album, which is not an item.
     pub item_id: String,
+    /// The item's name, or the album's for a link to an album.
     pub item_name: String,
+    /// Set for a link to an album.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub album_id: Option<String>,
     pub created_at: String,
     pub expires_at: Option<String>,
     pub access_count: i64,
@@ -169,7 +174,7 @@ async fn password_hash(password: Option<&str>) -> Result<Option<String>, ApiErro
             )))
         }
         Some(password) => Ok(Some(
-            homecloud_auth::hash_recovery_code(password.to_owned())
+            homecloud_auth::hash_share_password(password.to_owned())
                 .await
                 .map_err(|_| ApiError::internal())?,
         )),
@@ -218,6 +223,7 @@ pub async fn create(
     tracing::info!(item = %item.id, "share link created");
 
     Ok(Json(ShareView {
+        album_id: None,
         id: row.0.to_string(),
         item_id: item.id.to_string(),
         item_name: item.name,
@@ -264,6 +270,7 @@ pub async fn list_for_item(
         rows.into_iter()
             .map(
                 |(id, created_at, expires_at, access_count, protected)| ShareView {
+                    album_id: None,
                     id: id.to_string(),
                     item_id: item.id.to_string(),
                     item_name: item.name.clone(),
@@ -328,7 +335,8 @@ pub async fn list_for_library(
     /// One row of the library-wide share listing.
     type LibraryShareRow = (
         uuid::Uuid,
-        uuid::Uuid,
+        Option<uuid::Uuid>,
+        Option<uuid::Uuid>,
         String,
         OffsetDateTime,
         Option<OffsetDateTime>,
@@ -336,13 +344,18 @@ pub async fn list_for_library(
         bool,
     );
 
+    // Links to albums too: an inner join on items left them out, and a
+    // link whose creation response was lost could then never be found to
+    // revoke.
     let rows: Vec<LibraryShareRow> = sqlx::query_as(
-        "SELECT s.id, s.item_id, i.name, s.created_at, s.expires_at, s.access_count,
-                    s.password_hash IS NOT NULL
-             FROM shares s
-             JOIN items i ON i.id = s.item_id
-             WHERE s.library_id = $1 AND s.revoked_at IS NULL
-             ORDER BY s.created_at DESC",
+        "SELECT s.id, s.item_id, s.album_id, COALESCE(i.name, a.name, ''),
+                s.created_at, s.expires_at, s.access_count,
+                s.password_hash IS NOT NULL
+         FROM shares s
+         LEFT JOIN items i ON i.id = s.item_id
+         LEFT JOIN albums a ON a.id = s.album_id
+         WHERE s.library_id = $1 AND s.revoked_at IS NULL
+         ORDER BY s.created_at DESC",
     )
     .bind(library.as_uuid())
     .fetch_all(state.db())
@@ -355,17 +368,25 @@ pub async fn list_for_library(
     Ok(Json(
         rows.into_iter()
             .map(
-                |(id, item_id, item_name, created_at, expires_at, access_count, protected)| {
-                    ShareView {
-                        id: id.to_string(),
-                        item_id: item_id.to_string(),
-                        item_name,
-                        created_at: rfc3339(created_at),
-                        expires_at: expires_at.map(rfc3339),
-                        access_count,
-                        protected,
-                        token: None,
-                    }
+                |(
+                    id,
+                    item_id,
+                    album_id,
+                    item_name,
+                    created_at,
+                    expires_at,
+                    access_count,
+                    protected,
+                )| ShareView {
+                    id: id.to_string(),
+                    item_id: item_id.map(|id| id.to_string()).unwrap_or_default(),
+                    item_name,
+                    album_id: album_id.map(|id| id.to_string()),
+                    created_at: rfc3339(created_at),
+                    expires_at: expires_at.map(rfc3339),
+                    access_count,
+                    protected,
+                    token: None,
                 },
             )
             .collect(),
@@ -489,8 +510,8 @@ pub async fn unlock(
         return Err(ApiError::not_found());
     }
 
-    let row: Option<(uuid::Uuid, Option<String>)> = sqlx::query_as(
-        "SELECT id, password_hash FROM shares
+    let row: Option<(uuid::Uuid, Option<String>, bool)> = sqlx::query_as(
+        "SELECT id, password_hash, password_normalised FROM shares
          WHERE token_hash = $1
            AND revoked_at IS NULL
            AND (expires_at IS NULL OR expires_at > now())",
@@ -503,20 +524,29 @@ pub async fn unlock(
         ApiError::dependency_unavailable("database")
     })?;
 
-    let Some((id, Some(stored_hash))) = row else {
+    let Some((id, Some(stored_hash), normalised)) = row else {
         // Unknown link, or one with no password: the same answer either
         // way, so this endpoint cannot be used to enumerate links.
         return Err(ApiError::not_found());
     };
 
     let throttle_key = format!("share:{id}");
-    if let Err(retry_after) = state.login_attempts().check(&throttle_key) {
+    if let Err(retry_after) = state.login_attempts().begin(&throttle_key) {
         return Err(ApiError::too_many_requests(retry_after));
     }
 
-    if !homecloud_auth::verify_recovery_code(request.password, stored_hash).await {
-        state.login_attempts().record_failure(&throttle_key);
+    let matches = if normalised {
+        legacy_password_matches(&request.password, stored_hash).await
+    } else {
+        homecloud_auth::verify_share_password(request.password.trim().to_owned(), stored_hash).await
+    };
+
+    if !matches {
         return Err(ApiError::unauthorized("That password does not match."));
+    }
+
+    if normalised {
+        upgrade_legacy_password(&state, id, &request.password).await;
     }
 
     state.login_attempts().record_success(&throttle_key);
@@ -524,6 +554,38 @@ pub async fn unlock(
     Ok(Json(UnlockResponse {
         key: state.share_unlocks().issue(id)?,
     }))
+}
+
+/// A link from before migration 0025, whose hash is of the normalised
+/// password. What normalising throws away cannot count towards the
+/// length rule: a password that was all punctuation or another script
+/// was stored as the empty string, and must not unlock to an empty guess.
+async fn legacy_password_matches(password: &str, stored_hash: String) -> bool {
+    let kept = homecloud_auth::password::normalise_recovery_code(password);
+    if kept.chars().count() < MIN_SHARE_PASSWORD_LENGTH {
+        return false;
+    }
+    homecloud_auth::verify_recovery_code(password.to_owned(), stored_hash).await
+}
+
+/// Re-hashes a legacy link's password exactly as it was just typed. A
+/// failure is logged and left for next time: the person is already in.
+async fn upgrade_legacy_password(state: &AppState, id: uuid::Uuid, password: &str) {
+    let Ok(hash) = homecloud_auth::hash_share_password(password.trim().to_owned()).await else {
+        tracing::warn!("a link password could not be re-hashed");
+        return;
+    };
+    if let Err(error) = sqlx::query(
+        "UPDATE shares SET password_hash = $2, password_normalised = false
+         WHERE id = $1 AND password_normalised",
+    )
+    .bind(id)
+    .bind(hash)
+    .execute(state.db())
+    .await
+    {
+        tracing::warn!(error = %error, "a link password could not be re-hashed");
+    }
 }
 
 /// Rewrites an item's path to be relative to the shared root.
@@ -656,6 +718,11 @@ pub struct PublicQuery {
     /// because `<img>` and download links cannot send headers; the
     /// request log records paths only, never query strings.
     pub key: Option<String>,
+    /// Thumbnail size; `small` when absent. Lets the preview of a shared
+    /// photo be a large thumbnail rather than the original, which could
+    /// be a 40 MB file, a HEIC no browser shows, or a video.
+    #[serde(default)]
+    pub size: Option<String>,
 }
 
 /// What a visitor is told about a shared album: its name, and the
@@ -744,14 +811,14 @@ async fn public_album(
         ApiError::dependency_unavailable("database")
     })?;
 
-    let mut items = Vec::with_capacity(ids.len());
-    for id in ids {
-        if let Ok(item) =
-            repository::item_in_library(state.db(), capability.library, ItemId::from_uuid(id)).await
-        {
-            items.push(item);
-        }
-    }
+    // One query, not one per photo: anyone holding the link can ask.
+    let ids: Vec<ItemId> = ids.into_iter().map(ItemId::from_uuid).collect();
+    let items = repository::items_by_ids(state.db(), capability.library, &ids)
+        .await
+        .map_err(|error| {
+            tracing::warn!(error = %error, "shared album items lookup failed");
+            ApiError::dependency_unavailable("database")
+        })?;
 
     // The album stands in for the item a file share would name, so the
     // shape of the response does not change for one kind of link.
@@ -844,6 +911,7 @@ pub async fn create_for_album(
         id: row.0.to_string(),
         item_id: album.to_string(),
         item_name: name,
+        album_id: Some(album.to_string()),
         created_at: rfc3339(row.1),
         expires_at: expires_at.map(rfc3339),
         access_count: 0,
@@ -890,9 +958,15 @@ pub async fn public_thumbnail(
         ));
     }
 
+    let size = match query.size.as_deref() {
+        None => ThumbnailSize::Small,
+        Some(raw) => ThumbnailSize::parse(raw)
+            .ok_or_else(|| ApiError::bad_request("Unknown thumbnail size."))?,
+    };
+
     let storage = storage_for(&state, capability.library).await?;
 
-    crate::thumbnails::render(&storage, &item, ThumbnailSize::Small).await
+    crate::thumbnails::render(&storage, &item, size).await
 }
 
 /// Removes shares whose expiry has passed. Correctness does not depend

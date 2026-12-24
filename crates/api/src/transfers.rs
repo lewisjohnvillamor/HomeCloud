@@ -11,7 +11,6 @@ use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use futures::StreamExt;
-use homecloud_storage::MutableStorage;
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
 use serde::Deserialize;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
@@ -73,13 +72,6 @@ pub async fn upload(
     let requested = parse_path(&query.path)?;
     let storage = storage_for(&state, library).await?;
 
-    // Never overwrite: a name collision produces "report (2).pdf", the
-    // same as a desktop file manager.
-    let destination = storage
-        .available_path(&requested)
-        .await
-        .map_err(storage_error)?;
-
     let mut staged = storage
         .begin_upload(MAX_UPLOAD_BYTES)
         .await
@@ -102,8 +94,11 @@ pub async fn upload(
         }
     }
 
-    storage
-        .finish_upload(staged, &destination)
+    // Never overwrite: a name collision produces "report (2).pdf", the
+    // same as a desktop file manager. The name is chosen as the file is
+    // linked into place, not before it is streamed.
+    let destination = storage
+        .finish_upload_as_new(staged, &requested, false)
         .await
         .map_err(storage_error)?;
 

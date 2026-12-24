@@ -146,32 +146,60 @@ pub async fn record_trash(
     Ok(())
 }
 
-/// Clears the trashed mark from an item and its descendants.
+/// Brings an item back from the trash at `destination`, with the
+/// descendants that went into the trash with it.
+///
+/// One transaction, paths first: `destination` differs from `original`
+/// when the old name was taken in the meantime, and clearing the trash
+/// mark at the old path before moving the row collided with the newer
+/// file there, so the restore failed after the bytes had already moved
+/// and the item could never be restored.
+///
+/// Descendants that were trashed on their own before the folder have
+/// their own `trash_path`, and stay in the trash: their bytes are not in
+/// the folder being restored.
 pub async fn record_restore(
     pool: &PgPool,
     library: LibraryId,
     item: ItemId,
     original: &LibraryPath,
+    destination: &LibraryPath,
 ) -> Result<(), CatalogError> {
+    let to = destination.to_string();
+    let name = to.rsplit('/').next().unwrap_or(&to).to_owned();
+
     let mut tx = pool.begin().await?;
 
+    let parent = parent_id_in(&mut tx, library, &to).await?;
+
     sqlx::query(
-        "UPDATE items SET trashed_at = NULL, trash_path = NULL
+        "UPDATE items
+         SET trashed_at = NULL, trash_path = NULL, missing_since = NULL,
+             relative_path = $3, name = $4, parent_id = $5, indexed_at = now()
          WHERE library_id = $1 AND id = $2",
     )
     .bind(library.as_uuid())
     .bind(item.as_uuid())
+    .bind(&to)
+    .bind(&name)
+    .bind(parent.map(|id| id.as_uuid()))
     .execute(&mut *tx)
     .await?;
 
-    let prefix = format!("{original}/");
     sqlx::query(
-        "UPDATE items SET trashed_at = NULL
+        "UPDATE items
+         SET trashed_at = NULL, indexed_at = now(),
+             relative_path = $4 || substring(relative_path from (length($3) + 1))
          WHERE library_id = $1
-           AND left(relative_path, length($2)) = $2",
+           AND id <> $2
+           AND trashed_at IS NOT NULL
+           AND trash_path IS NULL
+           AND left(relative_path, length($3)) = $3",
     )
     .bind(library.as_uuid())
-    .bind(&prefix)
+    .bind(item.as_uuid())
+    .bind(format!("{original}/"))
+    .bind(format!("{to}/"))
     .execute(&mut *tx)
     .await?;
 

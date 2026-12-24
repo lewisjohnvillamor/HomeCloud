@@ -96,6 +96,10 @@ pub async fn record(
              library_id = EXCLUDED.library_id,
              content = EXCLUDED.content,
              status = EXCLUDED.status,
+             -- The row is this extractor's answer now. Left labelled as
+             -- OCR's, an edited picture's new 'unsupported' row looked
+             -- already read to OCR, and the picture lost its words.
+             source = 'extracted',
              source_size = EXCLUDED.source_size,
              source_modified_at = EXCLUDED.source_modified_at,
              extracted_at = now()",

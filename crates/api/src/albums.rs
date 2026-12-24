@@ -480,19 +480,13 @@ async fn load_items(
     library: LibraryId,
     ids: &[uuid::Uuid],
 ) -> Result<Vec<homecloud_catalog::Item>, ApiError> {
-    let mut items = Vec::with_capacity(ids.len());
-
-    for id in ids {
-        // An item that has gone missing between the two queries is
-        // simply not shown, rather than failing the whole request.
-        if let Ok(item) =
-            repository::item_in_library(state.db(), library, ItemId::from_uuid(*id)).await
-        {
-            items.push(item);
-        }
-    }
-
-    Ok(items)
+    // One query, in the album's order. It was one query per item, up to
+    // five thousand for one album or the favourites. An item that has
+    // gone missing between the two queries is simply not shown.
+    let ids: Vec<ItemId> = ids.iter().map(|id| ItemId::from_uuid(*id)).collect();
+    repository::items_by_ids(state.db(), library, &ids)
+        .await
+        .map_err(crate::library::catalog_error)
 }
 
 /// Records that an album changed, for the list's ordering and for a

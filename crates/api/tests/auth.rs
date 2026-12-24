@@ -197,6 +197,65 @@ async fn repeated_failures_are_throttled() {
 }
 
 #[tokio::test]
+async fn changing_the_case_of_the_name_does_not_buy_more_guesses() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    app.sign_up_owner().await;
+    app.forget_session();
+
+    // Every spelling finds the same account, so they share one budget.
+    let spellings = ["ada", "Ada", "ADA", "aDa", "adA", "AdA", "aDA", "ADa"];
+    let mut throttled_after = None;
+    for attempt in 0..24 {
+        let name = spellings[attempt % spellings.len()];
+        let response = app
+            .post_json(
+                "/api/v1/auth/login",
+                json!({"display_name": name, "password": "wrong wrong wrong wrong"}),
+            )
+            .await;
+        if response.status == StatusCode::TOO_MANY_REQUESTS {
+            throttled_after = Some(attempt);
+            break;
+        }
+    }
+
+    assert_eq!(
+        throttled_after,
+        Some(10),
+        "guesses were not counted together"
+    );
+
+    app.cleanup().await;
+}
+
+#[tokio::test]
+async fn concurrent_guesses_cannot_outrun_the_throttle() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    app.sign_up_owner().await;
+    app.forget_session();
+
+    let guesses = (0..40).map(|_| {
+        app.post_json(
+            "/api/v1/auth/login",
+            json!({"display_name": "Ada", "password": "wrong wrong wrong wrong"}),
+        )
+    });
+    let responses = futures::future::join_all(guesses).await;
+    let checked = responses
+        .iter()
+        .filter(|response| response.status == StatusCode::UNAUTHORIZED)
+        .count();
+
+    assert!(checked <= 10, "{checked} guesses were checked at once");
+
+    app.cleanup().await;
+}
+
+#[tokio::test]
 async fn signing_out_invalidates_the_session_immediately() {
     let Some(app) = TestApp::create().await else {
         return;

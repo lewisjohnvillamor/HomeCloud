@@ -171,6 +171,10 @@ fn extract_pdf(source: &[u8]) -> Extraction {
 fn normalise(text: &str) -> String {
     let mut output = String::with_capacity(text.len().min(MAX_TEXT_CHARS * 2));
     let mut pending_space = false;
+    // Counted as it goes: `output.chars().count()` after every push walked
+    // the whole string each time, three quarters of a second of CPU per
+    // document at the length cap.
+    let mut length = 0usize;
 
     for character in text.chars() {
         if character == '\0' {
@@ -187,13 +191,15 @@ fn normalise(text: &str) -> String {
 
         if pending_space {
             output.push(' ');
+            length += 1;
             pending_space = false;
         }
         output.push(character);
+        length += 1;
 
         // Two characters of slack so the truncation check below sees a
         // string that is definitely long enough.
-        if output.chars().count() >= MAX_TEXT_CHARS + 2 {
+        if length >= MAX_TEXT_CHARS + 2 {
             break;
         }
     }
@@ -251,6 +257,22 @@ fn looks_binary(source: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_document_at_the_length_cap_is_normalised_in_linear_time() {
+        // Quadratic before: every pushed character recounted the output.
+        let text = "word ".repeat(MAX_TEXT_CHARS);
+        let started = std::time::Instant::now();
+        let normalised = normalise(&text);
+
+        assert_eq!(normalised.chars().count(), MAX_TEXT_CHARS + 2);
+        assert!(normalised.starts_with("word word"));
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(2),
+            "took {:?}",
+            started.elapsed()
+        );
+    }
 
     #[test]
     fn plain_text_is_read_and_normalised() {

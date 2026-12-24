@@ -310,3 +310,43 @@ fn urlencoding(value: &str) -> String {
         })
         .collect()
 }
+
+#[tokio::test]
+async fn percent_and_underscore_are_letters_in_a_search_not_wildcards() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    app.sign_up_owner().await;
+    let library = app.library_id().await;
+    app.upload(&library, "budget.txt", b"a").await;
+    app.upload(&library, "my_notes.txt", b"b").await;
+    app.upload(&library, "100% done.txt", b"c").await;
+    app.upload(&library, "1000 things.txt", b"d").await;
+
+    let names = |query: &'static str| {
+        let app = &app;
+        let library = library.clone();
+        async move {
+            let mut names: Vec<String> = app
+                .get(&format!(
+                    "/api/v1/libraries/{library}/search?q={}",
+                    query.replace('%', "%25")
+                ))
+                .await
+                .json()
+                .as_array()
+                .expect("results")
+                .iter()
+                .map(|item| item["name"].as_str().expect("name").to_owned())
+                .collect();
+            names.sort();
+            names
+        }
+    };
+
+    // "_" matched every name, and "100%" matched anything with "100" in it.
+    assert_eq!(names("_").await, ["my_notes.txt"]);
+    assert_eq!(names("100%").await, ["100% done.txt"]);
+
+    app.cleanup().await;
+}

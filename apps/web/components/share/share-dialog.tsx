@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PendingState } from "@/components/ui/states";
 import { createShare, fetchSharesForItem, revokeShare } from "@/lib/api/endpoints";
@@ -8,6 +8,7 @@ import type { ApiProblem } from "@/lib/api/problem";
 import type { Item, Share } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { formatDate } from "@/lib/format";
+import { useModal } from "@/lib/hooks/use-modal";
 import styles from "./share-dialog.module.css";
 
 /** Mirrors the server's minimum so the message arrives before a round trip. */
@@ -49,23 +50,8 @@ export function ShareDialog({ item, onClose }: { item: Item; onClose: () => void
   const { state, reload } = useAsyncData<Share[]>(load);
   const shares = state.phase === "ready" ? state.data : null;
 
-  useEffect(() => {
-    // Focus moves into the dialog so a keyboard user is not left behind
-    // on the page underneath.
-    closeButton.current?.focus();
-  }, []);
 
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        onClose();
-      }
-    }
-
-    document.addEventListener("keydown", onKeyDown);
-
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  useModal(panel, closeButton, onClose);
 
   async function onCreate() {
     setBusy(true);

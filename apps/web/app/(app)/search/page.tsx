@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -90,31 +90,40 @@ export default function SearchPage() {
   const canAsk = settings?.askRemote === true;
   const asking = canAsk && mode === "ask";
 
+  // The search in flight. A new one aborts it, and a response that
+  // arrives after it was replaced is dropped: a slow question asked
+  // first otherwise landed last, under the words typed after it.
+  const inFlight = useRef<AbortController | null>(null);
+  useEffect(() => () => inFlight.current?.abort(), []);
+
   async function run(query: string, how: Mode) {
     if (!library) return;
+    inFlight.current?.abort();
+    const controller = new AbortController();
+    inFlight.current = controller;
     setResults({ phase: "searching" });
 
-    if (how === "ask") {
-      const result = await askLibrary(library.id, query);
-      setResults(
-        result.ok
-          ? {
-              phase: "done",
-              term: query,
-              items: result.data.results,
-              understood: result.data.understood,
-            }
-          : { phase: "failed", term: query, mode: how, problem: result.problem },
-      );
-      return;
-    }
+    const next: Results = await (how === "ask"
+      ? askLibrary(library.id, query, { signal: controller.signal }).then(
+          (result): Results =>
+            result.ok
+              ? {
+                  phase: "done",
+                  term: query,
+                  items: result.data.results,
+                  understood: result.data.understood,
+                }
+              : { phase: "failed", term: query, mode: how, problem: result.problem },
+        )
+      : searchLibrary(library.id, query, { signal: controller.signal }).then(
+          (result): Results =>
+            result.ok
+              ? { phase: "done", term: query, items: result.data }
+              : { phase: "failed", term: query, mode: how, problem: result.problem },
+        ));
 
-    const result = await searchLibrary(library.id, query);
-    setResults(
-      result.ok
-        ? { phase: "done", term: query, items: result.data }
-        : { phase: "failed", term: query, mode: how, problem: result.problem },
-    );
+    if (controller.signal.aborted) return;
+    setResults(next);
   }
 
   async function submit(event: FormEvent) {

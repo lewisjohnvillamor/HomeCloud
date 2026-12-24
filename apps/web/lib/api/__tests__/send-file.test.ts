@@ -97,11 +97,12 @@ describe("sendFile", () => {
     endpoints.fetchUploadStatus.mockResolvedValue(session({ offset: CHUNK }));
     endpoints.completeUpload.mockResolvedValue({ ok: true, data: { id: "item" } });
 
-    const result = await sendFile({
-      library: "lib",
-      path: "clip.mp4",
-      file: file(9_000_000),
-    });
+    const result = await sendFile(
+      { library: "lib", path: "clip.mp4", file: file(9_000_000) },
+      undefined,
+      undefined,
+      { wait: async () => {} },
+    );
 
     expect(result.ok).toBe(true);
     expect(endpoints.fetchUploadStatus).toHaveBeenCalledOnce();
@@ -118,15 +119,19 @@ describe("sendFile", () => {
       problem: { code: "network", detail: "gone" },
     });
     endpoints.fetchUploadStatus.mockResolvedValue(session({ offset: 0 }));
+    const waited: number[] = [];
 
-    const result = await sendFile({
-      library: "lib",
-      path: "clip.mp4",
-      file: file(9_000_000),
-    });
+    const result = await sendFile(
+      { library: "lib", path: "clip.mp4", file: file(9_000_000) },
+      undefined,
+      undefined,
+      { wait: async (ms) => void waited.push(ms) },
+    );
 
     expect(result.ok).toBe(false);
     expect(endpoints.completeUpload).not.toHaveBeenCalled();
+    // Every wait taken, then reported: about half a minute, not forever.
+    expect(waited).toEqual([1000, 2000, 4000, 8000, 15000]);
   });
 
   it("resumes a session the server says is already part-way through", async () => {
@@ -165,4 +170,33 @@ describe("sendFile", () => {
     expect(result.ok).toBe(false);
     expect(endpoints.appendUploadChunk).not.toHaveBeenCalled();
   });
+
+  it("rides out a short drop in the connection, waiting longer each time", async () => {
+    endpoints.createUploadSession.mockResolvedValue(session());
+    const down = { ok: false, problem: { code: "network", detail: "gone" } };
+    // Wi-Fi drops for a moment: the chunk fails, and so does asking the
+    // server where it got to. That used to fail the whole file at once.
+    endpoints.appendUploadChunk
+      .mockResolvedValueOnce(down)
+      .mockResolvedValueOnce(down)
+      .mockImplementation((_id, _at: number, chunk: { start: number; end: number }) =>
+        Promise.resolve(session({ offset: chunk.end })),
+      );
+    endpoints.fetchUploadStatus
+      .mockResolvedValueOnce(down)
+      .mockResolvedValue(session({ offset: 0 }));
+    endpoints.completeUpload.mockResolvedValue({ ok: true, data: { id: "item" } });
+    const waited: number[] = [];
+
+    const result = await sendFile(
+      { library: "lib", path: "clip.mp4", file: file(9_000_000) },
+      undefined,
+      undefined,
+      { wait: async (ms) => void waited.push(ms) },
+    );
+
+    expect(result.ok).toBe(true);
+    expect(waited).toEqual([1000, 2000]);
+  });
 });
+

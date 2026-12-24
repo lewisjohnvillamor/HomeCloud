@@ -245,7 +245,7 @@ pub async fn approve(
     // Guessing a code is guessing at a device someone else is holding,
     // so attempts are throttled the same way sign-in is.
     let throttle_key = format!("tv:{user}");
-    if let Err(retry_after) = state.login_attempts().check(&throttle_key) {
+    if let Err(retry_after) = state.login_attempts().begin(&throttle_key) {
         return Err(ApiError::too_many_requests(retry_after));
     }
 
@@ -275,7 +275,6 @@ pub async fn approve(
     })?;
 
     let Some(pairing) = pairing else {
-        state.login_attempts().record_failure(&throttle_key);
         return Err(ApiError::not_found());
     };
 

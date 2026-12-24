@@ -211,6 +211,53 @@ async fn a_photo_found_by_a_scan_is_described_too() {
 }
 
 #[tokio::test]
+async fn an_unchanged_photo_is_not_read_again_on_the_next_scan() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let library = signed_in_library(&app).await;
+    app.put_on_disk(
+        "holiday.jpg",
+        &photo_taken_at("2015:08:21 09:15:00", "Canon", "EOS R6"),
+    );
+    app.scan(&library).await;
+
+    // Marks the stored answer, so a second read would show by undoing it.
+    sqlx::query("UPDATE items SET camera = 'answer from the first read'")
+        .execute(&app.db.pool)
+        .await
+        .expect("mark");
+
+    // Every scan stamps every row it sees, and "changed since it was
+    // read" compared against that stamp, so every photo was stale again
+    // after every scan and the same 500 were re-read for ever while the
+    // rest of a large library never got its dates.
+    app.scan(&library).await;
+
+    let camera: Option<String> =
+        sqlx::query_scalar("SELECT camera FROM items WHERE name = 'holiday.jpg'")
+            .fetch_one(&app.db.pool)
+            .await
+            .expect("camera");
+    assert_eq!(camera.as_deref(), Some("answer from the first read"));
+
+    // A change to the file is still noticed.
+    app.put_on_disk(
+        "holiday.jpg",
+        &photo_taken_at("2016:01:02 10:00:00", "Fujifilm", "X100V and a longer name"),
+    );
+    app.scan(&library).await;
+    let camera: Option<String> =
+        sqlx::query_scalar("SELECT camera FROM items WHERE name = 'holiday.jpg'")
+            .fetch_one(&app.db.pool)
+            .await
+            .expect("camera");
+    assert_eq!(camera.as_deref(), Some("Fujifilm X100V and a longer name"));
+
+    app.cleanup().await;
+}
+
+#[tokio::test]
 async fn the_timeline_is_ordered_by_when_pictures_were_taken() {
     let Some(app) = TestApp::create().await else {
         return;
@@ -327,6 +374,9 @@ async fn memories_use_the_day_the_picture_was_taken() {
         .expect("an 'on this day' group");
 
     assert_eq!(on_this_day["items"][0]["name"], "anniversary.jpg");
+    // And it is labelled with the year it was taken, not the year the
+    // file arrived on this disk.
+    assert_eq!(on_this_day["subtitle"], (today.year() - 3).to_string());
 }
 
 #[tokio::test]

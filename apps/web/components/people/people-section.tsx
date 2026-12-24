@@ -134,7 +134,7 @@ export function PeopleSection({ library, isOwner }: { library: string; isOwner: 
         title="People could not be loaded"
         description={state.problem.detail}
         actionLabel="Try again"
-        onAction={() => void reload()}
+        onAction={() => void reload({ showPending: true })}
       />
     );
   }

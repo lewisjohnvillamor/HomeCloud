@@ -209,7 +209,10 @@ pub async fn memory_groups(
         let years: Vec<String> = {
             let mut years: Vec<i32> = on_this_day
                 .iter()
-                .filter_map(|item| item.modified_at.map(|value| value.year()))
+                // The year it was taken, which is what selected it. The
+                // file's own date said "2024" for a 2019 photo copied
+                // onto this disk in 2024.
+                .filter_map(|item| item.happened_at().map(|value| value.year()))
                 .collect();
             years.sort_unstable();
             years.dedup();
@@ -424,9 +427,7 @@ pub(crate) async fn result_views(
         .await
         .map_err(catalog_error)?;
 
-    Ok(items
-        .iter()
-        .zip(hits.iter())
+    Ok(pair_hits(&items, hits)
         .map(|(item, hit)| SearchResultView {
             item: ItemView::from(item),
             matched: match hit.kind {
@@ -440,6 +441,20 @@ pub(crate) async fn result_views(
             objects: hit.objects.clone(),
         })
         .collect())
+}
+
+/// Each hit with its own item, in the hits' order.
+///
+/// Matched by id, not zipped: loading leaves out an item deleted since
+/// the search ran, and zipping then gave every later result the next
+/// result's snippet, so one document's text appeared under another's name.
+fn pair_hits<'a>(
+    items: &'a [homecloud_catalog::Item],
+    hits: &'a [homecloud_search::Hit],
+) -> impl Iterator<Item = (&'a homecloud_catalog::Item, &'a homecloud_search::Hit)> {
+    let by_id: std::collections::HashMap<_, _> = items.iter().map(|item| (item.id, item)).collect();
+    hits.iter()
+        .filter_map(move |hit| by_id.get(&hit.item).map(|item| (*item, hit)))
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -647,8 +662,69 @@ fn breadcrumb_for(path: &LibraryPath) -> Vec<Breadcrumb> {
 
 /// Re-exported so route handlers elsewhere can reuse the same scan
 /// directory names the catalog skips.
-pub const RESERVED_DIRECTORIES: [&str; 3] = [
+pub const RESERVED_DIRECTORIES: [&str; 4] = [
     scan::TRASH_DIRECTORY,
     scan::UPLOAD_DIRECTORY,
     scan::DERIVATIVES_DIRECTORY,
+    // Left out, a member could upload or move files into the version
+    // store, where a scan never looks, so they were marked missing.
+    scan::VERSIONS_DIRECTORY,
 ];
+
+#[cfg(test)]
+mod pairing_tests {
+    use super::*;
+    use homecloud_catalog::{Item, ItemKind};
+    use homecloud_domain::identity::{ItemId, LibraryId};
+    use homecloud_search::{Hit, MatchKind};
+
+    fn item(id: ItemId, name: &str) -> Item {
+        Item {
+            id,
+            library: LibraryId::from_uuid(uuid::Uuid::nil()),
+            parent: None,
+            path: LibraryPath::parse(name).expect("path"),
+            name: name.to_owned(),
+            kind: ItemKind::File,
+            size_bytes: 1,
+            content_type: None,
+            modified_at: None,
+            taken_at: None,
+            camera: None,
+            latitude: None,
+            longitude: None,
+            trashed_at: None,
+            missing_since: None,
+        }
+    }
+
+    fn hit(id: ItemId, snippet: &str) -> Hit {
+        Hit {
+            item: id,
+            kind: MatchKind::Content,
+            snippet: Some(snippet.to_owned()),
+            objects: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_result_deleted_since_the_search_does_not_shift_the_rest() {
+        let [first, gone, last] = [(); 3].map(|()| ItemId::from_uuid(uuid::Uuid::new_v4()));
+        // Loading the items left out the one deleted in between.
+        let items = [item(first, "a.txt"), item(last, "c.txt")];
+        let hits = [
+            hit(first, "from a"),
+            hit(gone, "from b"),
+            hit(last, "from c"),
+        ];
+
+        let paired: Vec<_> = pair_hits(&items, &hits)
+            .map(|(item, hit)| (item.name.as_str(), hit.snippet.as_deref()))
+            .collect();
+
+        assert_eq!(
+            paired,
+            [("a.txt", Some("from a")), ("c.txt", Some("from c"))]
+        );
+    }
+}

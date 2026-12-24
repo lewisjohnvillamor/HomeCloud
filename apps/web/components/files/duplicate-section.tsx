@@ -58,7 +58,7 @@ export function DuplicateSection({ library }: { library: string }) {
         title="Duplicates could not be loaded"
         description={state.problem.detail}
         actionLabel="Try again"
-        onAction={() => void reload()}
+        onAction={() => void reload({ showPending: true })}
       />
     );
   }
