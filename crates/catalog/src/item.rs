@@ -53,6 +53,9 @@ pub struct Item {
     /// Where the picture was taken, when the camera recorded it.
     pub latitude: Option<f64>,
     pub longitude: Option<f64>,
+    /// Width and height as the picture is meant to be seen, once its
+    /// header has been read and said.
+    pub picture_size: Option<(i32, i32)>,
     pub trashed_at: Option<OffsetDateTime>,
     pub missing_since: Option<OffsetDateTime>,
 }

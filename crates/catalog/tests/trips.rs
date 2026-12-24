@@ -26,6 +26,7 @@ fn photo(name: &str, taken: OffsetDateTime, latitude: f64, longitude: f64) -> It
         camera: None,
         latitude: Some(latitude),
         longitude: Some(longitude),
+        picture_size: None,
         trashed_at: None,
         missing_since: None,
     }

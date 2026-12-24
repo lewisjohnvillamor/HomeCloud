@@ -28,6 +28,12 @@ pub struct ItemView {
     pub latitude: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub longitude: Option<f64>,
+    /// How large the picture is, turned the right way up. Absent until
+    /// its header has been read, and for anything that is not a picture.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<i32>,
     /// Whether the Photos view should show this item as a still.
     pub is_image: bool,
     /// Whether it is a video, which the UI marks and plays rather than
@@ -54,6 +60,8 @@ impl ItemView {
             camera: None,
             latitude: None,
             longitude: None,
+            width: None,
+            height: None,
             is_image: false,
             is_video: false,
             trashed: false,
@@ -86,6 +94,8 @@ impl From<&Item> for ItemView {
             camera: item.camera.clone(),
             latitude: item.latitude,
             longitude: item.longitude,
+            width: item.picture_size.map(|(width, _)| width),
+            height: item.picture_size.map(|(_, height)| height),
             is_image: item.is_image(),
             is_video: item.is_video(),
             trashed: item.trashed_at.is_some(),

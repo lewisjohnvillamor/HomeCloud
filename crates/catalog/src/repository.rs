@@ -26,7 +26,8 @@ pub enum CatalogError {
 }
 
 const ITEM_COLUMNS: &str = "id, library_id, parent_id, relative_path, name, kind, size_bytes, \
-                            content_type, modified_at, taken_at, camera, latitude, longitude, trashed_at, \
+                            content_type, modified_at, taken_at, camera, latitude, longitude, \
+                            picture_width, picture_height, trashed_at, \
                             missing_since";
 
 fn item_from_row(row: &PgRow) -> Result<Item, CatalogError> {
@@ -49,6 +50,11 @@ fn item_from_row(row: &PgRow) -> Result<Item, CatalogError> {
         camera: row.try_get("camera")?,
         latitude: row.try_get("latitude")?,
         longitude: row.try_get("longitude")?,
+        // Zero is "looked, and could not tell".
+        picture_size: row
+            .try_get::<Option<i32>, _>("picture_width")?
+            .zip(row.try_get::<Option<i32>, _>("picture_height")?)
+            .filter(|(width, height)| *width > 0 && *height > 0),
         trashed_at: row.try_get("trashed_at")?,
         missing_since: row.try_get("missing_since")?,
     })

@@ -210,6 +210,26 @@ fn decode_upright(source: &[u8]) -> Result<DynamicImage, MediaError> {
     Ok(image)
 }
 
+/// How large a picture is once turned the way the camera was held, from
+/// the start of its file. `None` when the header does not say, or says
+/// something no picture here would be.
+pub fn picture_size(header: &[u8]) -> Option<(u32, u32)> {
+    let (width, height) = ImageReader::new(Cursor::new(header))
+        .with_guessed_format()
+        .ok()?
+        .into_dimensions()
+        .ok()?;
+    if width == 0 || height == 0 || u64::from(width) * u64::from(height) > MAX_SOURCE_PIXELS {
+        return None;
+    }
+
+    // 5 to 8 are the four ways of being a quarter turn round.
+    match crate::exif::read(header).orientation {
+        Some(5..=8) => Some((height, width)),
+        _ => Some((width, height)),
+    }
+}
+
 /// Content type of everything this crate produces.
 pub const DERIVATIVE_CONTENT_TYPE: &str = "image/jpeg";
 
