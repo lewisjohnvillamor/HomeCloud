@@ -1,14 +1,50 @@
-.lead {
-  margin-block: calc(-1 * var(--space-3)) var(--space-7);
-  color: var(--text-muted);
-  max-inline-size: 44rem;
+.heading {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-body);
+  font-weight: 600;
 }
 
-.visuallyHidden {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
+.folders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.folder {
+  display: flex;
+  gap: var(--space-4);
+  align-items: center;
+  min-inline-size: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.folder:hover {
+  background: var(--surface-hover);
+}
+
+.folder:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.folderName {
   overflow: hidden;
-  clip-path: inset(50%);
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  .folders {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

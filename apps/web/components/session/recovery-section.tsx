@@ -9,7 +9,7 @@ import type { ApiProblem } from "@/lib/api/problem";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { formatDate } from "@/lib/format";
 import { RecoveryCodeNotice } from "./recovery-code";
-import styles from "@/components/people/people-section.module.css";
+import styles from "@/components/ui/rows.module.css";
 
 /**
  * The recovery code for the signed-in account.

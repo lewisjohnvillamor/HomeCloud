@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useId, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { useCallback, useRef, useState } from "react";
+import { Button, buttonStyles } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { ErrorState, PendingState } from "@/components/ui/states";
 import {
   fetchVersions,
@@ -13,7 +14,7 @@ import type { ApiProblem } from "@/lib/api/problem";
 import type { FileVersion, Item } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { formatBytes, formatDate } from "@/lib/format";
-import { useModal } from "@/lib/hooks/use-modal";
+import hidden from "@/components/ui/visually-hidden.module.css";
 import styles from "@/components/share/share-dialog.module.css";
 
 /**
@@ -32,9 +33,6 @@ export function VersionDialog({
   onClose: () => void;
   onChanged: () => void;
 }) {
-  const titleId = useId();
-  const panel = useRef<HTMLDivElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
   const replaceInput = useRef<HTMLInputElement>(null);
 
   const [busy, setBusy] = useState(false);
@@ -45,9 +43,6 @@ export function VersionDialog({
     [item.id],
   );
   const { state, reload } = useAsyncData<FileVersion[]>(load);
-
-
-  useModal(panel, closeButton, onClose);
 
   async function onReplace(files: FileList | null) {
     const file = files?.[0];
@@ -90,88 +85,67 @@ export function VersionDialog({
   const versions = state.phase === "ready" ? state.data : null;
 
   return (
-    <div
-      className={styles.dialog}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      onMouseDown={(event) => {
-        if (!panel.current?.contains(event.target as Node)) {
-          onClose();
-        }
-      }}
-    >
-      <div className={styles.panel} ref={panel}>
-        <div className={styles.header}>
-          <h2 className={styles.title} id={titleId}>
-            History of “{item.name}”
-          </h2>
-          <Button variant="quiet" onClick={onClose} ref={closeButton}>
-            Close
-          </Button>
-        </div>
+    <Dialog title={`History of “${item.name}”`} onClose={onClose}>
+      <p className={styles.detail}>
+        Replacing this file here keeps what it was, so you can put it back. A file changed
+        with another program is not kept: it had already changed before HomeCloud saw it.
+      </p>
 
-        <p className={styles.detail}>
-          Replacing this file here keeps what it was, so you can put it back. A file changed
-          with another program is not kept: it had already changed before HomeCloud saw it.
-        </p>
-
-        <div className={styles.actions}>
-          <input
-            ref={replaceInput}
-            className={styles.hidden}
-            type="file"
-            aria-label={`Replace ${item.name}`}
-            // The visible button beside it opens this; as a tab stop of its own it
-            // was an invisible one, where focus seemed to vanish for a key press.
-            tabIndex={-1}
-            onChange={(event) => void onReplace(event.target.files)}
-          />
-          <Button
-            variant="primary"
-            disabled={busy}
-            onClick={() => replaceInput.current?.click()}
-          >
-            Replace contents
-          </Button>
-        </div>
-
-        {problem ? <ErrorState title="That did not work" description={problem.detail} /> : null}
-        {state.phase === "loading" ? <PendingState label="Loading history…" /> : null}
-        {state.phase === "failed" ? (
-          <ErrorState title="History could not be loaded" description={state.problem.detail} />
-        ) : null}
-
-        {versions && versions.length > 0 ? (
-          <ul className={styles.list}>
-            {versions.map((version) => (
-              <li key={version.id} className={styles.share}>
-                <span className={styles.shareMeta}>
-                  {formatBytes(version.sizeBytes)} · replaced {formatDate(version.replacedAt)}
-                </span>
-                <span className={styles.actions}>
-                  <a
-                    className={styles.shareMeta}
-                    href={versionContentUrl(item.id, version.id)}
-                    download={item.name}
-                  >
-                    Download
-                  </a>
-                  <Button variant="quiet" disabled={busy} onClick={() => void onRestore(version)}>
-                    Restore
-                  </Button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-
-        {versions?.length === 0 ? (
-          <p className={styles.shareMeta}>
-            This file has no earlier contents kept.
-          </p>
-        ) : null}
+      <div className={styles.actions}>
+        <input
+          ref={replaceInput}
+          className={hidden.hidden}
+          type="file"
+          aria-label={`Replace ${item.name}`}
+          // The visible button beside it opens this; as a tab stop of its own it
+          // was an invisible one, where focus seemed to vanish for a key press.
+          tabIndex={-1}
+          onChange={(event) => void onReplace(event.target.files)}
+        />
+        <Button
+          variant="primary"
+          disabled={busy}
+          onClick={() => replaceInput.current?.click()}
+        >
+          Replace contents
+        </Button>
       </div>
-    </div>
+
+      {problem ? <ErrorState title="That did not work" description={problem.detail} /> : null}
+      {state.phase === "loading" ? <PendingState label="Loading history…" /> : null}
+      {state.phase === "failed" ? (
+        <ErrorState title="History could not be loaded" description={state.problem.detail} />
+      ) : null}
+
+      {versions && versions.length > 0 ? (
+        <ul className={styles.list}>
+          {versions.map((version) => (
+            <li key={version.id} className={styles.share}>
+              <span className={styles.shareMeta}>
+                {formatBytes(version.sizeBytes)} · replaced {formatDate(version.replacedAt)}
+              </span>
+              <span className={styles.rowActions}>
+                <a
+                  className={`${buttonStyles.button} ${buttonStyles.quiet}`}
+                  href={versionContentUrl(item.id, version.id)}
+                  download={item.name}
+                >
+                  Download
+                </a>
+                <Button variant="quiet" disabled={busy} onClick={() => void onRestore(version)}>
+                  Restore
+                </Button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {versions?.length === 0 ? (
+        <p className={styles.shareMeta}>
+          This file has no earlier contents kept.
+        </p>
+      ) : null}
+    </Dialog>
   );
 }

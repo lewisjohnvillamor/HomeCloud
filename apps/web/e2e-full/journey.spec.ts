@@ -63,6 +63,14 @@ async function chooseRowAction(row: Locator, action: string) {
   await row.getByRole("menuitem", { name: action }).click();
 }
 
+/** Answers the app's own question box: types into it if asked to, then agrees. */
+async function answer(page: Page, action: string, text?: string) {
+  const question = page.getByRole("dialog");
+  if (text !== undefined) await question.getByRole("textbox").fill(text);
+  await question.getByRole("button", { name: action, exact: true }).click();
+  await expect(question).toHaveCount(0);
+}
+
 function tempFile(name: string, contents: Buffer | string): string {
   const directory = mkdtempSync(join(tmpdir(), "homecloud-e2e-"));
   const path = join(directory, name);
@@ -129,8 +137,8 @@ test("files can be uploaded and downloaded again", async () => {
 test("folders can be created and navigated with the keyboard", async () => {
   await page.goto("/files");
 
-  page.once("dialog", (dialog) => dialog.accept("Documents"));
   await page.getByRole("button", { name: "New folder" }).click();
+  await answer(page, "Create folder", "Documents");
 
   const folder = page.getByRole("button", { name: "Documents", exact: true });
   await expect(folder).toBeVisible();
@@ -175,12 +183,17 @@ test("a deleted file goes to the trash and can be restored", async () => {
   await page.goto("/files");
 
   const row = page.getByRole("row").filter({ hasText: "notes.txt" });
-  page.once("dialog", (dialog) => dialog.accept());
   await chooseRowAction(row, "Delete");
 
   await expect(page.getByRole("row").filter({ hasText: "notes.txt" })).toHaveCount(0);
 
-  await page.goto("/more");
+  // Taken back at once, from the message that says it happened.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(row).toBeVisible();
+  await chooseRowAction(row, "Delete");
+  await expect(row).toHaveCount(0);
+
+  await page.goto("/trash");
   const trashed = page.getByRole("listitem").filter({ hasText: "notes.txt" });
   await expect(trashed).toBeVisible();
   await trashed.getByRole("button", { name: /Restore/ }).click();
@@ -195,14 +208,14 @@ test("a deleted file goes to the trash and can be restored", async () => {
 });
 
 test("a scan picks up files placed in the library folder directly", async () => {
-  await page.goto("/more");
+  await page.goto("/settings/library");
 
   await scanLibrary(page);
 
   // The scan is what puts it there, so poll for the outcome rather than
   // for a status line that an earlier scan already left behind.
   await expect(async () => {
-    await page.goto("/more");
+    await page.goto("/settings/library");
     await expect(
       page.getByRole("status").filter({ hasText: "Last scan indexed" }),
     ).toBeVisible({ timeout: 2_000 });
@@ -210,7 +223,7 @@ test("a scan picks up files placed in the library folder directly", async () => 
 });
 
 test("signing out ends the session and signing back in restores it", async () => {
-  await page.goto("/more");
+  await page.goto("/settings");
   await page.getByRole("button", { name: "Sign out" }).click();
 
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
@@ -227,7 +240,7 @@ test("signing out ends the session and signing back in restores it", async () =>
 });
 
 test("a wrong password is refused", async () => {
-  await page.goto("/more");
+  await page.goto("/settings");
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 
@@ -274,7 +287,7 @@ test("the file list fits a phone screen without sideways scrolling", async ({ br
 /// library root. Independent of the shared journey page: these tests run
 /// after the sign-out steps, so they own their session.
 /**
- * Starts a scan from More.
+ * Starts a scan from Settings, Library.
  *
  * Only the request is waited on here. Waiting for "Last scan indexed" to
  * appear proves nothing: an earlier journey's scan has already left that
@@ -375,8 +388,8 @@ test("a revoked share link stops opening", async ({ browser }) => {
 test("an invited person joins the library and sees its files", async ({ browser }) => {
   const { owner, ownerPage } = await signedInPage(browser, "family-notes.txt");
 
-  // The owner invites someone from More.
-  await ownerPage.goto("/more");
+  // The owner invites someone from Settings, People.
+  await ownerPage.goto("/settings/people");
   await ownerPage.getByRole("button", { name: "Invite someone" }).click();
   const invitation = await ownerPage.getByLabel("Invitation link").inputValue();
   expect(invitation).toContain("/invite/");
@@ -398,7 +411,7 @@ test("an invited person joins the library and sees its files", async ({ browser 
   await expect(guestPage.getByRole("row").filter({ hasText: "family-notes.txt" })).toBeVisible();
 
   // She is not the owner, so the owner's controls are not offered to her.
-  await guestPage.goto("/more");
+  await guestPage.goto("/settings/people");
   await expect(guestPage.getByRole("listitem").filter({ hasText: "Grace" })).toBeVisible();
   await expect(guestPage.getByRole("button", { name: "Invite someone" })).toHaveCount(0);
 
@@ -408,7 +421,7 @@ test("an invited person joins the library and sees its files", async ({ browser 
 
 test("someone who may only look sees the files and none of the controls", async ({ browser }) => {
   const { owner, ownerPage } = await signedInPage(browser, "family-notes.txt");
-  await ownerPage.goto("/more");
+  await ownerPage.goto("/settings/people");
   await ownerPage.getByLabel("What the person you invite can do").selectOption("viewer");
   await ownerPage.getByRole("button", { name: "Invite someone" }).click();
   const invitation = await ownerPage.getByLabel("Invitation link").inputValue();
@@ -432,8 +445,8 @@ test("someone who may only look sees the files and none of the controls", async 
   await ownerPage.reload();
   await person.getByLabel("What Edsger can do").selectOption("member");
   await expect(person.getByLabel("What Edsger can do")).toHaveValue("member");
-  ownerPage.once("dialog", (dialog) => dialog.accept("0"));
   await person.getByRole("button", { name: /^Limit/ }).click();
+  await answer(ownerPage, "Save", "0");
   await expect(person).toContainText("of 0 B");
 
   await guestPage.reload();
@@ -446,13 +459,13 @@ test("someone who may only look sees the files and none of the controls", async 
 
 test("something in the trash can be deleted forever", async ({ browser }) => {
   const { owner, ownerPage, row } = await signedInPage(browser, "throw-away.txt");
-  ownerPage.on("dialog", (dialog) => dialog.accept());
   await chooseRowAction(row, "Delete");
   await expect(row).toHaveCount(0);
 
-  await ownerPage.goto("/more");
+  await ownerPage.goto("/trash");
   const trashed = ownerPage.getByRole("listitem").filter({ hasText: "throw-away.txt" });
   await trashed.getByRole("button", { name: /^Delete forever/ }).click();
+  await answer(ownerPage, "Delete forever");
   await expect(ownerPage.getByText("“throw-away.txt” was deleted forever.")).toBeVisible();
   await expect(trashed).toHaveCount(0);
 
@@ -461,7 +474,7 @@ test("something in the trash can be deleted forever", async ({ browser }) => {
 
 test("a removed member loses access straight away", async ({ browser }) => {
   const { owner, ownerPage } = await signedInPage(browser, "family-notes.txt");
-  await ownerPage.goto("/more");
+  await ownerPage.goto("/settings/people");
   await ownerPage.getByRole("button", { name: "Invite someone" }).click();
   const invitation = await ownerPage.getByLabel("Invitation link").inputValue();
 
@@ -474,10 +487,10 @@ test("a removed member loses access straight away", async ({ browser }) => {
   await expect(guestPage.getByRole("heading", { level: 1 })).toHaveText("Home");
 
   // The owner removes them.
-  ownerPage.once("dialog", (dialog) => dialog.accept());
-  await ownerPage.goto("/more");
+  await ownerPage.goto("/settings/people");
   const row = ownerPage.getByRole("listitem").filter({ hasText: "Mallory" });
   await row.getByRole("button", { name: /Remove/ }).click();
+  await answer(ownerPage, "Remove");
   await expect(ownerPage.getByRole("listitem").filter({ hasText: "Mallory" })).toHaveCount(0);
 
   // Their open session is over, not merely powerless.
@@ -500,7 +513,7 @@ test("search finds a document by a word inside it", async ({ browser }) => {
   await expect(ownerPage.getByRole("row").filter({ hasText: "4021.txt" })).toBeVisible();
 
   // Uploads are indexed by the next scan, which runs in the background.
-  await ownerPage.goto("/more");
+  await ownerPage.goto("/settings/library");
   await scanLibrary(ownerPage);
 
   // Search until it finds it, rather than guessing how long indexing
@@ -538,14 +551,14 @@ test("a passkey can be registered and then used to sign in", async ({ browser })
     },
   });
 
-  await ownerPage.goto("/more");
+  await ownerPage.goto("/settings");
   await ownerPage.getByRole("button", { name: "Add a passkey" }).click();
 
   await expect(ownerPage.getByRole("status").filter({ hasText: "Passkey" })).toBeVisible({
     timeout: 15_000,
   });
   await expect(
-    ownerPage.getByRole("listitem").filter({ hasText: "added" }).first(),
+    ownerPage.getByRole("listitem").filter({ hasText: "Added" }).first(),
   ).toBeVisible();
 
   // Sign out, then back in with the passkey rather than the password.
@@ -770,7 +783,7 @@ test("a television with no keyboard is paired from a phone", async ({ browser })
   await expect(tvPage.getByRole("heading", { level: 1, name: "Photos" })).toBeVisible();
 
   // The owner can see the screen and switch it off.
-  await ownerPage.goto("/more");
+  await ownerPage.goto("/settings/devices");
   const row = ownerPage.getByRole("listitem").filter({ hasText: "Living room" });
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: /Disconnect/ }).click();
@@ -866,13 +879,13 @@ test("photos can be gathered into an album", async ({ browser }) => {
   await second.click();
   await expect(ownerPage.getByText("2 selected")).toBeVisible();
 
-  ownerPage.once("dialog", (dialog) => dialog.accept("Wales, summer 2019"));
   await ownerPage.getByRole("button", { name: "Add to a new album" }).click();
+  await answer(ownerPage, "Create album", "Wales, summer 2019");
 
   // Wait for the album to actually exist before looking for it: the
   // click only starts the work, and switching tabs first means the
   // Albums view fetches a list the album is not in yet.
-  await expect(ownerPage.getByRole("status")).toContainText("Wales, summer 2019");
+  await expect(ownerPage.getByText("Added 2 to “Wales, summer 2019”.")).toBeVisible();
 
   await ownerPage.getByRole("tab", { name: "Albums" }).click();
   const card = ownerPage.getByRole("button", { name: /Wales, summer 2019/ });
@@ -888,8 +901,8 @@ test("photos can be gathered into an album", async ({ browser }) => {
   await expect(photoTile(ownerPage, "album-one.png")).toHaveCount(0);
 
   // Deleting the album keeps the photos.
-  ownerPage.once("dialog", (dialog) => dialog.accept());
   await ownerPage.getByRole("button", { name: "Delete album" }).click();
+  await answer(ownerPage, "Delete album");
   await expect(ownerPage.getByRole("heading", { name: "No albums yet" })).toBeVisible();
 
   await ownerPage.getByRole("tab", { name: "Timeline" }).click();
@@ -936,8 +949,8 @@ test("someone with no account can send files into one folder", async ({ browser 
   const { owner, ownerPage } = await signedInPage(browser, "placeholder.txt");
 
   // A folder to receive them.
-  ownerPage.once("dialog", (dialog) => dialog.accept("Wedding photos"));
   await ownerPage.getByRole("button", { name: "New folder" }).click();
+  await answer(ownerPage, "Create folder", "Wedding photos");
   const row = ownerPage.getByRole("row").filter({ hasText: "Wedding photos" });
   await expect(row).toBeVisible();
 
@@ -977,7 +990,7 @@ test("someone with no account can send files into one folder", async ({ browser 
   ).toBeVisible();
 
   // And can switch the link off, after which it opens for nobody.
-  await ownerPage.goto("/more");
+  await ownerPage.goto("/shared");
   // Scoped to the section: a folder name can appear in more than one
   // list on this page.
   const links = ownerPage.getByRole("region", { name: "Upload links" });
@@ -1050,25 +1063,25 @@ test("the same file kept twice is reported as a duplicate", async ({ browser }) 
   await expect(ownerPage.getByRole("row").filter({ hasText: "receipt-scanned.txt" })).toBeVisible();
 
   // Files are hashed in the background after a scan.
-  await ownerPage.goto("/more");
+  await ownerPage.goto("/settings/library");
   await scanLibrary(ownerPage);
 
   const duplicates = ownerPage.getByRole("region", { name: "Duplicates" });
   await expect(async () => {
-    await ownerPage.goto("/more");
+    await ownerPage.goto("/settings/library");
     await expect(duplicates).toContainText("receipt-scanned.txt", { timeout: 2_000 });
   }).toPass({ timeout: 60_000, intervals: [2_000] });
 
   await expect(duplicates).toContainText("receipt-from-email.txt");
 
   // Removing one copy leaves the other, and the set stops being reported.
-  ownerPage.once("dialog", (dialog) => dialog.accept());
   await duplicates
     .getByRole("button", { name: "Move to trash receipt-scanned.txt" })
     .click();
+  await answer(ownerPage, "Move to trash");
 
   await expect(async () => {
-    await ownerPage.goto("/more");
+    await ownerPage.goto("/settings/library");
     await expect(duplicates).not.toContainText("receipt-scanned.txt", { timeout: 2_000 });
   }).toPass({ timeout: 30_000, intervals: [2_000] });
 
@@ -1089,19 +1102,17 @@ test("a file can be copied without losing the original", async ({ browser }) => 
   const row = ownerPage.getByRole("row").filter({ hasText: "report.txt" });
   await expect(row).toBeVisible();
 
-  ownerPage.once("dialog", (dialog) => dialog.accept("report-backup.txt"));
-  await chooseRowAction(row, "Copy");
+  // Into the folder it is already in, where it needs a name of its own.
+  await chooseRowAction(row, "Copy to…");
+  await answer(ownerPage, "Copy here");
 
-  await expect(
-    ownerPage.getByRole("row").filter({ hasText: "report-backup.txt" }),
-  ).toBeVisible();
   // The original is still there — a copy is not a move. Matched by the
   // download link, whose accessible name names exactly one file.
   await expect(
     ownerPage.getByRole("link", { name: "Download report.txt", exact: true }),
   ).toBeVisible();
   await expect(
-    ownerPage.getByRole("link", { name: "Download report-backup.txt", exact: true }),
+    ownerPage.getByRole("link", { name: "Download report (2).txt", exact: true }),
   ).toBeVisible();
 
   await owner.close();
@@ -1153,7 +1164,7 @@ test("asking with the owner's key sends only the question, and is off until turn
   await expect(ownerPage.getByRole("searchbox", { name: "Search your library" })).toBeVisible();
   await expect(ownerPage.getByRole("button", { name: "Ask", exact: true })).toHaveCount(0);
 
-  await ownerPage.goto("/more");
+  await ownerPage.goto("/settings/ai");
   const ai = ownerPage.getByRole("region", { name: "Private AI" });
   // The yes is an informed one: where questions go, and what goes.
   await expect(ai).toContainText("The question leaves this server");
@@ -1190,7 +1201,7 @@ test("asking with the owner's key sends only the question, and is off until turn
   expect(sent).not.toContain("placeholder");
 
   // One press stops it, and Search goes back to words only.
-  await ownerPage.goto("/more");
+  await ownerPage.goto("/settings/ai");
   await ai.getByRole("button", { name: /^Send questions to Anthropic/ }).click();
   await expect(ai.getByRole("button", { name: /^Send questions to Anthropic/ })).toHaveAttribute(
     "aria-pressed",
@@ -1205,7 +1216,7 @@ test("private AI is off until it is switched on, and can be switched back", asyn
 }) => {
   const { owner, ownerPage } = await signedInPage(browser, "placeholder.txt");
 
-  await ownerPage.goto("/more");
+  await ownerPage.goto("/settings/ai");
   const ai = ownerPage.getByRole("region", { name: "Private AI" });
   await expect(ai).toBeVisible();
 
@@ -1268,7 +1279,7 @@ test("a memory can be dismissed and brought back", async ({ browser }) => {
 
   // And the decision is findable again, or "hide" would be
   // indistinguishable from "delete" to whoever did it.
-  await ownerPage.goto("/more");
+  await ownerPage.goto("/settings/library");
   const hidden = ownerPage.getByRole("region", { name: "Hidden memories" });
   await expect(hidden).toContainText("Recently added");
   await hidden.getByRole("button", { name: /Show again/ }).click();
@@ -1305,21 +1316,17 @@ test("an album can be shared with someone who has no account", async ({ browser 
   await chosen.click();
   await expect(ownerPage.getByText("1 selected")).toBeVisible();
 
-  ownerPage.once("dialog", (dialog) => dialog.accept("Postcards"));
   await ownerPage.getByRole("button", { name: "Add to a new album" }).click();
-  await expect(ownerPage.getByRole("status")).toContainText("Postcards");
+  await answer(ownerPage, "Create album", "Postcards");
+  await expect(ownerPage.getByText("Added 1 to “Postcards”.")).toBeVisible();
 
   await ownerPage.getByRole("tab", { name: "Albums" }).click();
   await ownerPage.getByRole("button", { name: /Postcards/ }).click();
 
   // The link is shown once, because the token is never stored.
-  let link = "";
-  ownerPage.once("dialog", (dialog) => {
-    link = dialog.defaultValue();
-    return dialog.accept();
-  });
   await ownerPage.getByRole("button", { name: "Share", exact: true }).click();
-  await expect.poll(() => link).toContain("/s/");
+  const link = await ownerPage.getByLabel("Album link").inputValue();
+  expect(link).toContain("/s/");
 
   // Someone with no account, no cookies, and no session.
   const visitor = await browser.newContext();
@@ -1472,9 +1479,9 @@ test("the library opens as a network drive on a connected device", async ({
   playwright,
 }) => {
   const { owner, ownerPage } = await signedInPage(browser, "before-the-drive.txt");
-  await ownerPage.goto("/more");
-  ownerPage.once("dialog", (dialog) => void dialog.accept("Work laptop"));
+  await ownerPage.goto("/settings/devices");
   await ownerPage.getByRole("button", { name: "Connect a device" }).click();
+  await answer(ownerPage, "Connect", "Work laptop");
   const address = await ownerPage.getByLabel("Address").inputValue();
   const username = await ownerPage.getByLabel("Name", { exact: true }).inputValue();
   const password = await ownerPage.getByLabel("Password", { exact: true }).inputValue();
@@ -1498,12 +1505,62 @@ test("the library opens as a network drive on a connected device", async ({
     ownerPage.getByRole("row").filter({ hasText: "from-the-drive.bin" }),
   ).toBeVisible();
 
-  await ownerPage.goto("/more");
-  ownerPage.once("dialog", (dialog) => void dialog.accept());
+  await ownerPage.goto("/settings/devices");
   await ownerPage.getByRole("button", { name: "Disconnect Work laptop" }).click();
+  await answer(ownerPage, "Disconnect");
   await expect(ownerPage.getByText("“Work laptop” was disconnected.")).toBeVisible();
   expect((await drive.fetch(address, { method: "PROPFIND" })).status()).toBe(401);
   await drive.dispose();
+  await owner.close();
+});
+
+test("files are looked through, moved together, and dropped in", async ({ browser }) => {
+  const { owner, ownerPage } = await signedInPage(browser, "placeholder.txt");
+  await ownerPage.getByRole("button", { name: "New folder" }).click();
+  await answer(ownerPage, "Create folder", "Sorted away");
+  await ownerPage.getByRole("button", { name: "Sorted away", exact: true }).click();
+  await expect(ownerPage.getByRole("heading", { level: 1 })).toHaveText("Sorted away");
+
+  // Dropped anywhere on the page, as from a desktop.
+  const dropped = await ownerPage.evaluateHandle((png) => {
+    const data = new DataTransfer();
+    const bytes = Uint8Array.from(atob(png), (letter) => letter.charCodeAt(0));
+    data.items.add(new File([bytes], "one.png", { type: "image/png" }));
+    data.items.add(new File(["words to read"], "two.txt", { type: "text/plain" }));
+    return data;
+  }, PNG_BASE64);
+  await ownerPage.dispatchEvent("body", "dragover", { dataTransfer: dropped });
+  await expect(ownerPage.getByText("Drop to upload to Sorted away")).toBeVisible();
+  await ownerPage.dispatchEvent("body", "drop", { dataTransfer: dropped });
+
+  // Opened in place, and moved through with the arrow keys.
+  await ownerPage.getByRole("button", { name: "Open one.png" }).click();
+  const viewer = ownerPage.getByRole("dialog", { name: "one.png" });
+  await expect
+    .poll(() => viewer.getByRole("img", { name: "one.png" }).evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  await ownerPage.keyboard.press("ArrowRight");
+  await expect(ownerPage.getByRole("dialog", { name: "two.txt" })).toContainText("words to read");
+  await ownerPage.keyboard.press("Escape");
+  await expect(ownerPage.getByRole("dialog")).toHaveCount(0);
+
+  // Both at once, to the folder above.
+  await ownerPage.getByLabel("Select everything").check();
+  await ownerPage.getByRole("button", { name: "Move", exact: true }).click();
+  const picker = ownerPage.getByRole("dialog", { name: "Move 2 items to…" });
+  await expect(picker.getByRole("button", { name: "Move here" })).toBeDisabled();
+  await picker.getByRole("button", { name: "Back" }).click();
+  await picker.getByRole("button", { name: "Move here" }).click();
+  await expect(ownerPage.getByText("Moved 2 items to Files.")).toBeVisible();
+  await expect(ownerPage.getByRole("heading", { name: "This folder is empty" })).toBeVisible();
+  await ownerPage.goto("/files");
+  await expect(ownerPage.getByRole("row").filter({ hasText: "two.txt" })).toBeVisible();
+
+  // The box at the top of every page finds it, and Back would return here.
+  await ownerPage.getByRole("searchbox", { name: "Search files and photos" }).fill("two");
+  await ownerPage.keyboard.press("Enter");
+  await expect(ownerPage).toHaveURL(/search\?q=two/);
+  await expect(ownerPage.getByRole("listitem").filter({ hasText: "two.txt" })).toBeVisible();
   await owner.close();
 });
 
@@ -1533,7 +1590,7 @@ test("a forgotten password can be recovered with the code from setup", async ({ 
   await expect(visitorPage.getByRole("heading", { level: 1 })).toHaveText("Home");
 
   // The used code is spent, and the new password is the one that works.
-  await visitorPage.goto("/more");
+  await visitorPage.goto("/settings");
   await visitorPage.getByRole("button", { name: "Sign out" }).click();
   await expect(visitorPage.getByRole("heading", { name: "Sign in" })).toBeVisible();
   // Signed out, there is nowhere for the navigation to go.

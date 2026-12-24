@@ -1,14 +1,16 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { confirmThat } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PendingState } from "@/components/ui/states";
+import { Hidden } from "@/components/ui/visually-hidden";
 import { fetchDuplicates, trashItem } from "@/lib/api/endpoints";
 import type { ApiProblem } from "@/lib/api/problem";
 import type { DuplicateGroup, Item } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { formatBytes } from "@/lib/format";
-import styles from "@/components/people/people-section.module.css";
+import styles from "@/components/ui/rows.module.css";
 
 /**
  * Files that are byte-for-byte the same.
@@ -32,7 +34,12 @@ export function DuplicateSection({ library }: { library: string }) {
   const { state, reload } = useAsyncData<DuplicateGroup[]>(load);
 
   async function onTrash(item: Item) {
-    if (!window.confirm(`Move “${item.name}” to the trash? The other copies stay.`)) {
+    const sure = await confirmThat({
+      title: `Move “${item.name}” to the trash?`,
+      detail: "The other copies stay.",
+      action: "Move to trash",
+    });
+    if (!sure) {
       return;
     }
 
@@ -86,7 +93,7 @@ export function DuplicateSection({ library }: { library: string }) {
       <ul className={styles.list}>
         {state.data.map((group) => (
           <li key={group.items[0]?.id ?? ""} className={styles.row}>
-            <span>
+            <span className={styles.words}>
               <span className={styles.name}>
                 {group.items.length} copies · {formatBytes(group.sizeBytes)} each
               </span>
@@ -104,7 +111,7 @@ export function DuplicateSection({ library }: { library: string }) {
                         {" "}
                         <Button variant="quiet" disabled={busy} onClick={() => void onTrash(item)}>
                           Move to trash
-                          <span className={styles.hidden}> {item.path}</span>
+                          <Hidden> {item.path}</Hidden>
                         </Button>
                       </>
                     )}

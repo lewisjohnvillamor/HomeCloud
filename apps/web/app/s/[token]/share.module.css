@@ -8,6 +8,9 @@
 }
 
 .brand {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
   margin: 0 0 var(--space-2);
   color: var(--text-muted);
   font-size: var(--text-md);
@@ -45,7 +48,10 @@ button.back {
   flex-direction: column;
   margin: 0;
   padding: 0;
-  border-block-start: 1px solid var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
   list-style: none;
 }
 
@@ -54,8 +60,11 @@ button.back {
   gap: var(--space-4);
   align-items: center;
   justify-content: space-between;
-  padding-block: var(--space-2);
-  border-block-end: 1px solid var(--border);
+  padding: var(--space-2) var(--space-4);
+}
+
+.row + .row {
+  border-block-start: 1px solid var(--border);
 }
 
 .rowName {
@@ -73,21 +82,6 @@ button.back {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.thumb {
-  flex: none;
-  inline-size: 2rem;
-  block-size: 2rem;
-  border-radius: var(--radius-sm);
-  object-fit: cover;
-  background: var(--surface-hover);
-}
-
-.icon {
-  flex: none;
-  inline-size: 1.5rem;
-  text-align: center;
 }
 
 .rowActions {

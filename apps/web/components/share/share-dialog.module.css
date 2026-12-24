@@ -1,40 +1,10 @@
-.dialog {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  display: grid;
-  place-items: center;
-  padding: var(--space-5);
-  background: var(--backdrop);
-}
-
-.panel {
-  inline-size: min(100%, 30rem);
-  max-block-size: min(90dvh, 44rem);
-  overflow-y: auto;
-  padding: var(--space-5);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-overlay);
-}
-
-.header {
-  display: flex;
-  gap: var(--space-5);
-  align-items: baseline;
-  justify-content: space-between;
-  margin-block-end: var(--space-4);
-}
-
-.title {
-  margin: 0;
-  font-size: var(--text-lg);
-}
-
 .detail {
   margin-block: 0 var(--space-4);
   color: var(--text-muted);
+}
+
+.linkRow > input {
+  flex: 1 1 auto;
 }
 
 .linkRow {
@@ -43,24 +13,8 @@
   margin-block-end: var(--space-4);
 }
 
-.link {
-  flex: 1 1 auto;
-  min-inline-size: 0;
-  min-block-size: var(--control-height);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--background);
-  color: var(--text);
-  font: inherit;
-  font-size: var(--text-md);
-}
-
 .list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin: var(--space-4) 0 0;
+  margin: var(--space-5) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -70,14 +24,13 @@
   gap: var(--space-3);
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-3) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  padding-block: var(--space-2);
+  border-block-start: 1px solid var(--border);
 }
 
 .shareMeta {
   color: var(--text-muted);
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
 }
 
 .actions {
@@ -89,19 +42,10 @@
 
 .expiry {
   display: flex;
-  gap: var(--space-3);
-  align-items: center;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-weight: 500;
   margin-block-end: var(--space-4);
-}
-
-.select {
-  min-block-size: var(--control-height);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--background);
-  color: var(--text);
-  font: inherit;
 }
 
 .field {
@@ -111,15 +55,7 @@
   margin-block-end: var(--space-4);
 }
 
-.fieldLabel {
-  font-size: var(--text-md);
-  font-weight: 600;
-}
 
-.hidden {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+.rowActions {
+  display: flex;
 }

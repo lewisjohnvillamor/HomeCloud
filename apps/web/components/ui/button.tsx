@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes, Ref } from "react";
 import styles from "./button.module.css";
 
-type Variant = "default" | "primary" | "quiet";
+type Variant = "default" | "primary" | "quiet" | "danger";
 
 /**
  * A real `<button>`: keyboard operability, focus, and disabled semantics
@@ -18,8 +18,7 @@ export function Button({
   /** React 19 passes refs as a normal prop; no `forwardRef` needed. */
   ref?: Ref<HTMLButtonElement>;
 }) {
-  const variantClass =
-    variant === "primary" ? styles.primary : variant === "quiet" ? styles.quiet : "";
+  const variantClass = variant === "default" ? "" : styles[variant];
 
   return (
     <button

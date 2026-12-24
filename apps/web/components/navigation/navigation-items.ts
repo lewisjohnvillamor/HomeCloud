@@ -7,17 +7,40 @@ import type { IconName } from "@/components/ui/icon";
 export type NavigationItem = {
   href: string;
   label: string;
-  /** Short label used where horizontal space is tight. */
-  shortLabel: string;
   icon: IconName;
+  /**
+   * Where it is shown. A sidebar has room for everything; a bottom bar
+   * holds five, so there the rest are gathered under More.
+   */
+  shown: "always" | "sidebar" | "bar";
+  /** Starts a new group in the sidebar. */
+  group?: "library" | "end";
+  /** Other addresses this destination stands for. */
+  covers?: readonly string[];
 };
 
 export const NAVIGATION_ITEMS: readonly NavigationItem[] = [
-  { href: "/", label: "Home", shortLabel: "Home", icon: "home" },
-  { href: "/files", label: "Files", shortLabel: "Files", icon: "files" },
-  { href: "/photos", label: "Photos", shortLabel: "Photos", icon: "photos" },
-  { href: "/search", label: "Search", shortLabel: "Search", icon: "search" },
-  { href: "/more", label: "More", shortLabel: "More", icon: "more" },
+  { href: "/", label: "Home", icon: "home", shown: "always" },
+  { href: "/files", label: "Files", icon: "files", shown: "always" },
+  { href: "/photos", label: "Photos", icon: "photos", shown: "always" },
+  { href: "/search", label: "Search", icon: "search", shown: "always" },
+  { href: "/shared", label: "Shared links", icon: "link", shown: "sidebar", group: "library" },
+  { href: "/trash", label: "Trash", icon: "trash", shown: "sidebar" },
+  {
+    href: "/settings",
+    label: "Settings",
+    icon: "settings",
+    shown: "sidebar",
+    group: "end",
+    covers: ["/backup", "/pair"],
+  },
+  {
+    href: "/more",
+    label: "More",
+    icon: "more",
+    shown: "bar",
+    covers: ["/shared", "/trash", "/settings", "/backup", "/pair"],
+  },
 ] as const;
 
 /**

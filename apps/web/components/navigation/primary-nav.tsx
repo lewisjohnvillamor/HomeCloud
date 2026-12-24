@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon } from "@/components/ui/icon";
+import { Mark } from "@/components/ui/mark";
 import { isCurrent, NAVIGATION_ITEMS } from "./navigation-items";
 import styles from "./primary-nav.module.css";
 
@@ -12,30 +13,47 @@ import styles from "./primary-nav.module.css";
  * narrow ones. Rendering two copies would duplicate the links for screen
  * reader and keyboard users.
  */
-export function PrimaryNav() {
+export function PrimaryNav({ library }: { library?: string | null }) {
   const pathname = usePathname();
 
   return (
-    <nav className={styles.nav} aria-label="Primary">
-      <ul className={styles.list}>
-        {NAVIGATION_ITEMS.map((item) => {
-          const current = isCurrent(pathname, item.href);
+    <div className={styles.frame}>
+      <div className={styles.brand}>
+        <Mark />
+        <span className={styles.brandWords}>
+          <span className={styles.brandName}>HomeCloud</span>
+          {library ? <span className={styles.brandLibrary}>{library}</span> : null}
+        </span>
+      </div>
 
-          return (
-            <li key={item.href} className={styles.item}>
-              <Link
-                href={item.href}
-                className={styles.link}
-                aria-current={current ? "page" : undefined}
-                data-current={current ? "true" : undefined}
+      <nav className={styles.nav} aria-label="Primary">
+        <ul className={styles.list}>
+          {NAVIGATION_ITEMS.map((item) => {
+            const current = [item.href, ...(item.covers ?? [])].some((href) =>
+              isCurrent(pathname, href),
+            );
+
+            return (
+              <li
+                key={item.href}
+                className={styles.item}
+                data-shown={item.shown}
+                data-group={item.group}
               >
-                <Icon name={item.icon} />
-                {item.label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+                <Link
+                  href={item.href}
+                  className={styles.link}
+                  aria-current={current ? "page" : undefined}
+                  data-current={current ? "true" : undefined}
+                >
+                  <Icon name={item.icon} />
+                  {item.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </div>
   );
 }

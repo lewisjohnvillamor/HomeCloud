@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Mark } from "@/components/ui/mark";
 import styles from "./auth-screen.module.css";
 
 /**
@@ -19,6 +20,7 @@ export function AuthScreen({
   return (
     <div className={styles.screen}>
       <div className={styles.lockup}>
+        <Mark size="3.5rem" />
         <p className={styles.name}>HomeCloud</p>
         <p className={styles.promise}>{promise}</p>
       </div>

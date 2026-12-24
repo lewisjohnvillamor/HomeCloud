@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { buttonStyles } from "@/components/ui/button";
+import { Hidden } from "@/components/ui/visually-hidden";
 import styles from "./action-menu.module.css";
 
 export type MenuAction = {
@@ -31,12 +32,10 @@ export type MenuAction = {
 export function ActionMenu({
   name,
   actions,
-  trigger = "More",
 }: {
   /** What the actions apply to, for the button's accessible name. */
   name: string;
   actions: MenuAction[];
-  trigger?: ReactNode;
 }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -104,10 +103,10 @@ export function ActionMenu({
         popoverTarget={id}
         aria-haspopup="menu"
         aria-expanded="false"
+        title="More"
       >
         <Icon name="more" />
-        <span className={styles.triggerLabel}>{trigger}</span>
-        <span className={styles.visuallyHidden}> actions for {name}</span>
+        <Hidden>More actions for {name}</Hidden>
       </button>
       <div
         ref={menu}

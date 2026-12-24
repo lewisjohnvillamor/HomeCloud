@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import { Icon, type IconName } from "@/components/ui/icon";
 import styles from "./states.module.css";
 
 /**
@@ -6,16 +8,23 @@ import styles from "./states.module.css";
  * invents placeholder content to fill the screen.
  */
 export function EmptyState({
+  icon,
   title,
   description,
   children,
 }: {
+  icon?: IconName;
   title: string;
   description: string;
   children?: ReactNode;
 }) {
   return (
-    <section className={styles.state}>
+    <section className={`${styles.state} ${styles.empty}`}>
+      {icon ? (
+        <span className={styles.icon}>
+          <Icon name={icon} />
+        </span>
+      ) : null}
       <h2 className={styles.title}>{title}</h2>
       <p className={styles.description}>{description}</p>
       {children}
@@ -43,9 +52,7 @@ export function ErrorState({
       <h2 className={styles.title}>{title}</h2>
       <p className={styles.description}>{description}</p>
       {actionLabel && onAction ? (
-        <button type="button" className={styles.action} onClick={onAction}>
-          {actionLabel}
-        </button>
+        <Button onClick={onAction}>{actionLabel}</Button>
       ) : null}
     </section>
   );

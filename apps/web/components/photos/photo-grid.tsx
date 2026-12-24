@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
 import { fetchPhotos, PHOTO_PAGE_SIZE } from "@/lib/api/endpoints";
 import type { Item } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
+import { Viewer } from "@/components/viewer/viewer";
 import { PhotoTile } from "./photo-tile";
 import styles from "./photo-grid.module.css";
 
@@ -29,6 +30,9 @@ function describe(items: Item[]): string {
 }
 
 const NO_ITEMS: Item[] = [];
+
+/** A month this small shares its row with its neighbours. */
+const SMALL_MONTH = 3;
 
 /** Photos grouped under the month they were taken. */
 type Month = { key: string; label: string; photos: Item[] };
@@ -110,6 +114,8 @@ export function PhotoGrid({
   const laterItems = useMemo(() => (ownPages ? later.items : NO_ITEMS), [ownPages, later.items]);
   const photos = useMemo(() => [...firstPage, ...laterItems], [firstPage, laterItems]);
   const months = useMemo(() => groupByMonth(photos), [photos]);
+  const inOrder = useMemo(() => months.flatMap((month) => month.photos), [months]);
+  const [viewing, setViewing] = useState<string | null>(null);
 
   const lastPageFull = ownPages ? !later.done : firstPage.length === PHOTO_PAGE_SIZE;
   const [loadingMore, setLoadingMore] = useState(false);
@@ -170,8 +176,9 @@ export function PhotoGrid({
   if (photos.length === 0) {
     return (
       <EmptyState
+        icon="photos"
         title="No photos yet"
-        description="Photos appear here once images are in the library. Upload some from Files, or run a scan from More."
+        description="Photos and videos you add to Files appear here by themselves, in the order they were taken."
       />
     );
   }
@@ -183,28 +190,48 @@ export function PhotoGrid({
         {lastPageFull ? " so far" : ""}
       </p>
 
-      {months.map((month) => (
-        <section key={month.key} className={styles.month} aria-labelledby={`month-${month.key}`}>
-          <h2 id={`month-${month.key}`} className={styles.monthHeading}>
-            {month.label}
-            <span className={styles.monthCount}>{month.photos.length}</span>
-          </h2>
+      <div className={styles.months}>
+        {months.map((month) => (
+          <section
+            key={month.key}
+            className={styles.month}
+            aria-labelledby={`month-${month.key}`}
+            data-small={month.photos.length <= SMALL_MONTH ? "true" : undefined}
+            style={{ "--photos": month.photos.length } as CSSProperties}
+          >
+            <h2 id={`month-${month.key}`} className={styles.monthHeading}>
+              {month.label}
+              <span className={styles.monthCount}>{month.photos.length}</span>
+            </h2>
 
-          <ul className={styles.grid}>
-            {month.photos.map((photo) => (
-              <PhotoTile
-                key={photo.id}
-                photo={photo}
-                selecting={selecting}
-                selected={selected?.has(photo.id)}
-                favorite={favorites?.has(photo.id)}
-                onToggleSelected={onToggleSelected}
-                onToggleFavorite={onToggleFavorite}
-              />
-            ))}
-          </ul>
-        </section>
-      ))}
+            <ul className={styles.grid}>
+              {month.photos.map((photo) => (
+                <PhotoTile
+                  key={photo.id}
+                  photo={photo}
+                  selecting={selecting}
+                  selected={selected?.has(photo.id)}
+                  favorite={favorites?.has(photo.id)}
+                  onToggleSelected={onToggleSelected}
+                  onToggleFavorite={onToggleFavorite}
+                  onOpen={(opened) => setViewing(opened.id)}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+
+      {viewing ? (
+        <Viewer
+          items={inOrder}
+          open={viewing}
+          onOpen={setViewing}
+          onClose={() => setViewing(null)}
+          favorites={favorites}
+          onToggleFavorite={onToggleFavorite}
+        />
+      ) : null}
 
       {lastPageFull ? (
         <div ref={sentinel} className={styles.more}>

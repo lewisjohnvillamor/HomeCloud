@@ -1,14 +1,14 @@
 :root {
   color-scheme: light dark;
 
-  --background: #fbfbfd;
+  --background: #f7f8fa;
   --surface: #ffffff;
-  --surface-hover: #f1f2f6;
-  --surface-selected: #e6ecfb;
-  --border: #dcdfe6;
-  --text: #14161a;
-  --text-muted: #565b66;
-  --focus: #2f5bd7;
+  --surface-hover: #eef0f4;
+  --surface-selected: #e4ebfd;
+  --border: #e0e3e9;
+  --text: #15181e;
+  --text-muted: #59606d;
+  --focus: #2a56d6;
   --danger: #a3232b;
   /* Text and icons on a --focus fill (the primary button). Not a new hue:
      it is whichever end of the palette reads on --focus in this mode. */
@@ -16,13 +16,17 @@
 
   /* Floating layers: menus and dialogs lift off the page with one
      shadow, and a dialog dims what is behind it with one backdrop. */
-  --shadow-overlay: 0 0.5rem 1.5rem rgb(0 0 0 / 14%);
+  --shadow-overlay: 0 0 0 1px rgb(16 24 40 / 5%), 0 0.75rem 2.5rem rgb(16 24 40 / 18%);
+  /* The one lift a resting panel gets: enough to separate white from
+     near-white, not enough to look like it floats. */
+  --shadow-panel: 0 1px 2px rgb(16 24 40 / 5%);
   --backdrop: rgb(0 0 0 / 45%);
 
   /* Over a photo. A photo has no theme, so these are the same in light
      and dark: white marks on a dark scrim, the scrim only as deep as it
      needs to be for the mark to read on a bright sky. */
   --on-photo: #ffffff;
+  --viewer: #0b0c0e;
   --scrim: rgb(0 0 0 / 55%);
   --scrim-soft: rgb(0 0 0 / 35%);
   --scrim-gradient: linear-gradient(transparent, rgb(0 0 0 / 65%));
@@ -55,18 +59,27 @@
   --text-lg: 1.0625rem;
   --text-xl: 1.25rem;
 
-  /* 44px is the floor for something a finger has to hit. The compact
-     height is for pointer-only secondary actions, and must grow to the
-     full height on narrow screens. */
-  --control-height: 2.75rem;
-  --control-height-compact: 2.25rem;
+  /* Sized for a pointer here, and for a finger below: 44px is the floor
+     for something a finger has to hit. Controls use the token and get
+     the right one; nothing needs a media query of its own. */
+  --control-height: 2.25rem;
+  --control-height-compact: 2rem;
+}
+
+/* Width as well as pointer type, because pointer type is not reliably
+   reported. */
+@media (max-width: 47.999rem), (pointer: coarse) {
+  :root {
+    --control-height: 2.75rem;
+    --control-height-compact: 2.75rem;
+  }
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0e1013;
-    --surface: #16191e;
-    --surface-hover: #1f242b;
+    --background: #0d0f12;
+    --surface: #15181d;
+    --surface-hover: #20252d;
     --surface-selected: #232d43;
     --border: #2a2f38;
     --text: #f2f4f7;
@@ -74,7 +87,8 @@
     --focus: #86a6ff;
     --danger: #ff8f8f;
     --on-focus: #0e1013;
-    --shadow-overlay: 0 0.5rem 1.5rem rgb(0 0 0 / 45%);
+    --shadow-overlay: 0 0 0 1px rgb(255 255 255 / 6%), 0 0.75rem 2.5rem rgb(0 0 0 / 60%);
+    --shadow-panel: none;
     --backdrop: rgb(0 0 0 / 60%);
   }
 }
@@ -93,11 +107,21 @@ body {
   background: var(--background);
   color: var(--text);
   font-family:
+    "Inter Variable",
     system-ui,
     -apple-system,
     "Segoe UI",
     sans-serif;
+  font-size: var(--text-md);
   line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Blue is for links inside a sentence; anything that acts looks like a
+   button. */
+a {
+  color: var(--focus);
+  text-underline-offset: 0.15em;
 }
 
 /* One title style for every page, public pages included. Pages set no
@@ -105,7 +129,7 @@ body {
    end up with three different titles. */
 h1 {
   margin-block: 0 var(--space-5);
-  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+  font-size: clamp(1.375rem, 1.25rem + 0.5vw, 1.625rem);
   font-weight: 650;
   line-height: 1.2;
   letter-spacing: -0.015em;

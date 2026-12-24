@@ -1,0 +1,40 @@
+.panel {
+  max-inline-size: 52rem;
+  margin-block-end: var(--space-5);
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+}
+
+.words {
+  margin-block-end: var(--space-5);
+}
+
+.heading {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.detail {
+  max-inline-size: 40rem;
+  margin: 0;
+  color: var(--text-muted);
+  text-wrap: pretty;
+}
+
+.body > :first-child {
+  margin-block-start: 0;
+}
+
+.body > :last-child {
+  margin-block-end: 0;
+}
+
+@media (max-width: 40rem) {
+  .panel {
+    padding: var(--space-5);
+  }
+}

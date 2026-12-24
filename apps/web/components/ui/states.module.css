@@ -7,6 +7,27 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
+  box-shadow: var(--shadow-panel);
+}
+
+/* Nothing here yet: in the middle of where the content will be, so it
+   reads as an empty place rather than one more panel. */
+.empty {
+  align-items: center;
+  padding: var(--space-8) var(--space-6);
+  text-align: center;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  margin-block-end: var(--space-2);
+  border-radius: var(--radius-round);
+  background: var(--surface-hover);
+  color: var(--text-muted);
+  font-size: var(--text-xl);
 }
 
 .title {
@@ -15,32 +36,14 @@
 }
 
 .description {
+  max-inline-size: 34rem;
   margin: 0;
   color: var(--text-muted);
+  text-wrap: pretty;
 }
 
 .error {
   border-color: var(--danger);
-}
-
-.action {
-  min-block-size: var(--control-height);
-  padding: 0 var(--space-5);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
-.action:hover {
-  background: var(--surface-hover);
-}
-
-.action:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
 }
 
 .pending {

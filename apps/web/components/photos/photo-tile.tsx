@@ -4,6 +4,7 @@ import { Icon } from "@/components/ui/icon";
 import type { Item } from "@/lib/api/types";
 import { contentUrl, thumbnailUrl } from "@/lib/api/endpoints";
 import { formatDate } from "@/lib/format";
+import hidden from "@/components/ui/visually-hidden.module.css";
 import styles from "./photo-grid.module.css";
 
 /**
@@ -27,7 +28,7 @@ export function details(photo: Item): string {
  * One picture in a grid.
  *
  * Two modes, because a photo grid is used two ways: normally a tile is a
- * link that opens the original, and while a selection is being made it
+ * link that opens it, and while a selection is being made it
  * is a checkbox. Making that one component keeps the two from drifting
  * apart in size, focus behaviour, or what the caption says.
  */
@@ -38,6 +39,7 @@ export function PhotoTile({
   favorite,
   onToggleSelected,
   onToggleFavorite,
+  onOpen,
   action,
 }: {
   photo: Item;
@@ -46,6 +48,8 @@ export function PhotoTile({
   favorite?: boolean;
   onToggleSelected?: (photo: Item) => void;
   onToggleFavorite?: (photo: Item) => void;
+  /** Shows it here. Without this, or in a new tab, the link does. */
+  onOpen?: (photo: Item) => void;
   /** An extra control, such as "remove from this album". */
   action?: { label: string; onAction: (photo: Item) => void };
 }) {
@@ -92,9 +96,13 @@ export function PhotoTile({
         <a
           className={styles.tile}
           href={contentUrl(photo.id)}
-          target="_blank"
-          rel="noreferrer"
           title={details(photo)}
+          onClick={(event) => {
+            // Still a link: a middle click or Ctrl opens it on its own.
+            if (!onOpen || event.metaKey || event.ctrlKey || event.shiftKey) return;
+            event.preventDefault();
+            onOpen(photo);
+          }}
         >
           {picture}
         </a>
@@ -108,7 +116,7 @@ export function PhotoTile({
           onClick={() => onToggleFavorite(photo)}
         >
           <Icon name={favorite ? "star-filled" : "star"} />
-          <span className={styles.hidden}>
+          <span className={hidden.hidden}>
             {favorite ? `Remove ${photo.name} from favorites` : `Add ${photo.name} to favorites`}
           </span>
         </button>
@@ -121,7 +129,7 @@ export function PhotoTile({
           onClick={() => action.onAction(photo)}
         >
           <Icon name="close" />
-          <span className={styles.hidden}>
+          <span className={hidden.hidden}>
             {action.label} {photo.name}
           </span>
         </button>

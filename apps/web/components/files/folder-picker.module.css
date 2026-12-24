@@ -1,0 +1,77 @@
+.here {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-block-size: var(--control-height);
+  margin-block-end: var(--space-3);
+}
+
+button.up {
+  margin-inline-start: calc(-1 * var(--space-3));
+}
+
+.name {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A fixed height, so the button under it stays put while walking. */
+.list {
+  block-size: 16rem;
+  margin-block-end: var(--space-5);
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.list > p {
+  margin: 0;
+  padding: var(--space-4);
+}
+
+.empty {
+  color: var(--text-muted);
+}
+
+.folder {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: 2.75rem;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-block-end: 1px solid var(--border);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.folder svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.folder svg:first-child {
+  color: var(--focus);
+}
+
+.folder:hover {
+  background: var(--surface-hover);
+}
+
+.folder:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-3);
+  justify-content: flex-end;
+}

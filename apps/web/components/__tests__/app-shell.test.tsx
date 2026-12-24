@@ -5,6 +5,7 @@ import { AppShell } from "@/components/app-shell";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
+  useRouter: () => ({ push: vi.fn() }),
 }));
 
 describe("AppShell", () => {

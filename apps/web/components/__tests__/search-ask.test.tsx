@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import SearchPage from "@/app/(app)/search/page";
@@ -13,6 +13,11 @@ const endpoints = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/api/endpoints", () => endpoints);
+const address = vi.hoisted(() => ({ query: "", replace: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: address.replace }),
+  useSearchParams: () => new URLSearchParams(address.query),
+}));
 vi.mock("@/components/session/session-provider", () => ({
   useActiveLibrary: () => ({ id: "lib-1", name: "Home" }),
 }));
@@ -47,6 +52,8 @@ const PHOTO = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  address.query = "";
+  address.replace.mockReset();
   endpoints.fetchAiSettings.mockResolvedValue({ ok: true, data: SETTINGS });
 });
 
@@ -118,8 +125,15 @@ describe("asking the library", () => {
       ok: true,
       data: [{ ...PHOTO, id: "item-2", name: "invoice.pdf", path: "invoice.pdf", isImage: false }],
     });
+    // As the router does: a new address, and the page drawn for it.
+    let redraw = () => {};
+    address.replace.mockImplementation((to: string) => {
+      address.query = to.split("?")[1] ?? "";
+      redraw();
+    });
     const user = userEvent.setup();
-    render(<SearchPage />);
+    const { rerender } = render(<SearchPage key="before" />);
+    redraw = () => rerender(<SearchPage key="after" />);
 
     await user.click(await screen.findByRole("button", { name: "Ask" }));
     await user.type(screen.getByLabelText("Ask your library"), "dog photos last summer");
@@ -141,5 +155,22 @@ describe("asking the library", () => {
 
     expect(screen.getByRole("link", { name: /^Download\s*invoice\.pdf$/ })).toBeTruthy();
     expect(screen.queryByRole("link", { name: /IMG_dog_beach/ })).toBeNull();
+  });
+
+  it("searches for what the address says, and puts what is typed there", async () => {
+    address.query = "q=dog";
+    endpoints.searchLibrary.mockResolvedValue({ ok: true, data: [PHOTO] });
+    const user = userEvent.setup();
+    render(<SearchPage />);
+
+    await waitFor(() =>
+      expect(endpoints.searchLibrary).toHaveBeenCalledWith("lib-1", "dog", expect.anything()),
+    );
+    const box = screen.getByLabelText("Search your library");
+    expect(box).toHaveValue("dog");
+
+    await user.clear(box);
+    await user.type(box, "cat & mouse{Enter}");
+    expect(address.replace).toHaveBeenCalledWith("/search?q=cat%20%26%20mouse");
   });
 });

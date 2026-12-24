@@ -1,14 +1,18 @@
 "use client";
 
 import { useCallback, useId, useState } from "react";
+import { askFor, confirmThat } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PendingState } from "@/components/ui/states";
+import { toast } from "@/components/ui/toast";
+import { Hidden } from "@/components/ui/visually-hidden";
 import { connectDevice, disconnectDevice, fetchDevices } from "@/lib/api/endpoints";
 import type { ApiProblem } from "@/lib/api/problem";
 import type { ConnectedDevice } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { formatDate } from "@/lib/format";
-import styles from "@/components/people/people-section.module.css";
+import formStyles from "@/components/ui/form.module.css";
+import styles from "@/components/ui/rows.module.css";
 
 /**
  * Opening the library as a network drive.
@@ -19,21 +23,25 @@ import styles from "@/components/people/people-section.module.css";
 export function DriveSection({ userName }: { userName: string }) {
   const [busy, setBusy] = useState(false);
   const [created, setCreated] = useState<ConnectedDevice | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [problem, setProblem] = useState<ApiProblem | null>(null);
 
   const load = useCallback((signal: AbortSignal) => fetchDevices({ signal }), []);
   const { state, reload } = useAsyncData<ConnectedDevice[]>(load);
 
   async function onConnect() {
-    const name = window.prompt("What is this device called?", "My laptop")?.trim();
+    const name = await askFor({
+      title: "Connect a device",
+      label: "What is this device called?",
+      initial: "My laptop",
+      hint: "Only so that you can recognise it in this list.",
+      action: "Connect",
+    });
     if (!name) {
       return;
     }
 
     setBusy(true);
     setProblem(null);
-    setNotice(null);
     const result = await connectDevice(name);
     if (result.ok) {
       setCreated(result.data);
@@ -45,7 +53,12 @@ export function DriveSection({ userName }: { userName: string }) {
   }
 
   async function onDisconnect(device: ConnectedDevice) {
-    if (!window.confirm(`Disconnect “${device.name}”? It will stop working there at once.`)) {
+    const sure = await confirmThat({
+      title: `Disconnect “${device.name}”?`,
+      detail: "The drive stops working there at once.",
+      action: "Disconnect",
+    });
+    if (!sure) {
       return;
     }
 
@@ -53,7 +66,7 @@ export function DriveSection({ userName }: { userName: string }) {
     setProblem(null);
     const result = await disconnectDevice(device.id);
     if (result.ok) {
-      setNotice(`“${device.name}” was disconnected.`);
+      toast(`“${device.name}” was disconnected.`);
       setCreated((current) => (current?.id === device.id ? null : current));
       await reload();
     } else {
@@ -100,17 +113,16 @@ export function DriveSection({ userName }: { userName: string }) {
         <ul className={styles.list}>
           {state.data.map((device) => (
             <li key={device.id} className={styles.row}>
-              <span>
+              <span className={styles.words}>
                 <span className={styles.name}>{device.name}</span>
                 <span className={styles.meta}>
-                  {" "}
                   {device.lastUsedAt
                     ? `last used ${formatDate(device.lastUsedAt)}`
                     : "not used yet"}
                 </span>
               </span>
               <Button variant="quiet" onClick={() => void onDisconnect(device)} disabled={busy}>
-                Disconnect<span className={styles.hidden}> {device.name}</span>
+                Disconnect<Hidden> {device.name}</Hidden>
               </Button>
             </li>
           ))}
@@ -123,11 +135,6 @@ export function DriveSection({ userName }: { userName: string }) {
         </Button>
       </div>
 
-      {notice ? (
-        <p className={styles.meta} role="status">
-          {notice}
-        </p>
-      ) : null}
       {problem ? <ErrorState title="That did not work" description={problem.detail} /> : null}
     </>
   );
@@ -157,14 +164,14 @@ function Copyable({ label, value }: { label: string; value: string }) {
       <div className={styles.linkRow}>
         <input
           id={id}
-          className={styles.link}
+          className={formStyles.input}
           readOnly
           value={value}
           onFocus={(event) => event.target.select()}
         />
         <Button onClick={() => void onCopy()}>
           {copied ? "Copied" : "Copy"}
-          <span className={styles.hidden}> {label.toLowerCase()}</span>
+          <Hidden> {label.toLowerCase()}</Hidden>
         </Button>
       </div>
     </>

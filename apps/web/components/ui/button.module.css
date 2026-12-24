@@ -4,13 +4,16 @@
   justify-content: center;
   gap: var(--space-2);
   min-block-size: var(--control-height);
-  padding: 0 var(--space-5);
+  padding: 0 var(--space-4);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text);
+  box-shadow: var(--shadow-panel);
   font: inherit;
+  font-size: var(--text-md);
   font-weight: 500;
+  white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
 }
@@ -45,23 +48,22 @@
 
 .quiet {
   min-block-size: var(--control-height-compact);
-  padding: 0 var(--space-4);
-  /* The phone media query below was once spliced into the middle of this
-     rule, which left quiet buttons bordered on desktop and borderless on
-     phones, so a file row mixed both looks. */
+  padding: 0 var(--space-3);
   border-color: transparent;
   background: transparent;
-  font-weight: 400;
+  box-shadow: none;
 }
 
-/* The quiet variant is sized for a mouse pointer. On a phone it is a
-   finger, so it needs the same target as any other control — keyed off
-   the width the layout already treats as "phone", because pointer type
-   is not reliably reported. */
-@media (max-width: 40rem) {
-  .quiet {
-    min-block-size: var(--control-height);
-  }
+/* Only for what cannot be undone, and only inside the dialog that asks. */
+.danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--on-focus);
+}
+
+.danger:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--danger) 88%, var(--text));
+  background: color-mix(in srgb, var(--danger) 88%, var(--text));
 }
 
 /* An icon never shrinks to fit a long label: it is a fixed companion to

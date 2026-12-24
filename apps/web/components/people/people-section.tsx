@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { askFor, confirmThat } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PendingState } from "@/components/ui/states";
+import { Hidden } from "@/components/ui/visually-hidden";
 import {
   createInvitation,
   fetchInvitations,
@@ -16,7 +18,8 @@ import type { ApiProblem } from "@/lib/api/problem";
 import type { Invitation, Member } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { formatBytes, formatDate } from "@/lib/format";
-import styles from "./people-section.module.css";
+import formStyles from "@/components/ui/form.module.css";
+import styles from "@/components/ui/rows.module.css";
 
 /** How long a new invitation lasts, in days. */
 const INVITATION_DAYS = 7;
@@ -114,24 +117,31 @@ export function PeopleSection({ library, isOwner }: { library: string; isOwner: 
     setBusy(false);
   }
 
-  function onRole(member: Member, role: "member" | "viewer") {
+  async function onRole(member: Member, role: "member" | "viewer") {
     if (
       role === "viewer" &&
-      !window.confirm(
-        `Let ${member.displayName} only look? Links they have shared stop working. Files they added stay.`,
-      )
+      !(await confirmThat({
+        title: `Let ${member.displayName} only look?`,
+        detail: "Links they have shared stop working. Files they added stay.",
+        action: "Only look",
+      }))
     ) {
       return;
     }
     void onUpdate(member, { role });
   }
 
-  function onLimit(member: Member) {
+  async function onLimit(member: Member) {
     const current = member.storageLimitBytes;
-    const answer = window.prompt(
-      `How many GB may ${member.displayName} store? Leave it empty for no limit.`,
-      current === null ? "" : String(Number((current / GIGABYTE).toFixed(2))),
-    );
+    const answer = await askFor({
+      title: `How much may ${member.displayName} store?`,
+      label: "Gigabytes",
+      initial: current === null ? "" : String(Number((current / GIGABYTE).toFixed(2))),
+      hint: "Leave it empty for no limit.",
+      inputMode: "decimal",
+      allowEmpty: true,
+      action: "Save",
+    });
     if (answer === null) {
       return;
     }
@@ -149,9 +159,12 @@ export function PeopleSection({ library, isOwner }: { library: string; isOwner: 
   }
 
   async function onRemove(member: Member) {
-    const confirmed = window.confirm(
-      `Remove ${member.displayName}? They lose access immediately, and any files they added stay in the library.`,
-    );
+    const confirmed = await confirmThat({
+      title: `Remove ${member.displayName}?`,
+      detail: "They lose access immediately. Files they added stay in the library.",
+      action: "Remove",
+      danger: true,
+    });
     if (!confirmed) {
       return;
     }
@@ -204,32 +217,31 @@ export function PeopleSection({ library, isOwner }: { library: string; isOwner: 
       <ul className={styles.list}>
         {members.map((member) => (
           <li key={member.userId} className={styles.row}>
-            <span>
+            <span className={styles.words}>
               <span className={styles.name}>{member.displayName}</span>
               <span className={styles.meta}>
-                {" "}
                 {describe(member, isOwner)}
               </span>
             </span>
             {isOwner && member.role !== "owner" ? (
               <span className={styles.controls}>
                 <select
-                  className={styles.select}
+                  className={formStyles.select}
                   aria-label={`What ${member.displayName} can do`}
                   value={member.role}
                   disabled={busy}
                   onChange={(event) =>
-                    onRole(member, event.target.value === "viewer" ? "viewer" : "member")
+                    void onRole(member, event.target.value === "viewer" ? "viewer" : "member")
                   }
                 >
                   <option value="member">{ROLE_LABELS.member}</option>
                   <option value="viewer">{ROLE_LABELS.viewer}</option>
                 </select>
-                <Button variant="quiet" onClick={() => onLimit(member)} disabled={busy}>
-                  Limit<span className={styles.hidden}> what {member.displayName} stores</span>
+                <Button variant="quiet" onClick={() => void onLimit(member)} disabled={busy}>
+                  Limit<Hidden> what {member.displayName} stores</Hidden>
                 </Button>
                 <Button variant="quiet" onClick={() => void onRemove(member)} disabled={busy}>
-                  Remove<span className={styles.hidden}> {member.displayName}</span>
+                  Remove<Hidden> {member.displayName}</Hidden>
                 </Button>
               </span>
             ) : null}
@@ -241,7 +253,7 @@ export function PeopleSection({ library, isOwner }: { library: string; isOwner: 
         <>
           <div className={styles.actions}>
             <select
-              className={styles.select}
+              className={formStyles.select}
               aria-label="What the person you invite can do"
               value={inviteRole}
               onChange={(event) =>
@@ -264,7 +276,7 @@ export function PeopleSection({ library, isOwner }: { library: string; isOwner: 
               </p>
               <div className={styles.linkRow}>
                 <input
-                  className={styles.link}
+                  className={formStyles.input}
                   readOnly
                   value={link}
                   aria-label="Invitation link"

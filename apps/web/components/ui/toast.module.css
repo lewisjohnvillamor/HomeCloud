@@ -1,0 +1,89 @@
+.region {
+  position: fixed;
+  z-index: 30;
+  inset-block-end: var(--space-6);
+  inset-inline: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: center;
+  padding-inline: var(--space-5);
+  pointer-events: none;
+}
+
+/* The page's colours, reversed: it reads as being on top of whatever is
+   there without needing a colour of its own. */
+.toast {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  max-inline-size: 34rem;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-5);
+  border-radius: var(--radius-lg);
+  background: var(--text);
+  color: var(--background);
+  box-shadow: var(--shadow-overlay);
+  pointer-events: auto;
+}
+
+.toast > svg {
+  flex: none;
+}
+
+.message {
+  padding-block: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+button.action,
+button.dismiss {
+  flex: none;
+  color: inherit;
+}
+
+button.action {
+  font-weight: 600;
+}
+
+button.dismiss {
+  inline-size: var(--control-height-compact);
+  padding: 0;
+}
+
+button.action:hover:not(:disabled),
+button.dismiss:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--background) 16%, transparent);
+}
+
+button.action:focus-visible,
+button.dismiss:focus-visible {
+  outline-color: var(--background);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .toast {
+    animation: arrive 180ms ease;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+/* Clear of the bottom bar. */
+@media (max-width: 47.999rem) {
+  .region {
+    inset-block-end: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .toast {
+    inline-size: 100%;
+  }
+
+  .message {
+    flex: 1 1 auto;
+  }
+}

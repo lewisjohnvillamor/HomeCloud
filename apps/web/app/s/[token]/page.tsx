@@ -2,6 +2,8 @@
 
 import { use, useCallback, useId, useState, type FormEvent } from "react";
 import { Button, buttonStyles } from "@/components/ui/button";
+import { ItemPicture } from "@/components/ui/item-picture";
+import { Mark } from "@/components/ui/mark";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
 import {
@@ -70,7 +72,10 @@ export default function SharePage({ params }: { params: Promise<{ token: string 
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <p className={styles.brand}>Shared from HomeCloud</p>
+        <p className={styles.brand}>
+          <Mark size="1.25rem" />
+          Shared from HomeCloud
+        </p>
         <h1>{album ? album.name : item.name}</h1>
         <p className={styles.meta}>
           {album
@@ -141,7 +146,10 @@ function UnlockForm({
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <p className={styles.brand}>Shared from HomeCloud</p>
+        <p className={styles.brand}>
+          <Mark size="1.25rem" />
+          Shared from HomeCloud
+        </p>
         <h1>This link is password protected</h1>
         <p className={styles.meta}>
           Whoever sent it should have given you the password separately.
@@ -293,21 +301,7 @@ function FolderListing({
       {items.map((child) => (
         <li key={child.id} className={styles.row}>
           <span className={styles.rowName}>
-            {child.isImage ? (
-              // As above: a capability-protected origin.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                className={styles.thumb}
-                src={publicThumbnailUrl(token, child.id, unlockKey)}
-                alt=""
-                loading="lazy"
-                decoding="async"
-              />
-            ) : (
-              <span className={styles.icon} aria-hidden="true">
-                <Icon name={child.kind === "folder" ? "folder" : "file"} />
-              </span>
-            )}
+            <ItemPicture item={child} src={publicThumbnailUrl(token, child.id, unlockKey)} />
             <span className={styles.rowLabel}>{child.name}</span>
           </span>
 
@@ -317,7 +311,6 @@ function FolderListing({
             </span>
             {child.kind === "folder" ? (
               <Button variant="quiet" onClick={() => onOpen(child)}>
-                <Icon name="folder" />
                 Open<span className={styles.hidden}> {child.name}</span>
               </Button>
             ) : (

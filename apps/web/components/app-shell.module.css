@@ -11,7 +11,7 @@
   min-block-size: var(--control-height);
   inset-block-start: var(--space-3);
   inset-inline-start: var(--space-3);
-  z-index: 10;
+  z-index: 25;
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -25,10 +25,17 @@
   transform: translateY(0);
 }
 
+.column {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
 .main {
   flex: 1 1 auto;
   min-inline-size: 0;
-  padding: var(--space-6) var(--space-5);
+  padding: var(--space-5);
   /* Room for the fixed bottom bar so focused elements are never hidden
      behind it. */
   padding-block-end: calc(5rem + env(safe-area-inset-bottom, 0px));
@@ -44,16 +51,21 @@
   }
 
   .main {
-    padding: var(--space-7) var(--space-8);
+    padding: var(--space-6) var(--space-7) var(--space-8);
   }
 }
 
 .content {
-  max-inline-size: 68rem;
-  margin-inline: auto;
+  /* Starts where the search box above it starts. Centred, the gap at the
+     left changed with the window and nothing lined up with anything. */
+  max-inline-size: 88rem;
 }
 
 /* Signed out there is no bar, so nothing to reserve room for. */
 .shell[data-nav="false"] .main {
   padding-block-end: var(--space-7);
+}
+
+.shell[data-nav="false"] .content {
+  margin-inline: auto;
 }

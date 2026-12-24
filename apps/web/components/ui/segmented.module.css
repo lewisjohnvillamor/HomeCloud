@@ -1,23 +1,24 @@
 /* One control for choosing between views of the same thing: the Photos
-   views and the two ways to search. The selected option uses the same
-   fill as the current page in the navigation, so "you are here" looks
-   the same everywhere; a filled blue button would read as an action. */
+   views and the two ways to search. The selected option is raised out
+   of the track; a filled blue button would read as an action. */
 .group {
   display: inline-flex;
   align-self: flex-start;
   gap: var(--space-1);
   max-inline-size: 100%;
   padding: var(--space-1);
-  border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--surface-hover);
 }
 
 /* `button.` so this outranks the shared button rules however the
    production build orders the stylesheets. */
 button.option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 1 1 auto;
-  min-block-size: var(--control-height-compact);
+  min-block-size: calc(var(--control-height) - 2 * var(--space-1));
   padding-inline: var(--space-4);
   border: 0;
   border-radius: var(--radius-sm);
@@ -30,14 +31,14 @@ button.option {
 }
 
 button.option:hover {
-  background: var(--surface-hover);
   color: var(--text);
 }
 
 button.option[aria-pressed="true"],
 button.option[aria-selected="true"] {
-  background: var(--surface-selected);
+  background: var(--surface);
   color: var(--text);
+  box-shadow: var(--shadow-panel);
   font-weight: 600;
 }
 
@@ -46,9 +47,11 @@ button.option:focus-visible {
   outline-offset: 2px;
 }
 
-@media (max-width: 40rem) {
+/* Each option is its own target for a finger. */
+@media (max-width: 47.999rem), (pointer: coarse) {
   button.option {
     min-block-size: var(--control-height);
+    min-inline-size: var(--control-height);
   }
 }
 

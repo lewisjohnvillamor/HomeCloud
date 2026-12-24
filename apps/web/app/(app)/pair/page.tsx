@@ -3,6 +3,7 @@
 import { Suspense, useId, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/states";
 import { useActiveLibrary, useCanChange } from "@/components/session/session-provider";
 import { approvePairing } from "@/lib/api/endpoints";
@@ -89,11 +90,11 @@ function PairForm({ initialCode }: { initialCode: string }) {
   if (approved) {
     return (
       <>
-        <h1>Connected</h1>
+        <PageHeader title="Connected" />
         <p className={styles.detail}>
           <strong>{approved}</strong> can now show photos from{" "}
           <strong>{library.name}</strong>. The screen picks it up within a few
-          seconds. You can disconnect it at any time from More.
+          seconds. You can disconnect it at any time under Settings, Devices.
         </p>
       </>
     );
@@ -101,7 +102,7 @@ function PairForm({ initialCode }: { initialCode: string }) {
 
   return (
     <>
-      <h1>Connect a television</h1>
+      <PageHeader title="Connect a television" />
       <p className={styles.detail}>
         Enter the code shown on the screen. It will be able to show photos and
         videos from <strong>{library.name}</strong> — and nothing else: no

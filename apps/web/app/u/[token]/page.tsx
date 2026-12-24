@@ -2,6 +2,7 @@
 
 import { use, useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Mark } from "@/components/ui/mark";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
 import { fetchPublicUploadRequest, sendToUploadRequest } from "@/lib/api/endpoints";
@@ -87,7 +88,10 @@ export default function SendPage({ params }: { params: Promise<{ token: string }
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <p className={styles.brand}>Shared from HomeCloud</p>
+        <p className={styles.brand}>
+          <Mark size="1.25rem" />
+          Shared from HomeCloud
+        </p>
         <h1>{request.title}</h1>
         <p className={styles.meta}>
           Files you choose go straight into <strong>{request.folderName}</strong>. You cannot

@@ -3,8 +3,56 @@
   color: var(--text-muted);
 }
 
+/* One set of columns for the whole timeline. A big month takes a row of
+   its own; small ones sit side by side, or a year of ones and twos is a
+   column of single pictures with nothing beside them. */
+.months {
+  --tile: 9.5rem;
+
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--tile), 1fr));
+  gap: var(--space-6) var(--space-2);
+  margin-block-end: var(--space-6);
+}
+
 .month {
-  margin-block-end: var(--space-7);
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
+.month[data-small="true"] {
+  grid-column: span var(--photos);
+}
+
+.month .grid {
+  grid-template-columns: repeat(auto-fill, minmax(var(--tile), 1fr));
+}
+
+.month[data-small="true"] .grid {
+  grid-template-columns: repeat(var(--photos), minmax(0, 1fr));
+}
+
+/* Always three across on a phone, so three is what fits a small month. */
+@media (max-width: 40rem) {
+  .months,
+  .month .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .month .monthHeading {
+    font-size: var(--text-sm);
+  }
+
+  /* Two short months meet on one line; the names fit, the counts do not. */
+  .month[data-small="true"] .monthCount {
+    display: none;
+  }
+
+  .month[data-small="true"] .monthHeading {
+    overflow: hidden;
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+  }
 }
 
 .monthHeading {
@@ -12,14 +60,22 @@
   gap: var(--space-3);
   align-items: baseline;
   position: sticky;
+  /* Under the search bar, where there is one. */
   inset-block-start: 0;
   z-index: 1;
   margin: 0 0 var(--space-3);
   padding-block: var(--space-2);
   /* The heading stays legible while its month scrolls past underneath. */
   background: linear-gradient(var(--background) 70%, transparent);
-  font-size: var(--text-body);
+  font-size: var(--text-md);
   font-weight: 600;
+  white-space: nowrap;
+}
+
+@media (min-width: 48rem) {
+  .monthHeading {
+    inset-block-start: 4rem;
+  }
 }
 
 .monthCount {
@@ -31,7 +87,7 @@
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
   gap: var(--space-2);
   margin: 0;
   padding: 0;
@@ -213,15 +269,6 @@ button.tile {
   background: var(--scrim);
 }
 
-.hidden {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 /* The controls stay out of the way until the tile is touched, hovered,
    or focused — except a star that is already on, which is information. */
 @media (hover: hover) {
@@ -240,14 +287,21 @@ button.tile {
   }
 }
 
-.views {
+/* Which view on the left, what to do in it on the right. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
   margin-block-end: var(--space-5);
 }
 
+
 .albums {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
-  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: var(--space-6) var(--space-5);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -271,7 +325,7 @@ button.tile {
   aspect-ratio: 1;
   inline-size: 100%;
   overflow: hidden;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: var(--surface-hover);
   object-fit: cover;
 }
@@ -298,6 +352,24 @@ button.tile {
   gap: var(--space-3);
   align-items: center;
   margin-block-end: var(--space-5);
+}
+
+.bar {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--surface-selected);
+}
+
+.barActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-inline-start: auto;
+}
+
+button.back {
+  margin-block: calc(-1 * var(--space-3)) var(--space-1);
+  margin-inline-start: calc(-1 * var(--space-3));
 }
 
 .barNote {

@@ -1,14 +1,15 @@
 "use client";
 
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { ErrorState, PendingState } from "@/components/ui/states";
 import { createShare, fetchSharesForItem, revokeShare } from "@/lib/api/endpoints";
 import type { ApiProblem } from "@/lib/api/problem";
 import type { Item, Share } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { formatDate } from "@/lib/format";
-import { useModal } from "@/lib/hooks/use-modal";
+import formStyles from "@/components/ui/form.module.css";
 import styles from "./share-dialog.module.css";
 
 /** Mirrors the server's minimum so the message arrives before a round trip. */
@@ -30,11 +31,8 @@ const EXPIRY_CHOICES: { label: string; days: number | null }[] = [
  * they are handing over.
  */
 export function ShareDialog({ item, onClose }: { item: Item; onClose: () => void }) {
-  const titleId = useId();
   const expiryId = useId();
   const passwordId = useId();
-  const panel = useRef<HTMLDivElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
 
   const [created, setCreated] = useState<Share | null>(null);
   const [expiry, setExpiry] = useState<string>("7");
@@ -49,9 +47,6 @@ export function ShareDialog({ item, onClose }: { item: Item; onClose: () => void
   );
   const { state, reload } = useAsyncData<Share[]>(load);
   const shares = state.phase === "ready" ? state.data : null;
-
-
-  useModal(panel, closeButton, onClose);
 
   async function onCreate() {
     setBusy(true);
@@ -113,124 +108,103 @@ export function ShareDialog({ item, onClose }: { item: Item; onClose: () => void
   }
 
   return (
-    <div
-      className={styles.dialog}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      onMouseDown={(event) => {
-        if (!panel.current?.contains(event.target as Node)) {
-          onClose();
-        }
-      }}
-    >
-      <div className={styles.panel} ref={panel}>
-        <div className={styles.header}>
-          <h2 className={styles.title} id={titleId}>
-            Share “{item.name}”
-          </h2>
-          <Button variant="quiet" onClick={onClose} ref={closeButton}>
-            Close
-          </Button>
-        </div>
+    <Dialog title={`Share “${item.name}”`} onClose={onClose}>
+      <p className={styles.detail}>
+        A link gives read-only access to this {item.kind === "folder" ? "folder" : "file"}{" "}
+        and nothing else in your library. Anyone with the link can open it.
+      </p>
 
-        <p className={styles.detail}>
-          A link gives read-only access to this {item.kind === "folder" ? "folder" : "file"}{" "}
-          and nothing else in your library. Anyone with the link can open it.
-        </p>
-
-        <div className={styles.expiry}>
-          <label htmlFor={expiryId}>Link expires after</label>
-          <select
-            id={expiryId}
-            className={styles.select}
-            value={expiry}
-            onChange={(event) => setExpiry(event.target.value)}
-          >
-            {EXPIRY_CHOICES.map((choice) => (
-              <option key={choice.label} value={choice.days === null ? "never" : String(choice.days)}>
-                {choice.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className={styles.field}>
-          <label className={styles.fieldLabel} htmlFor={passwordId}>
-            Password (optional)
-          </label>
-          <input
-            id={passwordId}
-            className={styles.link}
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            autoComplete="off"
-            placeholder="Leave empty for no password"
-          />
-          <span className={styles.shareMeta}>
-            Add one when the link travels somewhere you do not fully trust. Send
-            it separately from the link itself.
-          </span>
-        </div>
-
-        {created?.token ? (
-          <>
-            <p className={styles.detail}>
-              Copy this link now — it is not shown again.
-              {created.protected ? " Whoever opens it will be asked for the password." : ""}
-            </p>
-            <div className={styles.linkRow}>
-              <input
-                className={styles.link}
-                readOnly
-                value={linkFor(created)}
-                aria-label="Share link"
-                onFocus={(event) => event.target.select()}
-              />
-              <Button onClick={() => void onCopy(linkFor(created))}>
-                {copied ? "Copied" : "Copy"}
-              </Button>
-            </div>
-          </>
-        ) : null}
-
-        <div className={styles.actions}>
-          <Button variant="primary" onClick={() => void onCreate()} disabled={busy}>
-            Create link
-          </Button>
-        </div>
-
-        {problem ? <ErrorState title="That did not work" description={problem.detail} /> : null}
-        {state.phase === "failed" ? (
-          <ErrorState title="Links could not be loaded" description={state.problem.detail} />
-        ) : null}
-        {state.phase === "loading" ? <PendingState label="Loading links…" /> : null}
-
-        {shares && shares.length > 0 ? (
-          <ul className={styles.list}>
-            {shares.map((share) => (
-              <li key={share.id} className={styles.share}>
-                <span>
-                  <span className={styles.shareMeta}>
-                    Created {formatDate(share.createdAt)} ·{" "}
-                    {share.expiresAt ? `expires ${formatDate(share.expiresAt)}` : "no expiry"} ·{" "}
-                    opened {share.accessCount} time{share.accessCount === 1 ? "" : "s"}
-                    {share.protected ? " · password required" : ""}
-                  </span>
-                </span>
-                <Button variant="quiet" onClick={() => void onRevoke(share)} disabled={busy}>
-                  Revoke
-                </Button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-
-        {shares?.length === 0 ? (
-          <p className={styles.shareMeta}>No links for this item yet.</p>
-        ) : null}
+      <div className={styles.expiry}>
+        <label htmlFor={expiryId}>Link expires after</label>
+        <select
+          id={expiryId}
+          className={formStyles.select}
+          value={expiry}
+          onChange={(event) => setExpiry(event.target.value)}
+        >
+          {EXPIRY_CHOICES.map((choice) => (
+            <option key={choice.label} value={choice.days === null ? "never" : String(choice.days)}>
+              {choice.label}
+            </option>
+          ))}
+        </select>
       </div>
-    </div>
+
+      <div className={styles.field}>
+        <label className={formStyles.label} htmlFor={passwordId}>
+          Password (optional)
+        </label>
+        <input
+          id={passwordId}
+          className={formStyles.input}
+          type="password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          autoComplete="off"
+          placeholder="Leave empty for no password"
+        />
+        <span className={styles.shareMeta}>
+          Add one when the link travels somewhere you do not fully trust. Send
+          it separately from the link itself.
+        </span>
+      </div>
+
+      {created?.token ? (
+        <>
+          <p className={styles.detail}>
+            Copy this link now — it is not shown again.
+            {created.protected ? " Whoever opens it will be asked for the password." : ""}
+          </p>
+          <div className={styles.linkRow}>
+            <input
+              className={formStyles.input}
+              readOnly
+              value={linkFor(created)}
+              aria-label="Share link"
+              onFocus={(event) => event.target.select()}
+            />
+            <Button onClick={() => void onCopy(linkFor(created))}>
+              {copied ? "Copied" : "Copy"}
+            </Button>
+          </div>
+        </>
+      ) : null}
+
+      <div className={styles.actions}>
+        <Button variant="primary" onClick={() => void onCreate()} disabled={busy}>
+          Create link
+        </Button>
+      </div>
+
+      {problem ? <ErrorState title="That did not work" description={problem.detail} /> : null}
+      {state.phase === "failed" ? (
+        <ErrorState title="Links could not be loaded" description={state.problem.detail} />
+      ) : null}
+      {state.phase === "loading" ? <PendingState label="Loading links…" /> : null}
+
+      {shares && shares.length > 0 ? (
+        <ul className={styles.list}>
+          {shares.map((share) => (
+            <li key={share.id} className={styles.share}>
+              <span>
+                <span className={styles.shareMeta}>
+                  Created {formatDate(share.createdAt)} ·{" "}
+                  {share.expiresAt ? `expires ${formatDate(share.expiresAt)}` : "no expiry"} ·{" "}
+                  opened {share.accessCount} time{share.accessCount === 1 ? "" : "s"}
+                  {share.protected ? " · password required" : ""}
+                </span>
+              </span>
+              <Button variant="quiet" onClick={() => void onRevoke(share)} disabled={busy}>
+                Revoke
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      {shares?.length === 0 ? (
+        <p className={styles.shareMeta}>No links for this item yet.</p>
+      ) : null}
+    </Dialog>
   );
 }

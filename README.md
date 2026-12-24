@@ -42,7 +42,11 @@ choosing a different object model.
 **Files**
 - Browse, upload, download (with byte ranges, so videos seek), new folder,
   rename, move, copy, and delete to a trash folder that keeps files on disk.
-  Each row shows Download and Share, and everything else is under More.
+- Open a photo, video, song or text file without downloading it, and step to
+  the next with the arrow keys or a swipe. Sort by any column, show files as a
+  list or a grid, tick several to move or delete together, and undo a delete
+  from the message that reports it.
+- Drop files anywhere on the page to upload them into the folder you are in.
 - Uploads never overwrite. A name that is taken is saved beside the original,
   and the transfer tray says which name it landed under. Large files go in
   chunks and pick up where they stopped after a dropped connection.
@@ -107,7 +111,7 @@ choosing a different object model.
   gets a credential that shows one library's photos and nothing else.
 
 **Private AI (off by default)**
-- An owner-only switch in More, with three levels:
+- An owner-only switch in **Settings, Private AI**, with three levels:
   - **Off:** nothing runs.
   - **Read text in pictures:** OCR with Tesseract.
   - **Also recognise what is in photos:** object labels from a local model.
@@ -140,10 +144,10 @@ choosing a different object model.
 
 | | |
 |---|---|
-| ![Home: welcome, recently added memories and shortcuts](docs/screenshots/home.jpg) | ![Search for "airplane": each result shows a thumbnail and "Recognised in the photo: airplane"](docs/screenshots/search.png) |
+| ![Home: recently added photos as a wall, then the library's folders](docs/screenshots/home.jpg) | ![Search for "airplane": each result shows a thumbnail and "Recognised in the photo: airplane"](docs/screenshots/search.png) |
 | **Home** — memories and recently added | **Search** — by name, document text, or what is in a photo |
-| ![Files: one line per file, with Download, Share and a More menu open showing Copy, History, Rename and Delete](docs/screenshots/files.png) | ![A shared album as a visitor sees it: the photos in order, each with Download](docs/screenshots/shared-album.jpg) |
-| **Files** — the less common actions behind More | **A shared album** — what someone with the link sees |
+| ![Files: one line per file with a tick box, Download, Share and an open menu showing Rename, Move, Copy, History and Delete](docs/screenshots/files.png) | ![A shared album as a visitor sees it: the photos in order, each with Download](docs/screenshots/shared-album.jpg) |
+| **Files** — everything a file can do, on its row | **A shared album** — what someone with the link sees |
 | ![The TV photo wall: large tiles on a dark background, navigated with a remote](docs/screenshots/living-room.jpg) | ![The Private AI settings: off, read text in pictures, and recognise what is in photos, with the model in use named](docs/screenshots/private-ai.png) |
 | **Living room** — `/tv`, made for a remote | **Private AI** — off until the owner chooses a level |
 
@@ -172,8 +176,8 @@ scripts/fetch-demo-library.sh ~/homecloud-demo   # 19 NASA photos, 3 documents, 
 
 Then point HomeCloud at it — `HOMECLOUD_LIBRARY=/home/you/homecloud-demo` in
 the Docker `.env`, or `HOMECLOUD_STORAGE_ROOT` for a development checkout — and
-start it. Turn on **Also recognise what is in photos** in More, run a
-scan, and search for "dog", "boat" or "airplane".
+start it. Turn on **Also recognise what is in photos** in Settings, Private AI, run a
+scan from Settings, Library, and search for "dog", "boat" or "airplane".
 
 ## Development
 
@@ -301,7 +305,7 @@ HOMECLOUD_ONNXRUNTIME=/home/you/homecloud-models/libonnxruntime.so.1.26.0
 
 Restart the API. It logs `photo understanding enabled` with the model's name
 and kind, or says why not. As owner, choose **Also recognise what is in
-photos** in More. The settings screen shows which model is in use. Each scan
+photos** in Settings, Private AI. That page shows which model is in use. Each scan
 then labels photos newest first, for up to ten minutes, using half the
 processor so uploads and previews stay quick.
 

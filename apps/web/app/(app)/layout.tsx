@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { AskHost } from "@/components/ui/ask";
+import { ToastHost } from "@/components/ui/toast";
 import { AuthGate } from "@/components/session/auth-gate";
 import { SessionProvider } from "@/components/session/session-provider";
 import { SessionShell } from "@/components/session/session-shell";
@@ -11,6 +13,8 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         {/* Presentation only: the server enforces access on every request. */}
         <AuthGate>{children}</AuthGate>
       </SessionShell>
+      <AskHost />
+      <ToastHost />
     </SessionProvider>
   );
 }
