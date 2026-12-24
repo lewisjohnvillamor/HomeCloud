@@ -85,6 +85,51 @@ If you installed HomeCloud before this existed, take the new `compose.yml` too.
 The API is now the published service and serves pages from the web one; with the
 old file, anything over 10 MB sent in one request is still cut short.
 
+## Keeping a folder in sync
+
+A network drive needs a connection to open anything. `homecloud-sync` keeps a
+real folder on a computer the same as one in HomeCloud, so files open offline
+and changes travel both ways. Until a release includes it, build it with
+`cargo build --release -p homecloud-sync`.
+
+1. In More → Network drive, connect a device, and save its password in a file
+   only you can read.
+2. Create the folder in HomeCloud, and an empty one on the computer.
+3. Run it, with the library's name and the folder in the address:
+
+   ```sh
+   homecloud-sync ~/Documents/HomeCloud https://home.example/dav/Home/Documents \
+     --name Ada --password-file ~/.homecloud-password
+   ```
+
+It looks for changes every minute, and each look asks the server about every
+folder; sync the folders you work in, not a library of a million files. To keep
+it running, start it from your system's startup programs (systemd, launchd, Task
+Scheduler).
+
+What it does when it matters:
+
+- **Changed in both places:** both are kept. The one from this computer gets a
+  name like `report (from Ada's laptop, 2026-12-24).docx`.
+- **Deleted here:** goes to HomeCloud's trash. **Deleted there:** set aside in
+  `.homecloud-sync/set-aside` for a month.
+- **Edited on one side and deleted on the other:** the edit stays.
+- **Most files gone at once,** as when a disk is unplugged: it stops and changes
+  nothing until you say `--allow-deletes`.
+
+Links, and names this computer cannot store, are left alone and listed.
+
+This is not a backup: a deletion travels too.
+
+## Backing up a phone's photos automatically
+
+A web page cannot run in the background on a phone, so HomeCloud's own `/backup`
+page sends photos only while it is open. For automatic backup, use an app that
+uploads to WebDAV on its own, with the address, name and device password from
+More → Network drive. PhotoSync (iPhone and Android) and FolderSync (Android)
+are two that offer it. Choose one-way upload, to a folder such as
+`/dav/Home/Phone`, so that freeing space on the phone deletes nothing here.
+
 ## Reaching it from outside your home
 
 Only one port is published, and it serves plain HTTP. Before you make

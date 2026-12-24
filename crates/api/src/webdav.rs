@@ -521,10 +521,7 @@ async fn put(
     let sent = headers
         .get("x-oc-mtime")
         .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse::<u64>().ok())
-        .and_then(|seconds| {
-            SystemTime::UNIX_EPOCH.checked_add(std::time::Duration::from_secs(seconds))
-        });
+        .and_then(sent_time);
     if let Some(modified) = sent {
         set_modified(state, place, modified).await?;
         response
@@ -538,6 +535,21 @@ async fn put(
         );
     }
     Ok(response)
+}
+
+/// Seconds since 1970, with a fraction if the sender has one.
+///
+/// HomeCloud's own sync sends it to the nanosecond. A version is told
+/// apart by its size and time, and two saves of one length within a second
+/// were the same version with whole seconds: other computers never heard
+/// of the second.
+fn sent_time(value: &str) -> Option<SystemTime> {
+    let (seconds, fraction) = value.split_once('.').unwrap_or((value, "0"));
+    if fraction.is_empty() || fraction.len() > 9 || !fraction.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let nanos = format!("{fraction:0<9}").parse().ok()?;
+    SystemTime::UNIX_EPOCH.checked_add(std::time::Duration::new(seconds.parse().ok()?, nanos))
 }
 
 async fn set_modified(
@@ -801,5 +813,31 @@ fn unlock(state: &AppState, place: &Place, headers: &HeaderMap) -> Result<Respon
         Ok(StatusCode::NO_CONTENT.into_response())
     } else {
         Err(ApiError::conflict("There is no such lock here."))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sent_time_keeps_its_fraction() {
+        let after = |seconds, nanos| {
+            Some(SystemTime::UNIX_EPOCH + std::time::Duration::new(seconds, nanos))
+        };
+        assert_eq!(sent_time("1000000000"), after(1_000_000_000, 0));
+        assert_eq!(sent_time("5.000000001"), after(5, 1));
+        assert_eq!(sent_time("5.5"), after(5, 500_000_000));
+        for bad in [
+            "",
+            "-1",
+            "x",
+            "5.",
+            "5.x",
+            "5.1234567890",
+            "99999999999999999999",
+        ] {
+            assert_eq!(sent_time(bad), None, "{bad}");
+        }
     }
 }

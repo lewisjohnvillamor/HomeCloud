@@ -64,6 +64,25 @@ jobs:
       - name: Test
         run: cargo test --workspace --all-features
 
+  # The sync program is the one part that runs on people's own computers.
+  sync:
+    name: Sync (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain from rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test -p homecloud-sync
+
   web:
     name: Web
     runs-on: ubuntu-latest

@@ -178,7 +178,8 @@ Exit gate:
 ## Phase 8 — Ecosystem — POST-MVP
 
 Candidates:
-- WebDAV;
+- WebDAV (built, ADR 0009);
+- folder sync for computers (built, ADR 0010);
 - optional S3/RustFS backend;
 - OIDC;
 - Collabora/OnlyOffice integration;

@@ -2,6 +2,7 @@
 
 use std::process::ExitCode;
 
+use axum::serve::ListenerExt;
 use homecloud_api::app::{router, AppState};
 use homecloud_api::config::ServerConfig;
 use homecloud_api::{db, SERVICE_NAME};
@@ -89,6 +90,14 @@ async fn run() -> anyhow::Result<()> {
         None => router(state),
     };
 
+    // Without this, the end of a small file waits for the other side to
+    // acknowledge its beginning: 44 ms for every file after the first on a
+    // connection, thumbnails included.
+    let listener = listener.tap_io(|connection| {
+        if let Err(error) = connection.set_nodelay(true) {
+            tracing::debug!(%error, "a connection will be slower than it could be");
+        }
+    });
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await?;

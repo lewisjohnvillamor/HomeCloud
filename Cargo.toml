@@ -9,6 +9,7 @@ members = [
     "crates/auth",
     "crates/catalog",
     "crates/api",
+    "crates/sync",
 ]
 
 [workspace.package]
@@ -26,6 +27,7 @@ homecloud-catalog = { path = "crates/catalog" }
 homecloud-media = { path = "crates/media" }
 homecloud-search = { path = "crates/search" }
 homecloud-ai = { path = "crates/ai" }
+homecloud-sync = { path = "crates/sync" }
 
 anyhow = "1"
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }

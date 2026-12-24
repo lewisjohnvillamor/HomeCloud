@@ -69,7 +69,15 @@ choosing a different object model.
 - **Phone backup:** open `/backup` on a phone and choose photos, and only the
   ones the library doesn't already hold are sent. It's a page you open, not a
   background service, because a web page can't read a camera roll while it's
-  closed.
+  closed. For automatic backup, point a WebDAV photo app at the
+  [network drive](deploy/README.md#backing-up-a-phones-photos-automatically).
+
+**On your computers**
+- **Network drive:** open the library in Finder, Windows Explorer or any WebDAV
+  app, with a separate password for each device.
+- **Folder sync:** `homecloud-sync` keeps a folder on your computer the same as
+  one in HomeCloud, offline included. A file changed in both places is kept
+  twice. See [how to set it up](deploy/README.md#keeping-a-folder-in-sync).
 
 **Search**
 - Finds files by name, by the text inside documents (plain text and PDF), and
@@ -149,7 +157,7 @@ domain; `scripts/fetch-demo-library.sh` downloads the same set (see
 
 **Not built yet:** open-ended semantic search ("sunset by the lake"), faces and
 people, answers written by a model (Ask turns a question into a search; it does
-not read your files), video transcoding for playback, offline sync, WebDAV,
+not read your files), video transcoding for playback, a phone app,
 OIDC sign-in, ARM (Raspberry Pi) images, and native packages without Docker.
 See `ROADMAP.md`.
 

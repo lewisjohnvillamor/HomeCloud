@@ -135,6 +135,10 @@ Large roots use checkpoints so rescans are resumable.
 
 ## 9. Offline and Device Sync Model
 
+`homecloud-sync` keeps one folder on a computer the same as one on the server, by
+comparing both with what they were when they last agreed (ADR 0010). It lists the
+server's folders each time; the change feed below is not built.
+
 Do not attempt full peer-to-peer arbitrary filesystem synchronization in the first release. v1 introduces the primitives cleanly.
 
 ### Server change feed
