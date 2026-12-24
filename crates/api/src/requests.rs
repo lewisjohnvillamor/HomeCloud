@@ -12,6 +12,8 @@
 //! will ever accept, and names files itself rather than taking a path
 //! from whoever is uploading.
 
+use std::collections::HashMap;
+
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::Json;
@@ -19,7 +21,7 @@ use futures::StreamExt;
 use homecloud_auth::token::{self, Token};
 use homecloud_catalog::repository;
 use homecloud_domain::identity::{ItemId, LibraryId};
-use homecloud_storage::{LibraryPath, MutableStorage};
+use homecloud_storage::LibraryPath;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
@@ -405,9 +407,7 @@ pub async fn send(
     let capability = resolve(&state, &token).await?;
 
     if capability.files_left <= 0 || capability.bytes_left <= 0 {
-        return Err(ApiError::conflict(
-            "This link has received everything it was set up to accept.",
-        ));
+        return Err(full());
     }
 
     // The name is treated as a name, never as a path: whatever arrives,
@@ -422,6 +422,10 @@ pub async fn send(
 
     let storage = storage_for(&state, capability.library).await?;
 
+    let mut room = state
+        .link_uploads()
+        .begin(capability.id, capability.files_left)
+        .ok_or_else(full)?;
     let mut staged = storage
         .begin_upload(capability.bytes_left.max(0) as u64)
         .await
@@ -438,6 +442,11 @@ pub async fn send(
             }
         };
 
+        if !room.take(chunk.len() as i64, capability.bytes_left) {
+            staged.abort().await;
+            return Err(full());
+        }
+
         if let Err(error) = staged.write_chunk(&chunk).await {
             staged.abort().await;
             return Err(storage_error(error));
@@ -446,13 +455,9 @@ pub async fn send(
 
     let received = staged.written();
 
-    let destination = storage
-        .finish_upload_as_new(staged, &requested, false)
-        .await
-        .map_err(storage_error)?;
-
-    // Counted after the bytes are on disk, and conditionally: two people
-    // sending at once must not be able to push a link past its limits.
+    // Counted before the file is put in place, and conditionally: `room`
+    // knows about uploads still arriving, this knows about the ones that
+    // have finished since this one looked.
     let counted = sqlx::query(
         "UPDATE upload_requests
          SET received_files = received_files + 1,
@@ -473,20 +478,129 @@ pub async fn send(
     .rows_affected();
 
     if counted == 0 {
-        // The limit was reached by someone else while this was arriving.
-        // The file is not kept: a link that says fifty files means fifty.
-        let _ = storage.move_to_trash(&destination).await;
-
-        return Err(ApiError::conflict(
-            "This link has received everything it was set up to accept.",
-        ));
+        staged.abort().await;
+        return Err(full());
     }
+
+    let destination = match storage
+        .finish_upload_as_new(staged, &requested, false)
+        .await
+    {
+        Ok(destination) => destination,
+        Err(error) => {
+            uncount(&state, capability.id, received as i64).await;
+            return Err(storage_error(error));
+        }
+    };
+    drop(room);
 
     let item = record_uploaded_file(&state, capability.library, &destination).await?;
 
     tracing::info!(bytes = received, "a file arrived through an upload link");
 
     Ok(Json(ItemView::from(&item)))
+}
+
+fn full() -> ApiError {
+    ApiError::conflict("This link has received everything it was set up to accept.")
+}
+
+/// Gives back what was counted for a file that then could not be put in
+/// place, so a failure on this side does not use up the sender's link.
+async fn uncount(state: &AppState, link: uuid::Uuid, bytes: i64) {
+    if let Err(error) = sqlx::query(
+        "UPDATE upload_requests
+         SET received_files = greatest(received_files - 1, 0),
+             received_bytes = greatest(received_bytes - $2, 0)
+         WHERE id = $1",
+    )
+    .bind(link)
+    .bind(bytes)
+    .execute(state.db())
+    .await
+    {
+        tracing::warn!(error = %error, "could not give back room on an upload link");
+    }
+}
+
+/// What is arriving through upload links right now.
+///
+/// A link's limits are kept in the database, which learns of a file only
+/// once it has all arrived. Until then every sender saw the same room
+/// left and was given all of it, so fifty at once could write fifty times
+/// the limit to disk before any was refused. In process, like the sign-in
+/// throttle: one server writes to a library.
+#[derive(Debug, Default)]
+pub struct LinkUploads {
+    arriving: std::sync::Arc<std::sync::Mutex<HashMap<uuid::Uuid, Arriving>>>,
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+struct Arriving {
+    files: i32,
+    bytes: i64,
+}
+
+impl LinkUploads {
+    /// Claims a place for one more file, or `None` when the files already
+    /// arriving would use up what the link has left.
+    fn begin(&self, link: uuid::Uuid, files_left: i32) -> Option<Room> {
+        let mut arriving = lock(&self.arriving);
+        let entry = arriving.entry(link).or_default();
+        if entry.files >= files_left {
+            return None;
+        }
+        entry.files += 1;
+        Some(Room {
+            arriving: self.arriving.clone(),
+            link,
+            bytes: 0,
+        })
+    }
+}
+
+/// One upload's claim on its link, given back when it ends however it
+/// ends, including the sender hanging up.
+struct Room {
+    arriving: std::sync::Arc<std::sync::Mutex<HashMap<uuid::Uuid, Arriving>>>,
+    link: uuid::Uuid,
+    bytes: i64,
+}
+
+impl Room {
+    /// Claims room for bytes about to be written.
+    fn take(&mut self, bytes: i64, bytes_left: i64) -> bool {
+        let mut arriving = lock(&self.arriving);
+        let entry = arriving.entry(self.link).or_default();
+        if entry.bytes.saturating_add(bytes) > bytes_left {
+            return false;
+        }
+        entry.bytes += bytes;
+        self.bytes += bytes;
+        true
+    }
+}
+
+impl Drop for Room {
+    fn drop(&mut self) {
+        let mut arriving = lock(&self.arriving);
+        if let Some(entry) = arriving.get_mut(&self.link) {
+            entry.files -= 1;
+            entry.bytes -= self.bytes;
+            if entry.files <= 0 {
+                arriving.remove(&self.link);
+            }
+        }
+    }
+}
+
+/// A panic elsewhere must not stop every link from working.
+fn lock(
+    arriving: &std::sync::Mutex<HashMap<uuid::Uuid, Arriving>>,
+) -> std::sync::MutexGuard<'_, HashMap<uuid::Uuid, Arriving>> {
+    arriving
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Reduces whatever a sender calls a file to a plain name.

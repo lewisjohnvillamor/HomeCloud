@@ -91,6 +91,42 @@ impl Filters {
     }
 }
 
+/// Items matching the words in any of the ways search looks, one index
+/// each. `$7` is [`contains_pattern`].
+const CANDIDATES: &str = ",
+         candidates AS (
+             SELECT id FROM items
+             WHERE library_id = $1 AND lower(name) LIKE lower($7)
+             UNION
+             SELECT id FROM items
+             WHERE library_id = $1
+               AND to_tsvector('simple', replace(name, '.', ' '))
+                   @@ websearch_to_tsquery('simple', $2)
+             UNION
+             SELECT item_id FROM item_text
+             WHERE library_id = $1
+               AND search_vector @@ websearch_to_tsquery('simple', $2)
+             UNION
+             SELECT item_id FROM item_objects
+             WHERE library_id = $1
+               AND search_vector @@ websearch_to_tsquery('simple', $2)
+         )";
+
+/// A `LIKE` pattern for "contains exactly this". `%` and `_` are letters
+/// here: unescaped, "_" matched every name.
+fn contains_pattern(words: &str) -> String {
+    let mut pattern = String::with_capacity(words.len() + 2);
+    pattern.push('%');
+    for character in words.chars() {
+        if matches!(character, '\\' | '%' | '_') {
+            pattern.push('\\');
+        }
+        pattern.push(character);
+    }
+    pattern.push('%');
+    pattern
+}
+
 /// [`search`], narrowed by kind and date.
 ///
 /// With filters, the words may be empty: "photos from June" has none, and
@@ -110,11 +146,18 @@ pub async fn search_filtered(
         return Ok(Vec::new());
     }
 
-    // A name matches when it contains the words as typed: `strpos`, not
-    // `ILIKE '%' || $2 || '%'`, under which "_" matched every name and
-    // "100%" anything containing "100".
-    let rows = sqlx::query(
-        "WITH q AS (SELECT websearch_to_tsquery('simple', $2) AS tsquery)
+    // With words, each index is asked for its matches and only those are
+    // joined and ranked. As one OR across three tables no index could be
+    // used, and every search read the whole library. Without words there
+    // is nothing to look up, and the date indexes do the work.
+    let (candidates, source) = if query.is_empty() {
+        ("", "items i")
+    } else {
+        (CANDIDATES, "candidates c JOIN items i ON i.id = c.id")
+    };
+
+    let sql = format!(
+        "WITH q AS (SELECT websearch_to_tsquery('simple', $2) AS tsquery){candidates}
          SELECT
              i.id,
              ($2 <> '' AND (strpos(lower(i.name), lower($2)) > 0
@@ -128,20 +171,13 @@ pub async fn search_filtered(
              END AS snippet,
              ts_rank(coalesce(t.search_vector, ''::tsvector), q.tsquery) AS content_rank,
              CASE WHEN o.search_vector @@ q.tsquery THEN o.labels END AS objects
-         FROM items i
+         FROM {source}
          CROSS JOIN q
          LEFT JOIN item_text t ON t.item_id = i.id
          LEFT JOIN item_objects o ON o.item_id = i.id
          WHERE i.library_id = $1
            AND i.trashed_at IS NULL
            AND i.missing_since IS NULL
-           AND (
-             $2 = ''
-             OR strpos(lower(i.name), lower($2)) > 0
-             OR to_tsvector('simple', replace(i.name, '.', ' ')) @@ q.tsquery
-             OR t.search_vector @@ q.tsquery
-             OR o.search_vector @@ q.tsquery
-           )
            AND ($4::text IS NULL OR i.kind = 'file')
            AND ($4::text IS NULL
                 OR ($4 = 'photos' AND i.content_type LIKE 'image/%')
@@ -164,16 +200,27 @@ pub async fn search_filtered(
              (o.search_vector @@ q.tsquery) DESC NULLS LAST,
              (i.kind = 'folder') DESC,
              lower(i.name)
-         LIMIT $3",
-    )
-    .bind(library.as_uuid())
-    .bind(query)
-    .bind(limit)
-    .bind(filters.kind.map(KindFilter::as_str))
-    .bind(filters.from)
-    .bind(filters.until)
-    .fetch_all(pool)
-    .await?;
+         LIMIT $3"
+    );
+
+    let mut statement = sqlx::query(&sql)
+        .bind(library.as_uuid())
+        .bind(query)
+        .bind(limit)
+        .bind(filters.kind.map(KindFilter::as_str))
+        .bind(filters.from)
+        .bind(filters.until);
+    if !query.is_empty() {
+        statement = statement.bind(contains_pattern(query));
+    }
+
+    let rows = statement
+        // Planned afresh each time. How common the words are decides the
+        // plan, and the reusable one PostgreSQL may settle on after a few
+        // searches was hundreds of times slower for a rare word.
+        .persistent(false)
+        .fetch_all(pool)
+        .await?;
 
     rows.iter()
         .map(|row| {
@@ -200,4 +247,13 @@ pub async fn search_filtered(
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_contains_pattern_has_no_wildcards_of_its_own() {
+        assert_eq!(super::contains_pattern("report"), "%report%");
+        assert_eq!(super::contains_pattern(r"100%_\x"), r"%100\%\_\\x%");
+    }
 }

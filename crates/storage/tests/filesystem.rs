@@ -449,3 +449,26 @@ async fn opening_a_file_returns_its_size() {
 
     assert_eq!(size, "hello".len() as u64);
 }
+
+#[tokio::test]
+async fn an_upload_that_is_dropped_leaves_nothing_but_a_resumable_one_keeps_its_bytes() {
+    let temp = tempfile::TempDir::new().expect("temp dir");
+    let storage = homecloud_storage::FilesystemStorage::open(temp.path())
+        .await
+        .expect("open");
+
+    // A client that disconnects drops the request part-way; no code after
+    // the last await runs, so cleaning up cannot depend on any.
+    let mut single = storage.begin_upload(100).await.expect("begin");
+    single.write_chunk(b"half a file").await.expect("write");
+    single.persist().await.expect("persist");
+    drop(single);
+    let staging = temp.path().join(homecloud_storage::UPLOAD_DIRECTORY);
+    assert_eq!(std::fs::read_dir(&staging).expect("staging").count(), 0);
+
+    let mut resumable = storage.resume_upload("session-1").await.expect("resume");
+    resumable.write_chunk(b"kept").await.expect("write");
+    resumable.persist().await.expect("persist");
+    drop(resumable);
+    assert_eq!(storage.staged_bytes("session-1").await, 4);
+}
