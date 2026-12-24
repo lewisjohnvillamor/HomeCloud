@@ -16,6 +16,8 @@ function photo(name: string): Item {
     camera: null,
     latitude: null,
     longitude: null,
+    width: null,
+    height: null,
     isImage: true,
     isVideo: false,
     trashed: false,

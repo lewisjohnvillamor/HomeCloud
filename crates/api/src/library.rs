@@ -710,6 +710,7 @@ mod pairing_tests {
             camera: None,
             latitude: None,
             longitude: None,
+            picture_size: None,
             trashed_at: None,
             missing_since: None,
         }

@@ -5,36 +5,28 @@
   list-style: none;
 }
 
+/* Words, not icons with words: there are few enough to read. */
 .link {
   display: flex;
   align-items: center;
-  min-block-size: var(--control-height);
-  border-radius: var(--radius-md);
+  justify-content: center;
   color: var(--text-muted);
-  font-weight: 500;
+  font-weight: 600;
   text-decoration: none;
-}
-
-.link svg {
-  flex: none;
+  white-space: nowrap;
 }
 
 .link:hover {
-  background: var(--surface-hover);
   color: var(--text);
 }
 
 .link[data-current="true"] {
-  color: var(--focus);
+  color: var(--text);
 }
 
 .link:focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.brand > svg {
-  flex: none;
+  outline-offset: -2px;
 }
 
 /* Phones: a bottom bar that does not cover the focused element, because
@@ -52,13 +44,9 @@
        photo tiles and sticky month headings painted over the bar — and
        below dialogs (20). */
     z-index: 15;
-    border-block-start: 1px solid var(--border);
-    background: var(--surface);
+    border-block-start: var(--rule);
+    background: var(--background);
     padding-block-end: env(safe-area-inset-bottom, 0);
-  }
-
-  .list {
-    padding: var(--space-2) var(--space-1);
   }
 
   .item {
@@ -66,102 +54,77 @@
     min-inline-size: 0;
   }
 
-  .item[data-shown="sidebar"] {
+  .item[data-shown="top"] {
     display: none;
   }
 
   .link {
-    flex-direction: column;
-    gap: 1px;
-    justify-content: center;
-    font-size: var(--text-xs);
+    min-block-size: 3.5rem;
   }
 
-  .link svg {
-    font-size: var(--text-lg);
+  .link[data-current="true"] {
+    box-shadow: inset 0 5px var(--text);
   }
 }
 
-/* Wider: a sidebar that stays put while the page scrolls. */
 @media (min-width: 48rem) {
   .frame {
-    position: sticky;
-    inset-block-start: 0;
     display: flex;
-    flex-direction: column;
-    /* Fixed, not a flex basis the page can squeeze: a wide photo grid or
-       file table used to shrink the sidebar, so it changed width from
-       page to page. */
-    flex: 0 0 14.5rem;
-    block-size: 100dvh;
-    inline-size: 14.5rem;
-    border-inline-end: 1px solid var(--border);
-    background: var(--surface);
+    flex: 0 1 auto;
+    gap: var(--space-6);
+    min-inline-size: 0;
   }
 
   .brand {
     display: flex;
     gap: var(--space-3);
     align-items: center;
-    /* As tall as the search bar beside it, so the two line up. */
-    min-block-size: 4rem;
-    padding: 0 var(--space-5);
-  }
-
-  .brandWords {
-    display: flex;
-    flex-direction: column;
-    min-inline-size: 0;
-    line-height: 1.3;
-  }
-
-  .brandName {
-    font-size: var(--text-body);
-    font-weight: 650;
-    letter-spacing: -0.01em;
-  }
-
-  .brandLibrary {
-    overflow: hidden;
-    color: var(--text-muted);
-    font-size: var(--text-xs);
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .nav {
-    flex: 1 1 auto;
-    min-block-size: 0;
-    overflow-y: auto;
+  .brandName {
+    font-size: var(--text-lg);
+    font-stretch: 112%;
+    font-weight: 800;
+    letter-spacing: -0.01em;
   }
 
-  .list {
-    flex-direction: column;
-    gap: 2px;
-    min-block-size: 100%;
-    padding: var(--space-3);
+  /* Whose photos these are, where there is room to say so. */
+  .brandLibrary {
+    display: none;
+    max-inline-size: 14rem;
+    overflow: hidden;
+    color: var(--text-muted);
+    text-overflow: ellipsis;
   }
 
-  .item[data-shown="bar"] {
+  .nav,
+  .list,
+  .item {
+    display: flex;
+  }
+
+  .item[data-shown="bottom"] {
     display: none;
   }
 
-  .item[data-group="library"] {
-    margin-block-start: var(--space-3);
-    padding-block-start: var(--space-3);
-    border-block-start: 1px solid var(--border);
-  }
-
-  .item[data-group="end"] {
-    margin-block-start: auto;
-  }
-
   .link {
-    gap: var(--space-4);
-    padding: 0 var(--space-4);
+    padding-inline: var(--space-3);
   }
 
   .link[data-current="true"] {
-    background: var(--surface-selected);
+    box-shadow: inset 0 -5px var(--text);
+  }
+}
+
+@media (min-width: 64rem) {
+  .link {
+    padding-inline: var(--space-4);
+  }
+}
+
+@media (min-width: 80rem) {
+  .brandLibrary {
+    display: block;
   }
 }

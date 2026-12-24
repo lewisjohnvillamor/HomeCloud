@@ -420,3 +420,18 @@ fn a_photo_with_only_half_a_coordinate_has_no_location() {
     assert_eq!(metadata.longitude, None);
     assert_eq!(metadata.latitude, None);
 }
+
+#[test]
+fn a_picture_taken_sideways_is_as_tall_as_it_looks() {
+    let upright = jpeg_with_pixels_and_exif(64, 32, 1);
+    let sideways = jpeg_with_pixels_and_exif(64, 32, 6);
+
+    assert_eq!(homecloud_media::picture_size(&upright), Some((64, 32)));
+    assert_eq!(homecloud_media::picture_size(&sideways), Some((32, 64)));
+}
+
+#[test]
+fn a_file_that_is_not_a_picture_has_no_size() {
+    assert_eq!(homecloud_media::picture_size(b"not a picture"), None);
+    assert_eq!(homecloud_media::picture_size(&[]), None);
+}

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
 import { Hidden } from "@/components/ui/visually-hidden";
+import { film } from "@/components/film/film";
 import { PhotoTile } from "@/components/photos/photo-tile";
 import { Viewer } from "@/components/viewer/viewer";
 import { fetchMemories, hideMemory } from "@/lib/api/endpoints";
@@ -14,8 +15,8 @@ import type { MemoryGroup } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import styles from "./memories.module.css";
 
-/** Enough to fill the wall; opening one goes on through the rest. */
-const SHOWN = 9;
+/** About two full lines; opening one goes on through the rest. */
+const SHOWN = 8;
 
 /**
  * Memories on the home screen.
@@ -71,7 +72,6 @@ export function MemoriesSection({ library }: { library: string }) {
   if (state.data.length === 0) {
     return (
       <EmptyState
-        icon="photos"
         title="No memories yet"
         description="Memories appear as photos build up — what you took on this day in other years, and trips away from home. You can bring back anything you have hidden under Settings, Library."
       />
@@ -101,11 +101,12 @@ export function MemoriesSection({ library }: { library: string }) {
             ) : null}
           </div>
 
-          <ul className={styles.wall}>
-            {memory.items.slice(0, SHOWN).map((item) => (
+          <ul className={film.strip}>
+            {memory.items.slice(0, SHOWN).map((item, index) => (
               <PhotoTile
                 key={item.id}
                 photo={item}
+                number={index + 1}
                 onOpen={(opened) => setViewing({ memory: memory.key, item: opened.id })}
               />
             ))}

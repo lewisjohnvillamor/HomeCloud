@@ -424,3 +424,78 @@ async fn where_a_photo_was_taken_is_never_in_a_share() {
         public.text()
     );
 }
+
+fn picture(width: u32, height: u32) -> Vec<u8> {
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(width, height)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .expect("encode");
+    png.into_inner()
+}
+
+/// The photo pages lay pictures out by their shape before any arrive.
+#[tokio::test]
+async fn a_picture_says_how_large_it_is() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let library = signed_in_library(&app).await;
+
+    let uploaded = app.upload(&library, "wide.png", &picture(60, 40)).await;
+    assert_eq!(uploaded.json()["width"], 60, "{}", uploaded.text());
+    assert_eq!(uploaded.json()["height"], 40);
+
+    app.put_on_disk("broken.png", b"not a picture");
+    app.scan(&library).await;
+    let photos = app
+        .get(&format!("/api/v1/libraries/{library}/photos"))
+        .await
+        .json();
+    let broken = photos
+        .as_array()
+        .expect("photos")
+        .iter()
+        .find(|photo| photo["name"] == "broken.png")
+        .expect("listed all the same");
+    assert!(broken.get("width").is_none(), "{broken}");
+
+    app.cleanup().await;
+}
+
+/// Libraries catalogued before sizes were kept get them from the next
+/// scan, without what was already known being read or written again.
+#[tokio::test]
+async fn a_photo_read_before_sizes_were_kept_gains_one() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let library = signed_in_library(&app).await;
+    app.put_on_disk("old.png", &picture(30, 50));
+    app.scan(&library).await;
+    sqlx::query(
+        "UPDATE items SET picture_width = NULL, picture_height = NULL,
+                          camera = 'answer from the first read'",
+    )
+    .execute(&app.db.pool)
+    .await
+    .expect("as it was before");
+
+    app.scan(&library).await;
+
+    let row: (Option<i32>, Option<i32>, Option<String>) = sqlx::query_as(
+        "SELECT picture_width, picture_height, camera FROM items WHERE name = 'old.png'",
+    )
+    .fetch_one(&app.db.pool)
+    .await
+    .expect("row");
+    assert_eq!(
+        row,
+        (
+            Some(30),
+            Some(50),
+            Some("answer from the first read".to_owned())
+        )
+    );
+
+    app.cleanup().await;
+}

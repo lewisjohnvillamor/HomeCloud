@@ -10,10 +10,8 @@
    warning, and the palette has no colour to spare for it. */
 .truth {
   margin: 0;
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
+  padding-inline-start: var(--space-4);
+  border-inline-start: 5px solid var(--text);
   color: var(--text-muted);
   font-size: var(--text-md);
   line-height: 1.5;
@@ -27,8 +25,8 @@
 
 .deviceName {
   margin: 0;
-  font-size: var(--text-body);
-  font-weight: 600;
+  font-size: var(--text-lg);
+  font-weight: 750;
 }
 
 .facts {
@@ -71,7 +69,6 @@
   min-block-size: var(--control-height);
   padding: var(--space-4) var(--space-5);
   border: 1px solid var(--focus);
-  border-radius: var(--radius-md);
   background: var(--focus);
   color: var(--on-focus);
   cursor: pointer;
@@ -134,8 +131,8 @@
   min-inline-size: 0;
   min-block-size: var(--control-height);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  border: 1.5px solid var(--text);
+  border-radius: 0;
   background: var(--background);
   color: var(--text);
   font: inherit;

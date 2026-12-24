@@ -11,6 +11,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
 import { toast } from "@/components/ui/toast";
 import { Hidden } from "@/components/ui/visually-hidden";
+import { FilePreview } from "@/components/files/file-preview";
+import { FolderTree } from "@/components/files/folder-tree";
 import { FolderPicker } from "@/components/files/folder-picker";
 import { TransferTray, type Transfer } from "@/components/files/transfer-tray";
 import { VersionDialog } from "@/components/files/version-dialog";
@@ -31,6 +33,7 @@ import { sendFile } from "@/lib/api/send-file";
 import type { ApiProblem } from "@/lib/api/problem";
 import type { Browse, Item } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
+import { useMedia } from "@/lib/hooks/use-media";
 import { formatBytes, formatDate, joinPath, parentOf } from "@/lib/format";
 import styles from "./file-browser.module.css";
 
@@ -45,6 +48,12 @@ export type FileBrowserProps = {
 type SortKey = "name" | "size" | "modified";
 type Sort = { key: SortKey; descending: boolean };
 type Layout = "list" | "grid";
+
+/** Room for the folders beside the files. */
+const TWO_ACROSS = "(min-width: 64rem)";
+
+/** Room for the folders, the files, and the one being looked at. */
+const THREE_ACROSS = "(min-width: 90rem)";
 
 const LAYOUT_KEY = "homecloud.files.layout";
 
@@ -98,6 +107,10 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const uploadInput = useRef<HTMLInputElement>(null);
   const [viewing, setViewing] = useState<string | null>(null);
+  // The file in the pane beside the list, where there is one.
+  const beside = useMedia(THREE_ACROSS);
+  const folders = useMedia(TWO_ACROSS);
+  const [looking, setLooking] = useState<string | null>(null);
   const [placing, setPlacing] = useState<{ how: "move" | "copy"; items: Item[] } | null>(null);
   const [dropping, setDropping] = useState(false);
   const [sort, setSort] = useState<Sort>({ key: "name", descending: false });
@@ -121,9 +134,21 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
   );
   const { state, reload } = useAsyncData<Browse>(load);
   const listed = state.phase === "ready" ? state.data.items : null;
+  // For a moment after going into a folder, what is held is still what was
+  // in the last one. The tree must not take that for what is in this one.
+  const current =
+    state.phase === "ready" && (state.data.folder?.path ?? "") === path ? listed : null;
   const items = useMemo(() => sorted(listed ?? [], sort), [listed, sort]);
   const files = useMemo(() => items.filter((item) => item.kind === "file"), [items]);
   const chosen = ticked.path === path ? items.filter((item) => ticked.ids.has(item.id)) : [];
+
+  const shown = beside ? (files.find((item) => item.id === looking) ?? null) : null;
+
+  /** Looks at it beside the list first, where there is room; then opens it. */
+  function onOpen(item: Item) {
+    if (beside && looking !== item.id) setLooking(item.id);
+    else setViewing(item.id);
+  }
 
   function tick(ids: Iterable<string>) {
     setTicked({ path, ids: new Set(ids) });
@@ -426,7 +451,7 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
         {inside}
       </button>
     ) : (
-      <button type="button" className={styles.name} onClick={() => setViewing(item.id)}>
+      <button type="button" className={styles.name} onClick={() => onOpen(item)}>
         <Hidden>Open </Hidden>
         {inside}
       </button>
@@ -466,241 +491,292 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
   }
 
   return (
-    <div>
-      {crumbs.length > 0 ? (
-        <nav className={styles.breadcrumb} aria-label="Folder path">
-          <ol className={styles.breadcrumbList}>
-            <li>
-              <button type="button" className={styles.crumbButton} onClick={() => onNavigate("")}>
-                Files
-              </button>
-            </li>
-            {crumbs.map((crumb, index) => (
-              <li key={index}>
-                <Icon name="next" />
-                {index === crumbs.length - 1 ? (
-                  <span className={styles.current} aria-current="page">
-                    {crumb}
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className={styles.crumbButton}
-                    onClick={() => onNavigate(crumbs.slice(0, index + 1).join("/"))}
-                  >
-                    {crumb}
-                  </button>
-                )}
-              </li>
-            ))}
-          </ol>
-        </nav>
-      ) : null}
-
-      <PageHeader title={crumbs.at(-1) ?? "Files"}>
-        {canChange ? (
-          <>
-            <Button onClick={() => void onNewFolder()} disabled={Boolean(busy)}>
-              <Icon name="folder-new" />
-              New folder
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => uploadInput.current?.click()}
-              disabled={Boolean(busy) || uploading}
-            >
-              <Icon name="upload" />
-              Upload files
-            </Button>
-            <input
-              ref={uploadInput}
-              className={styles.fileInput}
-              type="file"
-              multiple
-              aria-label="Choose files to upload"
-              // The visible button beside it opens this; as a tab stop of its own it
-              // was an invisible one, where focus seemed to vanish for a key press.
-              tabIndex={-1}
-              onChange={(event) => void onUpload(event.target.files)}
-            />
-          </>
+    <div className={styles.across}>
+      <div className={styles.folders}>
+        {folders ? (
+          <FolderTree library={library} path={path} listing={current} onNavigate={onNavigate} />
         ) : null}
-      </PageHeader>
-
-      <TransferTray transfers={transfers} onDismiss={() => setTransfers([])} />
-
-      {problem ? <ErrorState title="That did not work" description={problem.detail} /> : null}
-
-      {state.phase === "loading" ? <PendingState label="Loading files…" /> : null}
-      {state.phase === "failed" ? (
-        <ErrorState
-          title="These files could not be loaded"
-          description={state.problem.detail}
-          actionLabel="Try again"
-          onAction={() => void reload({ showPending: true })}
-        />
-      ) : null}
-
-      {state.phase === "ready" && items.length === 0 ? (
-        <EmptyState
-          icon="folder"
-          title="This folder is empty"
-          description={
-            canChange
-              ? "Drop files anywhere on this page, or choose Upload files."
-              : "Nothing has been added here yet."
-          }
-        />
-      ) : null}
-
-      {items.length > 0 ? (
-        <>
-          <div className={styles.bar} data-selecting={chosen.length > 0 ? "true" : undefined}>
-            {chosen.length > 0 ? (
-              <div className={styles.selection} role="group" aria-label="Selected items">
-                <Button variant="quiet" onClick={() => tick([])}>
-                  <Icon name="close" />
-                  <Hidden>Clear selection: </Hidden>
-                  {chosen.length} selected
-                </Button>
-                <Button
-                  variant="quiet"
-                  disabled={Boolean(busy)}
-                  onClick={() => setPlacing({ how: "move", items: chosen })}
-                >
-                  <Icon name="move" />
-                  Move
-                </Button>
-                <Button
-                  variant="quiet"
-                  disabled={Boolean(busy)}
-                  onClick={() => void onTrash(chosen)}
-                >
-                  <Icon name="trash" />
-                  Delete
-                </Button>
-              </div>
-            ) : (
-              <p className={styles.count}>
-                {busy ? `${busy}…` : `${items.length} item${items.length === 1 ? "" : "s"}`}
-              </p>
-            )}
-            <div className={segmented.group} role="group" aria-label="Layout">
-              {(["list", "grid"] as const).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  className={segmented.option}
-                  aria-pressed={layout === option}
-                  aria-label={option === "list" ? "List" : "Grid"}
-                  title={option === "list" ? "List" : "Grid"}
-                  onClick={() => onLayout(option)}
-                >
-                  <Icon name={option} />
+      </div>
+      <div className={styles.here}>
+        {crumbs.length > 0 ? (
+          <nav className={styles.breadcrumb} aria-label="Folder path">
+            <ol className={styles.breadcrumbList}>
+              <li>
+                <button type="button" className={styles.crumbButton} onClick={() => onNavigate("")}>
+                  Files
                 </button>
-              ))}
-            </div>
-          </div>
-
-          {layout === "grid" ? (
-            <ul className={styles.grid}>
-              {items.map((item) => (
-                <li
-                  key={item.id}
-                  className={styles.card}
-                  data-ticked={chosen.includes(item) ? "true" : undefined}
-                >
-                  {name(item, "large")}
-                  {canChange ? (
-                    <div className={styles.cardTools}>
-                      {tickBox(item)}
-                      <ActionMenu
-                        name={item.name}
-                        actions={rowActions(item).map((action) => ({
-                          ...action,
-                          narrowOnly: false,
-                        }))}
-                      />
-                    </div>
-                  ) : null}
+              </li>
+              {crumbs.map((crumb, index) => (
+                <li key={index}>
+                  <Icon name="next" />
+                  {index === crumbs.length - 1 ? (
+                    <span className={styles.current} aria-current="page">
+                      {crumb}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.crumbButton}
+                      onClick={() => onNavigate(crumbs.slice(0, index + 1).join("/"))}
+                    >
+                      {crumb}
+                    </button>
+                  )}
                 </li>
               ))}
-            </ul>
-          ) : (
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  {canChange ? (
-                    <th scope="col" className={styles.tickCell}>
-                      <input
-                        type="checkbox"
-                        className={styles.tick}
-                        aria-label="Select everything"
-                        checked={allTicked}
-                        ref={(box) => {
-                          if (box) box.indeterminate = chosen.length > 0 && !allTicked;
-                        }}
-                        onChange={() => tick(allTicked ? [] : items.map((item) => item.id))}
-                      />
-                    </th>
-                  ) : null}
-                  {column("name", "Name")}
-                  {column("size", "Size", styles.hideNarrow)}
-                  {column("modified", "Modified", styles.hideNarrow)}
-                  <th scope="col">
-                    <Hidden>Actions</Hidden>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item) => (
-                  <tr key={item.id} data-ticked={chosen.includes(item) ? "true" : undefined}>
-                    {canChange ? <td className={styles.tickCell}>{tickBox(item)}</td> : null}
-                    <td className={styles.nameCell}>{name(item, "small")}</td>
-                    <td className={`${styles.numeric} ${styles.hideNarrow}`}>
-                      {item.kind === "folder" ? "—" : formatBytes(item.sizeBytes)}
-                    </td>
-                    <td className={`${styles.numeric} ${styles.hideNarrow}`}>
-                      <time dateTime={item.modifiedAt ?? undefined}>
-                        {formatDate(item.modifiedAt)}
-                      </time>
-                    </td>
-                    <td>
-                      <div className={styles.rowActions}>
-                        {item.kind === "file" ? (
-                          <a
-                            className={`${buttonStyles.button} ${buttonStyles.quiet} ${styles.tool}`}
-                            href={contentUrl(item.id)}
-                            download={item.name}
-                            title="Download"
-                          >
-                            <Icon name="download" />
-                            <Hidden>Download {item.name}</Hidden>
-                          </a>
-                        ) : null}
-                        {canChange ? (
-                          <>
-                            <Button
-                              variant="quiet"
-                              className={`${styles.tool} ${styles.wideOnly}`}
-                              title="Share"
-                              onClick={() => setSharing(item)}
-                            >
-                              <Icon name="share" />
-                              <Hidden>Share {item.name}</Hidden>
-                            </Button>
-                            <ActionMenu name={item.name} actions={rowActions(item)} />
-                          </>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
+            </ol>
+          </nav>
+        ) : null}
+
+        <PageHeader title={crumbs.at(-1) ?? "Files"}>
+          {canChange ? (
+            <>
+              <Button onClick={() => void onNewFolder()} disabled={Boolean(busy)}>
+                <Icon name="folder-new" />
+                New folder
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => uploadInput.current?.click()}
+                disabled={Boolean(busy) || uploading}
+              >
+                <Icon name="upload" />
+                Upload files
+              </Button>
+              <input
+                ref={uploadInput}
+                className={styles.fileInput}
+                type="file"
+                multiple
+                aria-label="Choose files to upload"
+                // The visible button beside it opens this; as a tab stop of its own it
+                // was an invisible one, where focus seemed to vanish for a key press.
+                tabIndex={-1}
+                onChange={(event) => void onUpload(event.target.files)}
+              />
+            </>
+          ) : null}
+        </PageHeader>
+
+        <TransferTray transfers={transfers} onDismiss={() => setTransfers([])} />
+
+        {problem ? <ErrorState title="That did not work" description={problem.detail} /> : null}
+
+        {state.phase === "loading" ? <PendingState label="Loading files…" /> : null}
+        {state.phase === "failed" ? (
+          <ErrorState
+            title="These files could not be loaded"
+            description={state.problem.detail}
+            actionLabel="Try again"
+            onAction={() => void reload({ showPending: true })}
+          />
+        ) : null}
+
+        {state.phase === "ready" && items.length === 0 ? (
+          <EmptyState
+            title="This folder is empty"
+            description={
+              canChange
+                ? "Drop files anywhere on this page, or choose Upload files."
+                : "Nothing has been added here yet."
+            }
+          />
+        ) : null}
+
+        {items.length > 0 ? (
+          <>
+            <div className={styles.bar} data-selecting={chosen.length > 0 ? "true" : undefined}>
+              {chosen.length > 0 ? (
+                <div className={styles.selection} role="group" aria-label="Selected items">
+                  <Button variant="quiet" onClick={() => tick([])}>
+                    <Icon name="close" />
+                    <Hidden>Clear selection: </Hidden>
+                    {chosen.length} selected
+                  </Button>
+                  <Button
+                    variant="quiet"
+                    disabled={Boolean(busy)}
+                    onClick={() => setPlacing({ how: "move", items: chosen })}
+                  >
+                    <Icon name="move" />
+                    Move
+                  </Button>
+                  <Button
+                    variant="quiet"
+                    disabled={Boolean(busy)}
+                    onClick={() => void onTrash(chosen)}
+                  >
+                    <Icon name="trash" />
+                    Delete
+                  </Button>
+                </div>
+              ) : (
+                <p className={styles.count}>
+                  {busy ? `${busy}…` : `${items.length} item${items.length === 1 ? "" : "s"}`}
+                </p>
+              )}
+              <div className={segmented.group} role="group" aria-label="Layout">
+                {(["list", "grid"] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    className={segmented.option}
+                    aria-pressed={layout === option}
+                    aria-label={option === "list" ? "List" : "Grid"}
+                    title={option === "list" ? "List" : "Grid"}
+                    onClick={() => onLayout(option)}
+                  >
+                    <Icon name={option} />
+                  </button>
                 ))}
-              </tbody>
-            </table>
-          )}
-        </>
-      ) : null}
+              </div>
+            </div>
+
+            {layout === "grid" ? (
+              <ul className={styles.grid}>
+                {items.map((item) => (
+                  <li
+                    key={item.id}
+                    className={styles.card}
+                    data-ticked={chosen.includes(item) ? "true" : undefined}
+                    data-looking={item === shown ? "true" : undefined}
+                  >
+                    {name(item, "large")}
+                    {canChange ? (
+                      <div className={styles.cardTools}>
+                        {tickBox(item)}
+                        <ActionMenu
+                          name={item.name}
+                          actions={rowActions(item).map((action) => ({
+                            ...action,
+                            narrowOnly: false,
+                          }))}
+                        />
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    {canChange ? (
+                      <th scope="col" className={styles.tickCell}>
+                        <input
+                          type="checkbox"
+                          className={styles.tick}
+                          aria-label="Select everything"
+                          checked={allTicked}
+                          ref={(box) => {
+                            if (box) box.indeterminate = chosen.length > 0 && !allTicked;
+                          }}
+                          onChange={() => tick(allTicked ? [] : items.map((item) => item.id))}
+                        />
+                      </th>
+                    ) : null}
+                    {column("name", "Name")}
+                    {column("size", "Size", styles.hideNarrow)}
+                    {column("modified", "Modified", styles.hideNarrow)}
+                    <th scope="col">
+                      <Hidden>Actions</Hidden>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {items.map((item) => (
+                    <tr
+                      key={item.id}
+                      data-ticked={chosen.includes(item) ? "true" : undefined}
+                      data-looking={item === shown ? "true" : undefined}
+                    >
+                      {canChange ? <td className={styles.tickCell}>{tickBox(item)}</td> : null}
+                      <td className={styles.nameCell}>{name(item, "small")}</td>
+                      <td className={`${styles.numeric} ${styles.hideNarrow}`}>
+                        {item.kind === "folder" ? "—" : formatBytes(item.sizeBytes)}
+                      </td>
+                      <td className={`${styles.numeric} ${styles.hideNarrow}`}>
+                        <time dateTime={item.modifiedAt ?? undefined}>
+                          {formatDate(item.modifiedAt)}
+                        </time>
+                      </td>
+                      <td>
+                        <div className={styles.rowActions}>
+                          {item.kind === "file" ? (
+                            <a
+                              className={`${buttonStyles.button} ${buttonStyles.quiet} ${styles.tool}`}
+                              href={contentUrl(item.id)}
+                              download={item.name}
+                              title="Download"
+                            >
+                              <Icon name="download" />
+                              <Hidden>Download {item.name}</Hidden>
+                            </a>
+                          ) : null}
+                          {canChange ? (
+                            <>
+                              <Button
+                                variant="quiet"
+                                className={`${styles.tool} ${styles.wideOnly}`}
+                                title="Share"
+                                onClick={() => setSharing(item)}
+                              >
+                                <Icon name="share" />
+                                <Hidden>Share {item.name}</Hidden>
+                              </Button>
+                              <ActionMenu name={item.name} actions={rowActions(item)} />
+                            </>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </>
+        ) : null}
+
+      </div>
+      <div className={styles.beside}>
+        <FilePreview item={shown}>
+          {shown ? (
+            <>
+              <Button variant="primary" onClick={() => setViewing(shown.id)}>
+                <Icon name="open" />
+                Open
+              </Button>
+              <a
+                className={`${buttonStyles.button} ${buttonStyles.quiet}`}
+                href={contentUrl(shown.id)}
+                download={shown.name}
+              >
+                <Icon name="download" />
+                Download
+              </a>
+              {canChange ? (
+                <>
+                  <Button variant="quiet" onClick={() => setSharing(shown)}>
+                    <Icon name="share" />
+                    Share
+                  </Button>
+                  <Button
+                    variant="quiet"
+                    onClick={() => setPlacing({ how: "move", items: [shown] })}
+                  >
+                    <Icon name="move" />
+                    Move
+                  </Button>
+                  <Button variant="quiet" onClick={() => void onTrash([shown])}>
+                    <Icon name="trash" />
+                    Delete
+                  </Button>
+                </>
+              ) : null}
+            </>
+          ) : null}
+        </FilePreview>
+      </div>
 
       {dropping ? (
         <div className={styles.dropping}>

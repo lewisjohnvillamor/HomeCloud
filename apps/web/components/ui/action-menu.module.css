@@ -7,7 +7,6 @@
   min-inline-size: 11rem;
   padding: var(--space-1);
   border: 0;
-  border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow-overlay);
@@ -21,7 +20,6 @@
   min-block-size: var(--control-height-compact);
   padding: 0 var(--space-4);
   border: none;
-  border-radius: var(--radius-sm);
   background: none;
   color: inherit;
   font: inherit;

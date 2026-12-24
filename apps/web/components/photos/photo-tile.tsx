@@ -1,5 +1,7 @@
 "use client";
 
+import { film, frameStyle, isWide } from "@/components/film/film";
+import { Ring } from "@/components/film/ring";
 import { Icon } from "@/components/ui/icon";
 import type { Item } from "@/lib/api/types";
 import { contentUrl, thumbnailUrl } from "@/lib/api/endpoints";
@@ -24,8 +26,16 @@ export function details(photo: Item): string {
   return parts.join(" · ");
 }
 
+/** The day, short enough for the edge of the film. */
+function shortDay(photo: Item): string | null {
+  const date = new Date(photo.takenAt ?? photo.modifiedAt ?? Number.NaN);
+  return Number.isNaN(date.getTime())
+    ? null
+    : date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
 /**
- * One picture in a grid.
+ * One frame on a strip of film.
  *
  * Two modes, because a photo grid is used two ways: normally a tile is a
  * link that opens it, and while a selection is being made it
@@ -34,6 +44,7 @@ export function details(photo: Item): string {
  */
 export function PhotoTile({
   photo,
+  number,
   selecting,
   selected,
   favorite,
@@ -43,6 +54,8 @@ export function PhotoTile({
   action,
 }: {
   photo: Item;
+  /** Which frame it is, counting along the strip. */
+  number: number;
   selecting?: boolean;
   selected?: boolean;
   favorite?: boolean;
@@ -79,7 +92,12 @@ export function PhotoTile({
   );
 
   return (
-    <li className={styles.cell}>
+    <li className={`${film.frame} ${styles.cell}`} style={frameStyle(photo)}>
+      <span className={film.edge} aria-hidden="true">
+        <span>{number}</span>
+        {isWide(photo) ? <span>{shortDay(photo)}</span> : null}
+      </span>
+      {favorite ? <Ring /> : null}
       {selecting ? (
         <button
           type="button"

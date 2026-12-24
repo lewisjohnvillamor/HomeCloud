@@ -18,6 +18,11 @@ use time::OffsetDateTime;
 /// Photos read in one pass.
 const MAX_PHOTOS_PER_PASS: i64 = 500;
 
+/// Read from a photo whose date and camera are already known and only
+/// its size is not: enough to reach past a camera's embedded preview,
+/// and little enough to go through a large library's back catalogue.
+const SIZE_HEADER_BYTES: usize = 256 * 1024;
+
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct MetadataSummary {
     /// Files that turned out to have something to say.
@@ -32,6 +37,8 @@ struct Pending {
     item: ItemId,
     path: String,
     source: Source,
+    /// Everything but the picture's size has been read already.
+    only_size: bool,
 }
 
 /// The version of a file a header was read from.
@@ -77,10 +84,12 @@ pub async fn describe_after(
 
         // Only the header: metadata lives at the front of the file, and
         // a 60 MB raw file should not be read whole to find a date.
-        let source = match storage
-            .read_bounded_prefix(&path, exif::MAX_HEADER_BYTES as u64)
-            .await
-        {
+        let enough = if photo.only_size {
+            SIZE_HEADER_BYTES
+        } else {
+            exif::MAX_HEADER_BYTES
+        };
+        let source = match storage.read_bounded_prefix(&path, enough as u64).await {
             Ok(source) => source,
             Err(error) => {
                 tracing::debug!(error = %error, "a photo could not be read for its metadata");
@@ -88,10 +97,17 @@ pub async fn describe_after(
             }
         };
 
-        let Ok(metadata) = tokio::task::spawn_blocking(move || exif::read(&source)).await else {
+        let Ok((metadata, size)) = tokio::task::spawn_blocking(move || read(&source)).await else {
             tracing::warn!("the metadata task failed");
             continue;
         };
+
+        if photo.only_size {
+            if let Err(error) = record_size(pool, photo.item, size).await {
+                tracing::warn!(error = %error, "could not store a photo's size");
+            }
+            continue;
+        }
 
         if metadata.is_empty() {
             summary.silent += 1;
@@ -99,7 +115,7 @@ pub async fn describe_after(
             summary.described += 1;
         }
 
-        if let Err(error) = record(pool, photo.item, photo.source, &metadata).await {
+        if let Err(error) = record(pool, photo.item, photo.source, &metadata, size).await {
             tracing::warn!(error = %error, "could not store a photo's metadata");
         }
     }
@@ -137,7 +153,7 @@ pub async fn describe_one(
         return item;
     };
 
-    let Ok(metadata) = tokio::task::spawn_blocking(move || exif::read(&source)).await else {
+    let Ok((metadata, size)) = tokio::task::spawn_blocking(move || read(&source)).await else {
         return item;
     };
 
@@ -145,7 +161,7 @@ pub async fn describe_one(
         size_bytes: item.size_bytes,
         modified_at: item.modified_at,
     };
-    if let Err(error) = record(pool, item.id, source, &metadata).await {
+    if let Err(error) = record(pool, item.id, source, &metadata, size).await {
         tracing::warn!(error = %error, "could not store an uploaded photo's metadata");
         return item;
     }
@@ -154,8 +170,17 @@ pub async fn describe_one(
     item.camera = metadata.camera;
     item.latitude = metadata.latitude;
     item.longitude = metadata.longitude;
+    item.picture_size = size;
 
     item
+}
+
+/// Everything a header says, and how large the picture is.
+fn read(header: &[u8]) -> (exif::PhotoMetadata, Option<(i32, i32)>) {
+    let size = homecloud_media::picture_size(header)
+        .and_then(|(width, height)| Some((width.try_into().ok()?, height.try_into().ok()?)));
+
+    (exif::read(header), size)
 }
 
 /// Photos that have never been read, or that changed since they were.
@@ -174,41 +199,44 @@ async fn pending(
     // Changed means the file is not the one the header was read from.
     // Not `photo_metadata_at < indexed_at`: `indexed_at` says when the
     // row was recorded, not that the picture is a different one.
-    let rows: Vec<(uuid::Uuid, String, i64, Option<OffsetDateTime>)> = sqlx::query_as(&format!(
-        "SELECT id, relative_path, size_bytes, modified_at FROM items
+    const CHANGED: &str = "(photo_metadata_at IS NULL
+                OR photo_metadata_size IS DISTINCT FROM size_bytes
+                OR photo_metadata_modified IS DISTINCT FROM modified_at)";
+    let rows: Vec<(uuid::Uuid, String, i64, Option<OffsetDateTime>, bool)> =
+        sqlx::query_as(&format!(
+            "SELECT id, relative_path, size_bytes, modified_at, NOT {CHANGED} FROM items
          WHERE library_id = $1
            AND ($3::uuid IS NULL OR id > $3)
            AND kind = 'file'
            AND content_type LIKE 'image/%'
            AND trashed_at IS NULL
            AND missing_since IS NULL
-           AND (photo_metadata_at IS NULL
-                OR photo_metadata_size IS DISTINCT FROM size_bytes
-                OR photo_metadata_modified IS DISTINCT FROM modified_at)
+           AND ({CHANGED} OR picture_width IS NULL)
          ORDER BY {}
          LIMIT $2",
-        if after.is_some() {
-            "id"
-        } else {
-            "indexed_at DESC"
-        }
-    ))
-    .bind(library.as_uuid())
-    .bind(limit)
-    .bind(after)
-    .persistent(false)
-    .fetch_all(pool)
-    .await?;
+            if after.is_some() {
+                "id"
+            } else {
+                "indexed_at DESC"
+            }
+        ))
+        .bind(library.as_uuid())
+        .bind(limit)
+        .bind(after)
+        .persistent(false)
+        .fetch_all(pool)
+        .await?;
 
     Ok(rows
         .into_iter()
-        .map(|(id, path, size_bytes, modified_at)| Pending {
+        .map(|(id, path, size_bytes, modified_at, only_size)| Pending {
             item: ItemId::from_uuid(id),
             path,
             source: Source {
                 size_bytes,
                 modified_at,
             },
+            only_size,
         })
         .collect())
 }
@@ -222,12 +250,14 @@ async fn record(
     item: ItemId,
     source: Source,
     metadata: &exif::PhotoMetadata,
+    size: Option<(i32, i32)>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE items
          SET taken_at = $2, camera = $3, photo_metadata_at = $4,
              latitude = $5, longitude = $6,
-             photo_metadata_size = $7, photo_metadata_modified = $8
+             photo_metadata_size = $7, photo_metadata_modified = $8,
+             picture_width = $9, picture_height = $10
          WHERE id = $1",
     )
     .bind(item.as_uuid())
@@ -238,8 +268,27 @@ async fn record(
     .bind(metadata.longitude)
     .bind(source.size_bytes)
     .bind(source.modified_at)
+    .bind(size.map_or(0, |(width, _)| width))
+    .bind(size.map_or(0, |(_, height)| height))
     .execute(pool)
     .await?;
+
+    Ok(())
+}
+
+/// Stores a picture's size alone, or that it could not be told.
+async fn record_size(
+    pool: &PgPool,
+    item: ItemId,
+    size: Option<(i32, i32)>,
+) -> Result<(), sqlx::Error> {
+    let (width, height) = size.unwrap_or((0, 0));
+    sqlx::query("UPDATE items SET picture_width = $2, picture_height = $3 WHERE id = $1")
+        .bind(item.as_uuid())
+        .bind(width)
+        .bind(height)
+        .execute(pool)
+        .await?;
 
     Ok(())
 }

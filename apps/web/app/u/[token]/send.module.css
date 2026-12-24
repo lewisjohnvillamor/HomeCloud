@@ -35,10 +35,8 @@
   flex-direction: column;
   gap: var(--space-4);
   align-items: flex-start;
-  padding: var(--space-6);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
+  padding-block: var(--space-5);
+  border-block: var(--rule);
 }
 
 .allowance {
@@ -68,8 +66,8 @@
 
 .sentTitle {
   margin: 0;
-  font-size: var(--text-body);
-  font-weight: 600;
+  font-size: var(--text-lg);
+  font-weight: 750;
 }
 
 .list {
@@ -77,7 +75,7 @@
   flex-direction: column;
   margin: 0;
   padding: 0;
-  border-block-start: 1px solid var(--border);
+  border-block-start: var(--rule);
   list-style: none;
 }
 

@@ -7,7 +7,7 @@
   gap: var(--space-4);
   align-items: center;
   justify-content: space-between;
-  margin-block-end: var(--space-3);
+  margin-block-end: var(--space-1);
 }
 
 .title {
@@ -16,43 +16,14 @@
   gap: var(--space-3);
   align-items: baseline;
   margin: 0;
-  font-size: var(--text-body);
-  font-weight: 600;
+  font-size: var(--text-xl);
+  font-stretch: 80%;
+  font-weight: 750;
+  line-height: 1.2;
 }
 
 .subtitle {
   color: var(--text-muted);
   font-size: var(--text-md);
   font-weight: 400;
-}
-
-/* The first picture large and two rows beside it. The number of columns
-   is set per width, and what would start a third row is not drawn, so
-   the wall always ends in a straight edge and nothing hidden can be
-   tabbed to. */
-.wall {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.wall > :first-child {
-  grid-area: span 2 / span 2;
-}
-
-.wall > :first-child > a {
-  block-size: 100%;
-}
-
-@media (max-width: 40rem) {
-  .wall {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .wall > :nth-child(n + 6) {
-    display: none;
-  }
 }

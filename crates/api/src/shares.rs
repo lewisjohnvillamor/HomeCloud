@@ -15,7 +15,7 @@ use homecloud_auth::token::{self, Token};
 use homecloud_catalog::repository::{self};
 use homecloud_catalog::Item;
 use homecloud_domain::identity::{ItemId, LibraryId, UserId};
-use homecloud_media::thumbnail::{is_thumbnailable, ThumbnailSize};
+use homecloud_media::thumbnail::ThumbnailSize;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
@@ -956,7 +956,7 @@ pub async fn public_thumbnail(
     let requested = query.item.as_deref().map(parse_item).transpose()?;
     let (_, item) = item_within(state.db(), &capability, requested).await?;
 
-    if !is_thumbnailable(item.content_type.as_deref()) {
+    if !crate::thumbnails::has_picture(&item) {
         return Err(ApiError::bad_request(
             "This item does not have a picture preview.",
         ));

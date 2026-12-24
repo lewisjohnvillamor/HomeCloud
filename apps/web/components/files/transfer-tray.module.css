@@ -1,9 +1,7 @@
 .tray {
   margin-block-end: var(--space-5);
-  padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
+  padding-block: var(--space-4);
+  border-block: var(--rule);
 }
 
 .header {
@@ -16,8 +14,8 @@
 
 .title {
   margin: 0;
-  font-size: var(--text-md);
-  font-weight: 600;
+  font-size: var(--text-lg);
+  font-weight: 750;
 }
 
 .list {
@@ -63,6 +61,7 @@
 .progress {
   inline-size: 8rem;
   block-size: 0.5rem;
+  accent-color: var(--text);
 }
 
 .percent {

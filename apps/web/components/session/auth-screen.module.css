@@ -1,48 +1,61 @@
-/* The first screen anyone sees. Composed rather than dense: this is the
-   one place in the product where the brand does the talking, and the
-   file manager deliberately looks nothing like it. */
+/* The first screen anyone sees: the name as large as the paper takes, a
+   length of blank film, and the form. Side by side where there is room. */
 .screen {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  align-items: center;
-  justify-content: center;
-  min-block-size: min(70dvh, 40rem);
-  padding-block: var(--space-5);
-  text-align: center;
+  display: grid;
+  gap: var(--space-6) var(--space-9);
+  align-content: center;
+  min-block-size: min(80dvh, 44rem);
+  max-inline-size: 68rem;
+  margin-inline: auto;
 }
 
 .lockup {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  align-items: center;
-  max-inline-size: 30rem;
+  gap: var(--space-5);
 }
 
 .name {
   margin: 0;
-  font-size: clamp(1.75rem, 1.2rem + 2vw, 2.5rem);
-  font-weight: 650;
+  font-size: clamp(3.5rem, 2rem + 6vw, 7rem);
+  font-stretch: 76%;
+  font-weight: 800;
+  line-height: 0.85;
   letter-spacing: -0.02em;
 }
 
 .promise {
+  max-inline-size: 26rem;
   margin: 0;
   color: var(--text-muted);
-  font-size: var(--text-lg);
+  font-size: var(--text-xl);
+  line-height: 1.35;
   text-wrap: balance;
 }
 
 .card {
   inline-size: min(100%, 26rem);
-  text-align: start;
 }
 
 .footnote {
   max-inline-size: 30rem;
   margin: 0;
   color: var(--text-muted);
-  font-size: var(--text-md);
-  text-wrap: balance;
+  text-wrap: pretty;
+}
+
+@media (min-width: 60rem) {
+  .screen {
+    grid-template-columns: 1fr 26rem;
+  }
+
+  .card {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+    align-self: center;
+  }
+
+  .lockup {
+    align-self: end;
+  }
 }

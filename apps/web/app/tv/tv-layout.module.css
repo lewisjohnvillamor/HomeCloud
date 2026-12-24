@@ -1,12 +1,13 @@
 /* Fixed dark surface: a television is watched in a dark room, and the
    viewer's light/dark preference is about their phone, not this. */
 .tv {
-  --tv-background: #08090b;
-  --tv-surface: #16181d;
-  --tv-text: #f6f7f9;
-  --tv-muted: #a8b0bd;
-  --tv-focus: #7fa8ff;
-  --tv-focus-ring: rgb(127 168 255 / 25%);
+  --tv-background: #0c0c0c;
+  --tv-surface: #1f1f1d;
+  --tv-text: #f4f2ea;
+  --tv-muted: #b7b3a6;
+  /* The colour of the print along the edge of film. */
+  --tv-focus: #e8dcae;
+  --tv-focus-ring: rgb(232 220 174 / 25%);
   /* Full-screen playback and the photo frame: true black, so the edge
      of the picture is the edge of the screen. */
   --tv-black: #000000;

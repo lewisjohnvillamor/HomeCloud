@@ -25,7 +25,6 @@ button.up {
   margin-block-end: var(--space-5);
   overflow-y: auto;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
 }
 
 .list > p {

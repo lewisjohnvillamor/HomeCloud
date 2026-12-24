@@ -17,6 +17,7 @@ import type { Item } from "@/lib/api/types";
 import type { PublicShare } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { formatBytes, formatDate } from "@/lib/format";
+import { film, frameStyle } from "@/components/film/film";
 import formStyles from "@/components/ui/form.module.css";
 import styles from "./share.module.css";
 
@@ -244,9 +245,16 @@ function AlbumGrid({
   }
 
   return (
-    <ul className={styles.grid}>
-      {items.map((photo) => (
-        <li key={photo.id} className={styles.tile}>
+    <ul className={film.strip}>
+      {items.map((photo, index) => (
+        <li
+          key={photo.id}
+          className={`${film.frame} ${styles.tile}`}
+          style={frameStyle(photo)}
+        >
+          <span className={film.edge} aria-hidden="true">
+            {index + 1}
+          </span>
           <a
             className={styles.tileImageLink}
             href={publicContentUrl(token, photo.id, unlockKey)}

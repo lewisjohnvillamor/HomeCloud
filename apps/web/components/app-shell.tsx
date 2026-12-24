@@ -25,13 +25,15 @@ export function AppShell({
       <a className={styles.skipLink} href="#main-content">
         Skip to content
       </a>
-      {nav ? <PrimaryNav library={library} /> : null}
-      <div className={styles.column}>
-        {nav ? <TopSearch /> : null}
-        <main id="main-content" className={styles.main} tabIndex={-1}>
-          <div className={styles.content}>{children}</div>
-        </main>
-      </div>
+      {nav ? (
+        <div className={styles.top}>
+          <PrimaryNav library={library} />
+          <TopSearch />
+        </div>
+      ) : null}
+      <main id="main-content" className={styles.main} tabIndex={-1}>
+        <div>{children}</div>
+      </main>
     </div>
   );
 }

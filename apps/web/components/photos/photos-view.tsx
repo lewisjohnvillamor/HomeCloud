@@ -29,6 +29,7 @@ import {
 import type { ApiProblem } from "@/lib/api/problem";
 import type { Album, AlbumContents, Item } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
+import { film } from "@/components/film/film";
 import { PhotoGrid } from "./photo-grid";
 import { PhotoTile } from "./photo-tile";
 import { PlacesView } from "./places-view";
@@ -342,7 +343,6 @@ function AlbumsView({
 
       {state.phase !== "ready" ? null : state.data.length === 0 ? (
         <EmptyState
-          icon="photos"
           title="No albums yet"
           description={
             canChange
@@ -560,7 +560,6 @@ function AlbumView({
 
       {items.length === 0 ? (
         <EmptyState
-          icon="photos"
           title="This album is empty"
           description={
             canChange
@@ -569,11 +568,12 @@ function AlbumView({
           }
         />
       ) : (
-        <ul className={styles.grid}>
-          {items.map((photo) => (
+        <ul className={film.strip}>
+          {items.map((photo, index) => (
             <PhotoTile
               key={photo.id}
               photo={photo}
+              number={index + 1}
               favorite={favorites.has(photo.id)}
               onToggleFavorite={onToggleFavorite}
               onOpen={(opened) => setViewing(opened.id)}
@@ -613,7 +613,6 @@ function FavoritesView({
   if (state.data.length === 0) {
     return (
       <EmptyState
-        icon="star"
         title="Nothing starred yet"
         description="Star a photo in the timeline and it appears here. Favorites are yours: other people in this library have their own."
       />
@@ -632,11 +631,12 @@ function FavoritesView({
           onToggleFavorite={onToggleFavorite}
         />
       ) : null}
-      <ul className={styles.grid}>
-        {state.data.map((photo) => (
+      <ul className={film.strip}>
+        {state.data.map((photo, index) => (
           <PhotoTile
             key={photo.id}
             photo={photo}
+            number={index + 1}
             favorite={favorites.has(photo.id)}
             onToggleFavorite={onToggleFavorite}
             onOpen={(opened) => setViewing(opened.id)}

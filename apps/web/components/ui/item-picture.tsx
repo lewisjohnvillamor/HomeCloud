@@ -16,11 +16,14 @@ import styles from "./item-picture.module.css";
 export function ItemPicture({
   item,
   size = "small",
+  whole = false,
   src,
 }: {
   item: Pick<Item, "id" | "name" | "kind" | "contentType" | "isImage" | "isVideo">;
   /** `small` for a row, `large` to fill a tile. */
   size?: "small" | "large";
+  /** All of it, rather than as much as fills the space. */
+  whole?: boolean;
   /** Where its picture is, when not at its usual, signed-in address. */
   src?: string;
 }) {
@@ -29,7 +32,7 @@ export function ItemPicture({
   const [broken, setBroken] = useState(false);
 
   return (
-    <span className={styles.picture} data-size={size} data-kind={item.kind}>
+    <span className={styles.picture} data-size={size} data-kind={item.kind} data-whole={whole || undefined}>
       {(item.isImage || item.isVideo) && !broken ? (
         // The optimizer cannot reach a private, session-protected origin.
         // eslint-disable-next-line @next/next/no-img-element
