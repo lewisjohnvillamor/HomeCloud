@@ -36,6 +36,14 @@ pub const MAX_RESUMABLE_BYTES: u64 = 512 * 1024 * 1024 * 1024;
 /// trips.
 pub const MAX_CHUNK_BYTES: u64 = 64 * 1024 * 1024;
 
+/// The chunk size clients are told to use.
+///
+/// Well under what is accepted, because of what is in between: the web
+/// server passes requests on to this one and keeps only the first 10 MB
+/// of each. Told to send 64 MB at a time, a browser had every upload over
+/// 10 MB cut short, and it stalled.
+const ADVISED_CHUNK_BYTES: u64 = 8 * 1024 * 1024;
+
 /// How long an unfinished upload is kept. Long enough to survive a
 /// laptop being closed overnight, short enough that abandoned bytes do
 /// not sit on the disk forever.
@@ -116,7 +124,7 @@ pub async fn create(
         path: destination.to_string(),
         offset: 0,
         size_bytes: request.size_bytes as i64,
-        max_chunk_bytes: MAX_CHUNK_BYTES,
+        max_chunk_bytes: ADVISED_CHUNK_BYTES,
         expires_at: rfc3339(expires_at),
     }))
 }
@@ -139,7 +147,7 @@ pub async fn status(
         path: session.destination_path,
         offset,
         size_bytes: session.declared_size,
-        max_chunk_bytes: MAX_CHUNK_BYTES,
+        max_chunk_bytes: ADVISED_CHUNK_BYTES,
         expires_at: rfc3339(session.expires_at),
     }))
 }
@@ -233,7 +241,7 @@ pub async fn append(
         path: session.destination_path,
         offset,
         size_bytes: session.declared_size,
-        max_chunk_bytes: MAX_CHUNK_BYTES,
+        max_chunk_bytes: ADVISED_CHUNK_BYTES,
         expires_at: rfc3339(session.expires_at),
     }))
 }
@@ -350,7 +358,7 @@ pub async fn list(
                     path,
                     offset: received.max(0) as u64,
                     size_bytes: declared,
-                    max_chunk_bytes: MAX_CHUNK_BYTES,
+                    max_chunk_bytes: ADVISED_CHUNK_BYTES,
                     expires_at: rfc3339(expires_at),
                 },
             )

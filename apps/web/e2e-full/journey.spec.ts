@@ -7,7 +7,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -874,7 +874,6 @@ test("a large file is sent in pieces and arrives whole", async ({ browser }) => 
     row.getByRole("link", { name: /Download/ }).click(),
   ]);
   const saved = await download[0].path();
-  const { readFileSync } = await import("node:fs");
   expect(readFileSync(saved).equals(contents)).toBe(true);
 
   await owner.close();
@@ -966,7 +965,6 @@ test("a replaced file keeps what it was, and can be put back", async ({ browser 
     ownerPage.waitForEvent("download"),
     dialog.getByRole("link", { name: "Download" }).click(),
   ]);
-  const { readFileSync } = await import("node:fs");
   expect(readFileSync(await download[0].path()).toString()).toBe("the first draft");
 
   // Putting it back makes it current again.
@@ -1393,6 +1391,27 @@ test("a phone backup sends what is new and skips what is already there", async (
   await expect(page.getByRole("row").filter({ hasText: "IMG_0003.jpg" })).toBeVisible();
 
   await phone.close();
+});
+
+test("a file larger than one request arrives whole", async ({ browser }) => {
+  // Through the web server, as a browser sends it. That server keeps only
+  // the first 10 MB of a request, so a video used to stall here while
+  // every test that talked to the API directly passed.
+  const { owner, ownerPage } = await signedInPage(browser, "before-the-video.txt");
+  const bytes = Buffer.alloc(25 * 1024 * 1024, 7);
+  bytes.write("the end", bytes.length - 7);
+  await ownerPage.goto("/files");
+  await ownerPage
+    .getByLabel("Choose files to upload")
+    .setInputFiles({ name: "long-video.mp4", mimeType: "video/mp4", buffer: bytes });
+
+  await expect(ownerPage.getByRole("region", { name: "Transfers" })).toContainText("1 sent", {
+    timeout: 20_000,
+  });
+  const link = ownerPage.getByRole("link", { name: "Download long-video.mp4", exact: true });
+  const [download] = await Promise.all([ownerPage.waitForEvent("download"), link.click()]);
+  expect(readFileSync(await download.path()).equals(bytes)).toBe(true);
+  await owner.close();
 });
 
 test("a forgotten password can be recovered with the code from setup", async ({ browser }) => {
