@@ -308,6 +308,28 @@ async fn rename_or_move(source: &Path, target: &Path) -> io::Result<()> {
     }
 }
 
+/// A staging file that is removed when it is let go, unless it is kept.
+///
+/// In `Drop` rather than at the end of the work: when a client
+/// disconnects, the request is dropped at whatever `await` it had reached
+/// and nothing after it runs. Every upload cut short that way used to
+/// leave its bytes behind for good, and anyone holding an upload link
+/// could fill the disk by hanging up.
+struct Temporary {
+    path: PathBuf,
+    keep: bool,
+}
+
+impl Drop for Temporary {
+    fn drop(&mut self) {
+        if !self.keep {
+            // Blocking, and brief: it unlinks one file. Often it is
+            // already gone, having been finished or aborted.
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
 /// Upload staging.
 ///
 /// Bytes land in a temporary file inside the root and are renamed into
@@ -315,7 +337,7 @@ async fn rename_or_move(source: &Path, target: &Path) -> io::Result<()> {
 /// transfer never leaves a half-written file where a real one belongs.
 pub struct StagedUpload {
     file: fs::File,
-    temporary: PathBuf,
+    temporary: Temporary,
     written: u64,
     limit: u64,
 }
@@ -355,7 +377,7 @@ impl StagedUpload {
     /// Abandons the upload and removes the temporary file.
     pub async fn abort(self) {
         drop(self.file);
-        let _ = fs::remove_file(&self.temporary).await;
+        let _ = fs::remove_file(&self.temporary.path).await;
     }
 }
 
@@ -404,7 +426,10 @@ impl FilesystemStorage {
 
         Ok(StagedUpload {
             file,
-            temporary,
+            temporary: Temporary {
+                path: temporary,
+                keep: false,
+            },
             written: 0,
             limit,
         })
@@ -443,7 +468,11 @@ impl FilesystemStorage {
 
         Ok(StagedUpload {
             file,
-            temporary,
+            // Outlives the request on purpose.
+            temporary: Temporary {
+                path: temporary,
+                keep: true,
+            },
             written,
             limit: u64::MAX,
         })
@@ -491,8 +520,8 @@ impl FilesystemStorage {
         // atomically. `rename` would silently replace a file that
         // appeared between a check and the move, which is how two
         // simultaneous uploads of the same name lose one of them.
-        let result = link_into_new(&staged.temporary, &target).await;
-        let _ = fs::remove_file(&staged.temporary).await;
+        let result = link_into_new(&staged.temporary.path, &target).await;
+        let _ = fs::remove_file(&staged.temporary.path).await;
 
         match result {
             Ok(()) => Ok(()),
@@ -532,7 +561,7 @@ impl FilesystemStorage {
             staged.file.sync_all().await.map_err(map_io_error)
         }
         .await;
-        let temporary = staged.temporary.clone();
+        let temporary = staged.temporary.path.clone();
         drop(staged.file);
 
         let outcome = match prepared {

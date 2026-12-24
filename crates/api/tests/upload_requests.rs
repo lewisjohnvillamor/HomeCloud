@@ -355,3 +355,68 @@ async fn a_file_that_arrives_is_catalogued_like_any_other() {
     assert_eq!(counted.json()[0]["received_files"], 1);
     assert_eq!(counted.json()[0]["received_bytes"], 9);
 }
+
+/// Bytes sitting in the staging folder right now.
+fn staged_bytes(app: &TestApp) -> (usize, u64) {
+    let Ok(entries) = std::fs::read_dir(app.root_path().join(".homecloud-incoming")) else {
+        return (0, 0);
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| entry.metadata().ok())
+        .fold((0, 0), |(files, bytes), file| {
+            (files + 1, bytes + file.len())
+        })
+}
+
+/// A sender whose connection stays open after `bytes`, saying nothing.
+async fn send_and_stall(app: &TestApp, token: &str, name: String, bytes: Vec<u8>) -> TestResponse {
+    use futures::StreamExt;
+    let body =
+        futures::stream::iter([Ok::<_, std::io::Error>(bytes)]).chain(futures::stream::pending());
+    app.send(
+        axum::http::Request::builder()
+            .method("POST")
+            .uri(format!(
+                "/api/v1/public/upload-requests/{token}/files?name={name}"
+            ))
+            .body(axum::body::Body::from_stream(body))
+            .expect("valid request"),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn people_sending_at_once_cannot_together_outgrow_the_link() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let library = signed_in_library(&app).await;
+    let inbox = folder(&app, &library, "inbox").await;
+    let token = link(&app, &inbox, json!({ "max_bytes": MEGABYTE })).await;
+    app.forget_session();
+
+    // Each alone fits. Every one of them used to be given the whole of
+    // the room left, and the limit was applied after the bytes were on
+    // the disk.
+    let senders = (0..8)
+        .map(|n| send_and_stall(&app, &token, format!("{n}.bin"), vec![0; MEGABYTE * 9 / 10]));
+    let mut all = Box::pin(futures::future::join_all(senders));
+    let stalled = tokio::time::timeout(std::time::Duration::from_millis(1500), &mut all).await;
+    assert!(stalled.is_err(), "the one that fits is still sending");
+    let (_, bytes) = staged_bytes(&app);
+    assert!(
+        bytes > 0 && bytes <= MEGABYTE as u64,
+        "{bytes} bytes on disk for a link that takes {MEGABYTE}"
+    );
+
+    // They all hang up. Nothing is left behind, and the room is free again.
+    drop(all);
+    assert_eq!(staged_bytes(&app), (0, 0));
+    let sent = send(&app, &token, "real.bin", &vec![1; MEGABYTE * 9 / 10]).await;
+    assert_eq!(sent.status, StatusCode::OK, "{}", sent.text());
+
+    app.cleanup().await;
+}
+
+const MEGABYTE: usize = 1024 * 1024;

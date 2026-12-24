@@ -350,3 +350,107 @@ async fn percent_and_underscore_are_letters_in_a_search_not_wildcards() {
 
     app.cleanup().await;
 }
+
+/// Search gathers its matches from one index per way of matching. This
+/// holds it to the plain rule those indexes stand in for, evaluated row
+/// by row with no index involved.
+#[tokio::test]
+async fn the_indexes_find_exactly_what_reading_every_file_would() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    app.sign_up_owner().await;
+    let library = app.library_id().await;
+    for (name, text) in [
+        ("Invoice March.txt", "boiler service and warranty"),
+        ("notes_2024.txt", "the invoice is in the other folder"),
+        ("100% wool.txt", "care label"),
+        ("ÉCOLE.txt", "school"),
+        ("back\\slash.txt", "nothing here"),
+        ("gone.txt", "invoice"),
+        ("plain.txt", "unrelated words"),
+    ] {
+        let uploaded = app.upload(&library, name, text.as_bytes()).await;
+        assert_eq!(uploaded.status, StatusCode::OK, "{}", uploaded.text());
+        if name == "gone.txt" {
+            let id = uploaded.json()["id"].as_str().expect("id").to_owned();
+            app.delete(&format!("/api/v1/items/{id}")).await;
+        }
+    }
+    app.scan(&library).await;
+    // Labels a picture without needing a model to run.
+    sqlx::query(
+        "INSERT INTO item_objects
+             (item_id, library_id, model, status, labels, confidences,
+              search_vector, source_size)
+         SELECT id, library_id, 'test', 'labelled', ARRAY['invoice'], ARRAY[0.9],
+                to_tsvector('simple', 'invoice'), size_bytes
+         FROM items WHERE name = 'plain.txt'",
+    )
+    .execute(&app.db.pool)
+    .await
+    .expect("label");
+
+    let id = uuid::Uuid::parse_str(&library).expect("uuid");
+    let library_id = homecloud_domain::identity::LibraryId::from_uuid(id);
+    let mut found_something = 0;
+    for words in [
+        "invoice",
+        "voic",
+        "INVOICE",
+        "warranty",
+        "_",
+        "%",
+        "100%",
+        "\\",
+        "é",
+        "école",
+        "a",
+        "invoice -boiler",
+        "-invoice",
+        "\"service and\"",
+        "or",
+        "'",
+        "zebra",
+        "2024.txt",
+    ] {
+        let mut expected: Vec<uuid::Uuid> = sqlx::query_scalar(
+            "SELECT i.id FROM items i
+             LEFT JOIN item_text t ON t.item_id = i.id
+             LEFT JOIN item_objects o ON o.item_id = i.id
+             WHERE i.library_id = $1 AND i.trashed_at IS NULL AND i.missing_since IS NULL
+               AND (strpos(lower(i.name), lower($2)) > 0
+                    OR to_tsvector('simple', replace(i.name, '.', ' '))
+                       @@ websearch_to_tsquery('simple', $2)
+                    OR t.search_vector @@ websearch_to_tsquery('simple', $2)
+                    OR o.search_vector @@ websearch_to_tsquery('simple', $2))",
+        )
+        .bind(id)
+        .bind(words)
+        .fetch_all(&app.db.pool)
+        .await
+        .expect("oracle");
+        let mut found: Vec<uuid::Uuid> = homecloud_search::query::search_filtered(
+            &app.db.pool,
+            library_id,
+            words,
+            &Default::default(),
+            100,
+        )
+        .await
+        .expect("search")
+        .iter()
+        .map(|hit| hit.item.as_uuid())
+        .collect();
+        expected.sort();
+        found.sort();
+        found_something += expected.len();
+        assert_eq!(found, expected, "searching for {words:?}");
+    }
+    assert!(
+        found_something > 20,
+        "the oracle matched too little to prove anything"
+    );
+
+    app.cleanup().await;
+}

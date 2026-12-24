@@ -40,6 +40,7 @@ struct Inner {
     objects: Option<Arc<homecloud_ai::objects::ObjectDetector>>,
     remote: Option<Arc<homecloud_ai::remote::QuestionReader>>,
     ask_limiter: crate::ask::AskLimiter,
+    link_uploads: crate::requests::LinkUploads,
     passkeys: Option<homecloud_auth::PasskeyService>,
     ceremonies: Ceremonies,
     share_unlocks: shares::ShareUnlocks,
@@ -121,6 +122,7 @@ impl AppState {
                 objects: settings.objects,
                 remote: settings.remote,
                 ask_limiter: crate::ask::AskLimiter::new(),
+                link_uploads: crate::requests::LinkUploads::default(),
                 passkeys,
                 ceremonies: Ceremonies::new(),
                 share_unlocks: shares::ShareUnlocks::new(),
@@ -169,6 +171,10 @@ impl AppState {
 
     pub fn ask_limiter(&self) -> &crate::ask::AskLimiter {
         &self.inner.ask_limiter
+    }
+
+    pub fn link_uploads(&self) -> &crate::requests::LinkUploads {
+        &self.inner.link_uploads
     }
 
     pub fn origin_policy(&self) -> &OriginPolicy {
