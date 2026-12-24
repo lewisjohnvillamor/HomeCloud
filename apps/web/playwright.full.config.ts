@@ -15,7 +15,8 @@ const apiPort = Number(process.env.PLAYWRIGHT_API_PORT ?? 8081);
 const fakeRemotePort = Number(process.env.FAKE_REMOTE_AI_PORT ?? 8091);
 // `localhost` rather than an IP: WebAuthn binds credentials to a domain,
 // and an IP address is not a valid relying-party id.
-const baseURL = `http://localhost:${webPort}`;
+// The API is the door, as deployed: pages reach the browser through it.
+const baseURL = `http://localhost:${apiPort}`;
 const apiOrigin = `http://127.0.0.1:${apiPort}`;
 
 const databaseUrl =
@@ -59,6 +60,7 @@ export default defineConfig({
         // Passkeys are bound to an origin, so the journeys need the one
         // the browser actually visits.
         HOMECLOUD_PUBLIC_ORIGIN: baseURL,
+        HOMECLOUD_WEB_ORIGIN: `http://127.0.0.1:${webPort}`,
         HOMECLOUD_REMOTE_AI_PROVIDER: "anthropic",
         HOMECLOUD_REMOTE_AI_URL: `http://127.0.0.1:${fakeRemotePort}`,
         HOMECLOUD_REMOTE_AI_KEY: "sk-journey-test-key",
@@ -67,7 +69,7 @@ export default defineConfig({
     },
     {
       command: `pnpm build && pnpm exec next start --port ${webPort}`,
-      url: baseURL,
+      url: `http://127.0.0.1:${webPort}`,
       reuseExistingServer: false,
       timeout: 300_000,
       env: { HOMECLOUD_API_ORIGIN: apiOrigin },

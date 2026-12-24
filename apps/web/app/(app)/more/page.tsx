@@ -6,6 +6,7 @@ import type { ApiResult } from "@/lib/api/client";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { DriveSection } from "@/components/drive/drive-section";
 import { PasskeySection } from "@/components/passkeys/passkey-section";
 import { PeopleSection } from "@/components/people/people-section";
 import { RecoverySection } from "@/components/session/recovery-section";
@@ -226,6 +227,19 @@ export default function MorePage() {
               description="This account is not a member of any library."
             />
           )}
+        </section>
+
+        <section className={styles.section} aria-labelledby="drive-heading">
+          <h2 id="drive-heading" className={styles.heading}>
+            Network drive
+          </h2>
+          <p className={styles.detail}>
+            Open the library in Finder, Windows Explorer or a phone&rsquo;s file app. Deleting there
+            moves files to the trash here, and saving over a file keeps the earlier version.
+          </p>
+          <DriveSection
+            userName={state.phase === "signed-in" ? (state.session.displayName ?? "") : ""}
+          />
         </section>
 
         <section className={styles.section} aria-labelledby="tv-heading">

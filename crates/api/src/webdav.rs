@@ -448,15 +448,29 @@ fn precondition_failed() -> Response {
     StatusCode::PRECONDITION_FAILED.into_response()
 }
 
-/// Refuses a change to something another device has locked, or with
-/// something locked inside it.
-fn unlocked(state: &AppState, place: &Place, headers: &HeaderMap) -> Result<(), ApiError> {
+/// Refuses a change to something another program has locked, or has
+/// locked something inside, and one whose own conditions do not hold.
+/// `Some` is a refusal to send as it is.
+async fn refused(
+    state: &AppState,
+    place: &Place,
+    headers: &HeaderMap,
+) -> Result<Option<Response>, ApiError> {
     let presented = headers
         .get("if")
         .and_then(|value| value.to_str().ok())
         .unwrap_or_default();
+    if headers.contains_key("if") {
+        let current = place.entry().await?.as_ref().map(etag);
+        if !state
+            .locks()
+            .condition(place.library, presented, current.as_deref())
+        {
+            return Ok(Some(precondition_failed()));
+        }
+    }
     if state.locks().allows(&place.key(), place.user, presented) {
-        Ok(())
+        Ok(None)
     } else {
         Err(ApiError::locked(
             "Another program has this open. Close it there first.",
@@ -471,7 +485,9 @@ async fn put(
     body: Body,
 ) -> Result<Response, ApiError> {
     place.writable()?;
-    unlocked(state, place, headers)?;
+    if let Some(refusal) = refused(state, place, headers).await? {
+        return Ok(refusal);
+    }
     if headers.contains_key(header::CONTENT_RANGE) {
         return Err(ApiError::bad_request("Send the whole file."));
     }
@@ -556,7 +572,9 @@ async fn delete(
     headers: &HeaderMap,
 ) -> Result<Response, ApiError> {
     place.writable()?;
-    unlocked(state, place, headers)?;
+    if let Some(refusal) = refused(state, place, headers).await? {
+        return Ok(refusal);
+    }
     trash(state, place).await?;
     state.locks().forget(&place.key());
     Ok(StatusCode::NO_CONTENT.into_response())
@@ -569,7 +587,9 @@ async fn make_folder(
     body: Body,
 ) -> Result<Response, ApiError> {
     place.writable()?;
-    unlocked(state, place, headers)?;
+    if let Some(refusal) = refused(state, place, headers).await? {
+        return Ok(refusal);
+    }
     if !read_xml(body).await?.is_empty() {
         return Ok(StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response());
     }
@@ -617,9 +637,13 @@ async fn relocate(
         ));
     }
     if is_move {
-        unlocked(state, from, headers)?;
+        if let Some(refusal) = refused(state, from, headers).await? {
+            return Ok(refusal);
+        }
     }
-    unlocked(state, &to, headers)?;
+    if let Some(refusal) = refused(state, &to, headers).await? {
+        return Ok(refusal);
+    }
 
     let source = from.entry().await?.ok_or_else(ApiError::not_found)?;
     let (old, new) = (from.path.to_string(), to.path.to_string());
@@ -684,7 +708,9 @@ async fn proppatch(
     body: Body,
 ) -> Result<Response, ApiError> {
     place.writable()?;
-    unlocked(state, place, headers)?;
+    if let Some(refusal) = refused(state, place, headers).await? {
+        return Ok(refusal);
+    }
     let entry = place.entry().await?.ok_or_else(ApiError::not_found)?;
     let changes = xml::changes(&read_xml(body).await?)?;
 
@@ -733,7 +759,9 @@ async fn lock(
         return Ok(xml::locked(StatusCode::OK, &lock));
     }
 
-    unlocked(state, place, headers)?;
+    if let Some(refusal) = refused(state, place, headers).await? {
+        return Ok(refusal);
+    }
     let owner = xml::lock_owner(&body)?;
     let whole_folder = headers.get("depth").map(HeaderValue::as_bytes) != Some(b"0");
     let existed = place.entry().await?.is_some();

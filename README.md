@@ -210,6 +210,7 @@ All settings are environment variables, documented in `.env.example`:
 | `HOMECLOUD_TRUSTED_ORIGINS` | — | Extra origins, for a proxy that rewrites `Host` |
 | `HOMECLOUD_DATABASE_MAX_CONNECTIONS` | `8` | Pool size, 1–128 |
 | `HOMECLOUD_SCAN_INTERVAL_HOURS` | `24` | How often to look for files that arrived without HomeCloud, and once at startup. `0` turns it off |
+| `HOMECLOUD_WEB_ORIGIN` | — | The web server to fetch pages from, when the API is the address people use. Needed for files over 10 MB by drive or upload link (ADR 0009) |
 | `HOMECLOUD_OBJECT_MODEL` | — | Object model file, for photo understanding |
 | `HOMECLOUD_ONNXRUNTIME` | system loader | ONNX Runtime library, if not installed system-wide |
 | `HOMECLOUD_REMOTE_AI_PROVIDER` | — | `anthropic` or `openai`, to let owners turn on Ask (ADR 0008) |

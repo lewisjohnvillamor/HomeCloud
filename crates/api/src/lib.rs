@@ -18,6 +18,7 @@ pub mod config;
 pub mod db;
 pub mod devices;
 pub mod error;
+pub mod front;
 pub mod hashing;
 pub mod health;
 pub mod indexing;

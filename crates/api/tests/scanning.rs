@@ -164,18 +164,31 @@ async fn one_scan_is_enough_to_read_a_library_of_any_size() {
             .app
             .put_on_disk(&format!("p/{n}.png"), b"\x89PNG\r\n\x1a\n");
     }
-    library.app.scan(&library.app.library_id().await).await;
+    // Started, not waited for with the helper, whose patience is for a
+    // handful of files. What matters is that nobody asks a second time.
+    let started = library
+        .app
+        .post_json(
+            &format!("/api/v1/libraries/{}/scan", library.app.library_id().await),
+            serde_json::json!({}),
+        )
+        .await;
+    assert!(started.status.is_success(), "{}", started.text());
 
     let waiting = "SELECT count(*) FROM items i LEFT JOIN item_text t ON t.item_id = i.id
          WHERE i.kind = 'file'
            AND (i.photo_metadata_at IS NULL OR t.item_id IS NULL OR i.content_hash IS NULL)";
     let mut left = 1;
-    for _ in 0..200 {
+    for _ in 0..600 {
         left = sqlx::query_scalar::<_, i64>(waiting)
             .fetch_one(&library.app.db.pool)
             .await
             .expect("count");
-        if left == 0 {
+        let found: i64 = sqlx::query_scalar("SELECT count(*) FROM items WHERE kind = 'file'")
+            .fetch_one(&library.app.db.pool)
+            .await
+            .expect("count");
+        if left == 0 && found == 1_200 {
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;

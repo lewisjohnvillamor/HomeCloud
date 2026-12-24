@@ -174,6 +174,10 @@ fn outcome(properties: &str, status: &str) -> String {
 
 /// A property by name alone, in whatever namespace it was asked for in.
 fn empty(namespace: &str, name: &str) -> String {
+    // A prefix cannot stand for "no namespace"; leaving it off does.
+    if namespace.is_empty() {
+        return format!("<{name} xmlns=\"\"/>");
+    }
     format!("<x:{name} xmlns:x=\"{}\"/>", escape(namespace))
 }
 
@@ -307,12 +311,20 @@ pub fn changes(body: &[u8]) -> Result<Vec<Change>, ApiError> {
         .collect())
 }
 
-/// What a client calls itself when it takes a lock.
+/// What a client calls itself when it takes a lock. A lock to be shared
+/// with others is refused: this server offers only exclusive ones, and
+/// giving that instead would lock out the others it was meant to include.
 pub fn lock_owner(body: &[u8]) -> Result<Option<String>, ApiError> {
     let document = parse(body)?;
     let root = document.root_element();
     if !root.has_tag_name((DAV, "lockinfo")) {
         return Err(malformed());
+    }
+    if root
+        .descendants()
+        .any(|node| node.has_tag_name((DAV, "shared")))
+    {
+        return Err(ApiError::forbidden("Only exclusive locks are offered."));
     }
     Ok(root
         .children()

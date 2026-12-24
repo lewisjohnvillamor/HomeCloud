@@ -51,23 +51,12 @@ const nextConfig: NextConfig = {
   ...(process.env.HOMECLOUD_STANDALONE === "1" ? { output: "standalone" as const } : {}),
   reactStrictMode: true,
   poweredByHeader: false,
-  // WebDAV writes a folder's address with a slash at the end, and a file
-  // manager sent elsewhere for it gives up. (Pages work either way.)
-  skipTrailingSlashRedirect: true,
-  experimental: {
-    // How long the API may go quiet. The default, 30 seconds, is less than
-    // a slow disk needs to finish writing a very large file.
-    proxyTimeout: 10 * 60 * 1000,
-  },
   async headers() {
     return [{ source: "/:path*", headers: SECURITY_HEADERS }];
   },
   async rewrites() {
     return [
       { source: "/api/:path*", destination: `${apiOrigin}/api/:path*` },
-      // The library as a network drive. File managers use the address
-      // people already have for HomeCloud.
-      { source: "/dav/:path*", destination: `${apiOrigin}/dav/:path*` },
       { source: "/health/:path*", destination: `${apiOrigin}/health/:path*` },
     ];
   },

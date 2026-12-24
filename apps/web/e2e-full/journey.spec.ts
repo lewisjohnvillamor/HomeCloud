@@ -1414,6 +1414,46 @@ test("a file larger than one request arrives whole", async ({ browser }) => {
   await owner.close();
 });
 
+test("the library opens as a network drive on a connected device", async ({
+  browser,
+  playwright,
+}) => {
+  const { owner, ownerPage } = await signedInPage(browser, "before-the-drive.txt");
+  await ownerPage.goto("/more");
+  ownerPage.once("dialog", (dialog) => void dialog.accept("Work laptop"));
+  await ownerPage.getByRole("button", { name: "Connect a device" }).click();
+  const address = await ownerPage.getByLabel("Address").inputValue();
+  const username = await ownerPage.getByLabel("Name", { exact: true }).inputValue();
+  const password = await ownerPage.getByLabel("Password", { exact: true }).inputValue();
+
+  // As a file manager: no cookies, only what the screen said to type. One
+  // request for the whole file, and larger than the web server passes on.
+  const authorization = `Basic ${Buffer.from(`${username}:${password}`).toString("base64")}`;
+  const drive = await playwright.request.newContext({ extraHTTPHeaders: { authorization } });
+  const listing = await drive.fetch(`${address}Home/`, {
+    method: "PROPFIND",
+    headers: { depth: "1" },
+  });
+  expect(listing.status()).toBe(207);
+  expect(await listing.text()).toContain("before-the-drive.txt");
+  const bytes = Buffer.alloc(15 * 1024 * 1024, 3);
+  const sent = await drive.put(`${address}Home/from-the-drive.bin`, { data: bytes });
+  expect(sent.status()).toBe(201);
+
+  await ownerPage.goto("/files");
+  await expect(
+    ownerPage.getByRole("row").filter({ hasText: "from-the-drive.bin" }),
+  ).toBeVisible();
+
+  await ownerPage.goto("/more");
+  ownerPage.once("dialog", (dialog) => void dialog.accept());
+  await ownerPage.getByRole("button", { name: "Disconnect Work laptop" }).click();
+  await expect(ownerPage.getByText("“Work laptop” was disconnected.")).toBeVisible();
+  expect((await drive.fetch(address, { method: "PROPFIND" })).status()).toBe(401);
+  await drive.dispose();
+  await owner.close();
+});
+
 test("a forgotten password can be recovered with the code from setup", async ({ browser }) => {
   const replacement = "a different long passphrase";
 

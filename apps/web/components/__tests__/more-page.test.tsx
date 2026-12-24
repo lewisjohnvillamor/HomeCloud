@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Each section loads its own data; this test is about the page's own.
 vi.mock("@/components/passkeys/passkey-section", () => ({ PasskeySection: () => null }));
+vi.mock("@/components/drive/drive-section", () => ({ DriveSection: () => null }));
 vi.mock("@/components/people/people-section", () => ({ PeopleSection: () => null }));
 vi.mock("@/components/session/recovery-section", () => ({ RecoverySection: () => null }));
 vi.mock("@/components/ai/ai-section", () => ({ AiSection: () => null }));
