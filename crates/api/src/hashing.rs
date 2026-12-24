@@ -15,21 +15,32 @@ use sqlx::PgPool;
 /// Files hashed in one pass.
 const MAX_FILES_PER_PASS: i64 = 2_000;
 
-/// Hashes files whose hash is missing or stale.
+/// Hashes files whose hash is missing or stale, smallest first.
 pub async fn hash_library(
     pool: &PgPool,
     library: LibraryId,
     storage: &FilesystemStorage,
 ) -> HashSummary {
+    hash_after(pool, library, storage, None).await.0
+}
+
+/// One pass, and the last file it tried, to carry on from.
+pub async fn hash_after(
+    pool: &PgPool,
+    library: LibraryId,
+    storage: &FilesystemStorage,
+    after: Option<uuid::Uuid>,
+) -> (HashSummary, Option<uuid::Uuid>) {
     let mut summary = HashSummary::default();
 
-    let pending = match hashing::pending(pool, library, MAX_FILES_PER_PASS).await {
+    let pending = match hashing::pending(pool, library, MAX_FILES_PER_PASS, after).await {
         Ok(pending) => pending,
         Err(error) => {
             tracing::warn!(error = %error, "could not list files to hash");
-            return summary;
+            return (summary, None);
         }
     };
+    let last = pending.last().map(|file| file.id.as_uuid());
 
     for file in pending {
         let Ok(path) = LibraryPath::parse(&file.path) else {
@@ -69,5 +80,5 @@ pub async fn hash_library(
         );
     }
 
-    summary
+    (summary, last)
 }

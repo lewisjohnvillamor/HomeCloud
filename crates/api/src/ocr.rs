@@ -13,6 +13,7 @@
 //! turns the feature off.
 
 use homecloud_ai::ocr;
+use homecloud_ai::Profile;
 use homecloud_domain::identity::LibraryId;
 use homecloud_storage::{FilesystemStorage, LibraryPath};
 use sqlx::PgPool;
@@ -29,20 +30,31 @@ pub struct OcrSummary {
     pub failed: u64,
 }
 
-/// Reads text out of images that have not been read yet.
+/// Reads text out of images that have not been read yet, smallest first.
 pub async fn read_library(
     pool: &PgPool,
     library: LibraryId,
     storage: &FilesystemStorage,
 ) -> OcrSummary {
+    read_after(pool, library, storage, None).await.0
+}
+
+/// One pass, and the last image it tried, to carry on from.
+pub async fn read_after(
+    pool: &PgPool,
+    library: LibraryId,
+    storage: &FilesystemStorage,
+    after: Option<uuid::Uuid>,
+) -> (OcrSummary, Option<uuid::Uuid>) {
     let mut summary = OcrSummary::default();
 
     let pending: Vec<(uuid::Uuid, String, i64, Option<time::OffsetDateTime>)> =
-        match sqlx::query_as(
+        match sqlx::query_as(&format!(
             "SELECT i.id, i.relative_path, i.size_bytes, i.modified_at
          FROM items i
          LEFT JOIN item_text t ON t.item_id = i.id
          WHERE i.library_id = $1
+           AND ($3::uuid IS NULL OR i.id > $3)
            AND i.kind = 'file'
            AND i.trashed_at IS NULL
            AND i.missing_since IS NULL
@@ -52,20 +64,28 @@ pub async fn read_library(
                OR (t.source <> 'ocr' AND t.status = 'unsupported')
                OR t.source_size IS DISTINCT FROM i.size_bytes
            )
-         ORDER BY i.size_bytes
+         ORDER BY {}
          LIMIT $2",
-        )
+            if after.is_some() {
+                "i.id"
+            } else {
+                "i.size_bytes"
+            }
+        ))
         .bind(library.as_uuid())
         .bind(MAX_IMAGES_PER_PASS)
+        .bind(after)
+        .persistent(false)
         .fetch_all(pool)
         .await
         {
             Ok(pending) => pending,
             Err(error) => {
                 tracing::warn!(error = %error, "could not list images to read");
-                return summary;
+                return (summary, None);
             }
         };
+    let mut last = pending.last().map(|(id, ..)| *id);
 
     for (id, path, size, modified) in pending {
         let Ok(parsed) = LibraryPath::parse(&path) else {
@@ -79,7 +99,18 @@ pub async fn read_library(
             continue;
         };
 
-        match ocr::read_text(&resolved).await {
+        let outcome = ocr::read_text(&resolved).await;
+
+        // Asked after the reading, just before anything is written. A
+        // page takes seconds and a pass takes minutes: when the owner
+        // turned this off, what it had written was deleted, and a pass
+        // still running wrote more.
+        if !still_wanted(pool, library, Profile::includes_ocr).await {
+            last = None;
+            break;
+        }
+
+        match outcome {
             Ok(text) => {
                 // A picture of a beach has no text in it, and that is an
                 // answer. It is recorded so the next scan does not open
@@ -122,7 +153,17 @@ pub async fn read_library(
         );
     }
 
-    summary
+    (summary, last)
+}
+
+/// Whether the owner still wants this kind of reading done. "No" when it
+/// cannot be told: work nobody asked for is the worse mistake.
+pub(crate) async fn still_wanted(
+    pool: &PgPool,
+    library: LibraryId,
+    kind: fn(Profile) -> bool,
+) -> bool {
+    crate::ai::profile_of(pool, library).await.is_ok_and(kind)
 }
 
 /// Writes recognised text into the row search already reads.
