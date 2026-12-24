@@ -1,236 +1,215 @@
-# API Contract
+# HTTP API
 
-## 1. Style
+Every route the server answers, as of the code in `crates/api/src/app.rs`.
 
-- Versioned HTTP API under `/api/v1`.
-- JSON for metadata/control operations.
-- Streaming bodies for file transfer.
-- SSE for server-to-client progress/change events initially.
-- Problem Details style errors (`application/problem+json`) where practical.
-- Idempotency keys for retriable create/finalize operations.
+## Conventions
 
-## 2. Authentication
+- Metadata is JSON under `/api/v1`. File contents are streamed, never buffered.
+- **Signing in:** an `HttpOnly`, `SameSite=Lax` session cookie from a password or
+  a passkey (ADR 0004). Routes marked *open* need no session; the token in their
+  address is the permission. The network drive takes device passwords instead.
+- **Authorization** is checked by the server on every route. A library you are
+  not in answers "not found", never "forbidden". A viewer may read and keep
+  favourites, and is refused changes (ADR 0011).
+- **Changes from another website** are refused: a request that changes something
+  and carries an `Origin` other than this server's gets 403.
+- **Paging** uses `limit` and `offset`, 200 rows by default and 500 at most.
+- Metadata request bodies are limited to 64 KiB.
 
-Browser sessions use secure, HttpOnly, SameSite cookies with CSRF defense appropriate to the final route design. Public share capability secrets use dedicated endpoints/tokens and never become general user sessions.
+### Errors
 
-## 3. Core Resources
-
-> **Implemented today.** The endpoints below marked *(built)* exist and are
-> covered by tests; the rest are the target contract. Authentication accepts a
-> password or a passkey against the same session model — see
-> `docs/adr/0004-password-sessions-before-passkeys.md`.
->
-> ```text
-> GET    /health/live                              (built) liveness, no database
-> GET    /health/ready                             (built) readiness, bounded DB probe
-> GET    /api/v1/bootstrap                         (built) does this deployment need an owner
-> POST   /api/v1/setup                             (built) create the owner, library, and session
-> POST   /api/v1/auth/login                        (built) sign in
-> POST   /api/v1/auth/logout                       (built) sign out
-> POST   /api/v1/auth/passkeys/register/options    (built) start registering a passkey
-> POST   /api/v1/auth/passkeys/register/verify     (built) finish registering a passkey
-> POST   /api/v1/auth/passkeys/login/options       (built) start a passkey sign-in — no session
-> POST   /api/v1/auth/passkeys/login/verify        (built) finish a passkey sign-in — no session
-> GET    /api/v1/auth/passkeys                     (built) this account's passkeys
-> DELETE /api/v1/auth/passkeys/{id}                (built) remove a passkey
-> GET    /api/v1/auth/recovery                     (built) whether this account has a recovery code
-> POST   /api/v1/auth/recovery                     (built) issue a new code, replacing any old one
-> POST   /api/v1/auth/recover                      (built) set a new password from a code — no session
-> GET    /api/v1/session                           (built) who is signed in
-> GET    /api/v1/libraries                         (built) libraries this account can see
-> GET    /api/v1/libraries/{id}/browse?path=       (built) folder listing with breadcrumb
-> GET    /api/v1/libraries/{id}/photos             (built) images and videos, by capture date
-> GET    /api/v1/libraries/{id}/memories           (built) on this day, recently added
-> GET    /api/v1/libraries/{id}/search?q=          (built) name, document-text and recognised-object search; an object hit is `matched: "objects"` with its `objects` labels
-> GET    /api/v1/libraries/{id}/trash              (built) trashed items
-> POST   /api/v1/libraries/{id}/scan               (built) start a background reconciliation
-> GET    /api/v1/libraries/{id}/scan               (built) scan status
-> POST   /api/v1/libraries/{id}/folders            (built) create a folder
-> POST   /api/v1/libraries/{id}/upload?path=       (built) streaming upload, never overwrites
-> GET    /api/v1/items/{id}                        (built) item metadata
-> GET    /api/v1/items/{id}/children               (built) folder contents by id
-> GET    /api/v1/items/{id}/content                (built) download, supports one byte range
-> GET    /api/v1/items/{id}/thumbnail?size=       (built) generated preview: small|medium|large
-> POST   /api/v1/items/{id}/move                   (built) rename or move
-> DELETE /api/v1/items/{id}                        (built) move to trash
-> POST   /api/v1/items/{id}/restore                (built) restore from trash
-> POST   /api/v1/items/{id}/shares                 (built) create a public link
-> GET    /api/v1/items/{id}/shares                 (built) links for one item
-> GET    /api/v1/libraries/{id}/shares             (built) every live link, for auditing
-> DELETE /api/v1/shares/{id}                       (built) revoke a link
-> GET    /api/v1/public/{token}                    (built) what a link points at — no session
-> GET    /api/v1/public/{token}/content            (built) download through a link
-> GET    /api/v1/public/{token}/thumbnail          (built) preview through a link
-> POST   /api/v1/public/{token}/unlock             (built) prove a link's password — no session
-> GET    /api/v1/libraries/{id}/members            (built) who is in this library
-> DELETE /api/v1/libraries/{id}/members/{user}     (built) remove a member — owner only
-> POST   /api/v1/libraries/{id}/invitations        (built) invite someone — owner only
-> GET    /api/v1/libraries/{id}/invitations        (built) pending invitations — owner only
-> DELETE /api/v1/invitations/{id}                  (built) withdraw an invitation
-> GET    /api/v1/invitations/{token}/preview       (built) what an invitation is for — no session
-> POST   /api/v1/invitations/{token}/accept        (built) create an account and join — no session
-> POST   /api/v1/items/{id}/copy                   (built) copy a file, keeping the original
-> GET    /api/v1/libraries/{id}/duplicates         (built) exact duplicates, biggest waste first
-> GET    /api/v1/libraries/{id}/places             (built) photos that recorded where they were taken
-> GET    /api/v1/libraries/{id}/memories/hidden    (built) memories this library dismissed
-> POST   /api/v1/libraries/{id}/memories/hidden    (built) dismiss a memory — never the photos
-> DELETE /api/v1/libraries/{id}/memories/hidden/{key}  (built) show a memory again
-> GET    /api/v1/libraries/{id}/ai                 (built) the private AI switch, and what the machine can do
-> PUT    /api/v1/libraries/{id}/ai                 (built) turn private AI on or off — owner only
-> PUT    /api/v1/items/{id}/content                (built) replace contents, keeping the old
-> GET    /api/v1/items/{id}/versions               (built) what this file used to be
-> GET    /api/v1/items/{id}/versions/{v}/content   (built) download an earlier version
-> POST   /api/v1/items/{id}/versions/{v}/restore   (built) put an earlier version back
-> POST   /api/v1/albums/{id}/shares                (built) share an album publicly
-> POST   /api/v1/items/{id}/upload-requests        (built) ask for files in a folder
-> GET    /api/v1/libraries/{id}/upload-requests    (built) live upload links, for auditing
-> DELETE /api/v1/upload-requests/{id}              (built) stop accepting files
-> GET    /api/v1/public/upload-requests/{token}    (built) what an upload link is for — no session
-> POST   /api/v1/public/upload-requests/{token}/files?name=  (built) send one file — no session
-> POST   /api/v1/uploads                           (built) open a resumable upload session
-> GET    /api/v1/uploads/{id}                      (built) how many bytes arrived
-> PATCH  /api/v1/uploads/{id}?offset=              (built) append one chunk
-> POST   /api/v1/uploads/{id}/complete             (built) move the finished file into place
-> DELETE /api/v1/uploads/{id}                      (built) give up on an upload
-> GET    /api/v1/libraries/{id}/uploads            (built) this person's unfinished uploads
-> PUT    /api/v1/items/{id}/favorite               (built) star a picture — idempotent
-> DELETE /api/v1/items/{id}/favorite               (built) take the star back
-> GET    /api/v1/libraries/{id}/favorites          (built) this person's own favorites
-> GET    /api/v1/libraries/{id}/albums             (built) albums, with a cover and a count
-> POST   /api/v1/libraries/{id}/albums             (built) make an album
-> GET    /api/v1/albums/{id}                       (built) an album and its pictures, in order
-> PATCH  /api/v1/albums/{id}                       (built) rename an album
-> DELETE /api/v1/albums/{id}                       (built) delete an album, keeping its pictures
-> POST   /api/v1/albums/{id}/items                 (built) add pictures to the end
-> DELETE /api/v1/albums/{id}/items/{item}          (built) take a picture out
-> POST   /api/v1/tv/pairings                       (built) a television asks to be paired — no session
-> GET    /api/v1/tv/pairings/{poll_token}          (built) has anyone approved it — no session
-> POST   /api/v1/tv/pairings/{code}/approve        (built) approve the code on a screen
-> GET    /api/v1/libraries/{id}/tv                 (built) televisions paired with a library
-> DELETE /api/v1/tv/devices/{id}                   (built) disconnect a television
-> GET    /api/v1/tv/memories?token=                (built) the wall a paired screen shows — no session
-> GET    /api/v1/tv/thumbnail?token=&item=         (built) a picture preview for a paired screen
-> GET    /api/v1/tv/content?token=&item=           (built) a full picture for a paired screen
-> ```
->
-> Errors use the problem shape described in section 6, served as
-> `application/problem+json` with the request id that appears in the logs.
-> One code is worth calling out: `password_required` (401) means a share
-> link is protected and has not been unlocked yet. It is distinct from
-> `unauthenticated` because the visitor has no account to sign in to —
-> they need the link's password. The unlock key returned by
-> `/unlock` is passed back as `?key=`, not a header, because an `<img>`
-> or a download link cannot send one.
-
-### Auth
-- `POST /api/v1/auth/passkeys/register/options`
-- `POST /api/v1/auth/passkeys/register/verify`
-- `POST /api/v1/auth/passkeys/login/options`
-- `POST /api/v1/auth/passkeys/login/verify`
-- `POST /api/v1/auth/logout`
-- `GET /api/v1/session`
-
-### Libraries and roots
-- `GET /api/v1/libraries`
-- `GET /api/v1/roots`
-- owner/admin-only root management endpoints
-
-### Items
-- `GET /api/v1/items/{id}`
-- `GET /api/v1/items/{id}/children?cursor=&limit=&sort=`
-- `PATCH /api/v1/items/{id}`
-- `POST /api/v1/items/{id}/move`
-- `POST /api/v1/items/{id}/copy`
-- `DELETE /api/v1/items/{id}` → trash by default
-- `POST /api/v1/items/{id}/restore`
-- `GET /api/v1/items/{id}/versions`
-
-### Preview/download
-- `GET /api/v1/items/{id}/preview`
-- `GET /api/v1/items/{id}/content` with Range support
-- `GET /api/v1/items/{id}/thumbnail?size=`
-
-### Upload sessions
-- `POST /api/v1/uploads`
-- `HEAD /api/v1/uploads/{id}`
-- `PATCH /api/v1/uploads/{id}` or protocol-specific chunk operation
-- `POST /api/v1/uploads/{id}/complete`
-- `DELETE /api/v1/uploads/{id}`
-
-Upload creation returns:
-- session ID;
-- accepted offset/chunk policy;
-- destination logical ID/path;
-- expiry;
-- limits.
-
-### Search
-- `GET /api/v1/search?q=&type=&after=&before=&root=&tag=`
-- `POST /api/v1/search/semantic` only when enabled; query body allows structured filters.
-
-Lexical search remains the primary endpoint; semantic search must not be required for basic operation.
-
-### Albums/memories
-- album CRUD;
-- add/remove/reorder album items;
-- memory feed;
-- dismiss/hide/save memory.
-
-### Shares
-- `POST /api/v1/shares`
-- `GET /api/v1/shares`
-- `PATCH /api/v1/shares/{id}`
-- `DELETE /api/v1/shares/{id}` revoke
-- public routes under `/s/{capability}` with strict separation from authenticated API.
-
-### Devices/change feed
-- `GET /api/v1/devices`
-- `POST /api/v1/devices/{id}/revoke`
-- `GET /api/v1/changes?after=&limit=`
-
-### Events
-- `GET /api/v1/events` SSE
-
-## 4. Pagination
-
-Cursor-based pagination only for large mutable collections. Cursors are opaque. API never asks clients to calculate raw DB offsets for large file timelines.
-
-## 5. Concurrency
-
-Resources expose an `etag`/version value. Mutating operations that can overwrite user changes support `If-Match` or equivalent version precondition.
-
-## 6. Errors
-
-Example shape:
+Served as `application/problem+json`:
 
 ```json
-{
-  "type": "https://project.example/problems/name-conflict",
-  "title": "A file with that name already exists",
-  "status": 409,
-  "code": "ITEM_NAME_CONFLICT",
-  "detail": "Choose a different name or select Replace.",
-  "request_id": "..."
-}
+{ "code": "not_found", "detail": "A sentence that can be shown to a person.", "request_id": "…" }
 ```
 
-Never return internal filesystem paths, stack traces, SQL, secrets, or host topology to untrusted clients.
+The request id is also in the server's log. Clients may branch on `code`:
 
-## 7. Rate Limits
+| Code | Status | Means |
+|---|---|---|
+| `bad_request` | 400 | The request does not make sense |
+| `unauthenticated` | 401 | Sign in |
+| `password_required` | 401 | This link has a password; the visitor has no account to sign in to |
+| `forbidden` | 403 | You are in this library but may not do this |
+| `not_found` | 404 | Not there, or not yours to know about |
+| `conflict` | 409 | The name is taken, or it changed meanwhile |
+| `payload_too_large` | 413 | Over the size limit |
+| `locked` | 423 | Another program holds a lock on the file |
+| `too_many_requests` | 429 | Too many attempts; see `Retry-After` |
+| `internal` | 500 | A fault, described only in the log |
+| `dependency_unavailable` | 503 | The database or storage is not answering |
+| `storage_full` | 507 | Over the storage limit set for this person |
 
-Separate buckets for:
-- auth attempts;
-- public share requests;
-- share password attempts;
-- metadata API;
-- transfer sessions;
-- expensive semantic search.
+## Server and accounts
 
-Self-hosted operators can tune limits, but safe defaults remain enabled.
+```text
+GET    /health/live                              open   is the process running
+GET    /health/ready                             open   is the database answering
+GET    /api/v1/bootstrap                         open   does this server still need an owner
+POST   /api/v1/setup                             open   create the owner and library, once
+POST   /api/v1/auth/login                        open   sign in with a password
+POST   /api/v1/auth/logout                              sign out
+GET    /api/v1/session                                  who is signed in
+GET    /api/v1/auth/recovery                            is there a recovery code
+POST   /api/v1/auth/recovery                            issue a new one, replacing the old
+POST   /api/v1/auth/recover                      open   set a new password with a code
+GET    /api/v1/auth/passkeys                            this account's passkeys
+POST   /api/v1/auth/passkeys/register/options           start adding a passkey
+POST   /api/v1/auth/passkeys/register/verify            finish adding it
+POST   /api/v1/auth/passkeys/login/options       open   start signing in with one
+POST   /api/v1/auth/passkeys/login/verify        open   finish signing in
+DELETE /api/v1/auth/passkeys/{credential}               remove a passkey
+GET    /api/v1/auth/devices                             this person's device passwords
+POST   /api/v1/auth/devices                             make one, shown once
+DELETE /api/v1/auth/devices/{device}                    disconnect that device
+```
 
-## 8. API Compatibility
+## Libraries
 
-- Additive compatible changes within v1 where possible.
-- Breaking changes require `/v2` or a documented compatibility window.
-- Event payloads include event version.
-- Jobs include job kind version for resumable upgrades.
+```text
+GET    /api/v1/libraries                                      libraries this person is in
+GET    /api/v1/libraries/{library}/browse?path=               one folder, with its breadcrumb
+GET    /api/v1/libraries/{library}/photos                     photos and videos, by date taken
+GET    /api/v1/libraries/{library}/places                     photos that recorded where they were taken
+GET    /api/v1/libraries/{library}/search?q=                  names, document text, recognised things
+POST   /api/v1/libraries/{library}/ask                        a question, read into a search (ADR 0008)
+GET    /api/v1/libraries/{library}/duplicates                 identical files, most wasteful first
+GET    /api/v1/libraries/{library}/trash                      what is in the trash
+GET    /api/v1/libraries/{library}/scan                       how the scan is going
+POST   /api/v1/libraries/{library}/scan                       start one
+POST   /api/v1/libraries/{library}/folders                    make a folder
+GET    /api/v1/libraries/{library}/memories                   on this day, trips, recently added
+GET    /api/v1/libraries/{library}/memories/hidden            memories this library dismissed
+POST   /api/v1/libraries/{library}/memories/hidden            dismiss one, never the photos
+DELETE /api/v1/libraries/{library}/memories/hidden/{key}      show it again
+GET    /api/v1/libraries/{library}/ai                         the private AI level, and what the server can do
+PUT    /api/v1/libraries/{library}/ai                         change it (owner)
+```
+
+A search result says why it matched. `matched: "objects"` comes with the labels
+the model gave, so an interface can call it an inference rather than a fact.
+
+## Files and folders
+
+```text
+GET    /api/v1/items/{item}                                   one file or folder
+GET    /api/v1/items/{item}/children                          a folder's contents
+GET    /api/v1/items/{item}/content                           download; one byte range
+PUT    /api/v1/items/{item}/content                           replace, keeping the old version
+GET    /api/v1/items/{item}/thumbnail?size=                   small, medium or large
+POST   /api/v1/items/{item}/move                              rename or move
+POST   /api/v1/items/{item}/copy                              copy a file
+DELETE /api/v1/items/{item}                                   move to the trash
+POST   /api/v1/items/{item}/restore                           take back out of the trash
+DELETE /api/v1/items/{item}/forever                           delete for good, from the trash only
+GET    /api/v1/items/{item}/versions                          what this file used to be
+GET    /api/v1/items/{item}/versions/{version}/content        download an earlier version
+POST   /api/v1/items/{item}/versions/{version}/restore        put it back
+PUT    /api/v1/items/{item}/favorite                          star it, for this person
+DELETE /api/v1/items/{item}/favorite                          take the star back
+GET    /api/v1/libraries/{library}/favorites                  this person's stars
+```
+
+## Uploads
+
+A small file goes in one request. A large one opens a session and sends chunks of
+at most 64 MiB. The server measures the offset itself: a client that is wrong is
+told the real one. An upload never overwrites; the answer says what name it got.
+Sessions not touched for 48 hours are removed with their bytes.
+
+```text
+POST   /api/v1/libraries/{library}/upload?path=               one request, streamed
+POST   /api/v1/uploads                                        open a session
+GET    /api/v1/uploads/{id}                                   how much has arrived
+PATCH  /api/v1/uploads/{id}?offset=                           append one chunk
+POST   /api/v1/uploads/{id}/complete                          put the finished file in place
+DELETE /api/v1/uploads/{id}                                   give up
+GET    /api/v1/libraries/{library}/uploads                    this person's unfinished uploads
+```
+
+## Albums
+
+```text
+GET    /api/v1/libraries/{library}/albums                     albums, with cover and count
+POST   /api/v1/libraries/{library}/albums                     make one
+GET    /api/v1/albums/{album}                                 its pictures, in order
+PATCH  /api/v1/albums/{album}                                 rename it
+DELETE /api/v1/albums/{album}                                 delete it, keeping the pictures
+POST   /api/v1/albums/{album}/items                           add pictures at the end
+DELETE /api/v1/albums/{album}/items/{item}                    take one out
+```
+
+## Sharing
+
+`unlock` returns a key that travels as `?key=`, because an `<img>` or a download
+link cannot send a header. `?item=` names something inside a shared folder or
+album.
+
+```text
+POST   /api/v1/items/{item}/shares                            link to a file or folder
+GET    /api/v1/items/{item}/shares                            its links
+POST   /api/v1/albums/{album}/shares                          link to an album
+GET    /api/v1/libraries/{library}/shares                     every live link
+DELETE /api/v1/shares/{share}                                 revoke one
+GET    /api/v1/public/{token}                          open   what a link shows
+POST   /api/v1/public/{token}/unlock                   open   prove its password
+GET    /api/v1/public/{token}/content                  open   download through it
+GET    /api/v1/public/{token}/thumbnail                open   preview through it
+POST   /api/v1/items/{item}/upload-requests                   ask for files in a folder
+GET    /api/v1/libraries/{library}/upload-requests            every live request
+DELETE /api/v1/upload-requests/{id}                           stop accepting
+GET    /api/v1/public/upload-requests/{token}          open   what is being asked for
+POST   /api/v1/public/upload-requests/{token}/files?name=  open   send one file
+```
+
+## People
+
+```text
+GET    /api/v1/libraries/{library}/members                    who is in this library
+PUT    /api/v1/libraries/{library}/members/{member}           change role and storage limit (owner)
+DELETE /api/v1/libraries/{library}/members/{member}           remove someone (owner)
+GET    /api/v1/libraries/{library}/invitations                invitations not yet used (owner)
+POST   /api/v1/libraries/{library}/invitations                invite someone (owner)
+DELETE /api/v1/invitations/{invitation}                       withdraw one
+GET    /api/v1/invitations/{token}/preview             open   what it is for
+POST   /api/v1/invitations/{token}/accept              open   join
+```
+
+## Phone backup
+
+```text
+GET    /api/v1/libraries/{library}/backup/devices                     phones backed up here
+POST   /api/v1/libraries/{library}/backup/devices                     add one
+DELETE /api/v1/libraries/{library}/backup/devices/{device}            forget it, keeping its photos
+POST   /api/v1/libraries/{library}/backup/devices/{device}/check      which of these are missing
+POST   /api/v1/libraries/{library}/backup/devices/{device}/finish     record what was sent
+```
+
+## Television
+
+A paired screen has its own credential, which shows one library's photos and
+nothing else. It travels as `?token=`, for the same reason a share key does.
+
+```text
+POST   /api/v1/tv/pairings                             open   a screen asks to be paired
+GET    /api/v1/tv/pairings/{poll_token}                open   has anyone approved it
+POST   /api/v1/tv/pairings/{code}/approve                     approve the code on a screen
+GET    /api/v1/libraries/{library}/tv                         paired screens
+DELETE /api/v1/tv/devices/{device}                            disconnect one
+GET    /api/v1/tv/memories?token=                      open   what the screen shows
+GET    /api/v1/tv/thumbnail?token=&item=               open   a preview
+GET    /api/v1/tv/content?token=&item=                 open   the full picture
+```
+
+## Network drive
+
+`/dav` speaks WebDAV (ADR 0009), with an account name and a device password over
+HTTP Basic. The first folder level is the person's libraries. Deleting goes to
+the trash and saving over a file keeps the earlier version, as in the app.
+
+## Compatibility
+
+HomeCloud is pre-1.0 and these routes can change between releases. Error codes
+and the WebDAV address are the parts other programs rely on, and are treated as
+stable.

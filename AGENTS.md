@@ -17,7 +17,7 @@ Before changing code, read:
 ### Feature work
 - Use Superpowers brainstorming before implementation when design is not already approved.
 - Use Superpowers writing-plans before multi-step implementation.
-- Save plans in `docs/superpowers/plans/`.
+- Save plans in `docs/superpowers/plans/`, and delete the plan in the pull request that ships it. Git keeps it.
 - Implement in an isolated git worktree/feature branch.
 - Use TDD: failing test → minimal implementation → green → refactor.
 - Use two-stage review: spec compliance, then code quality.

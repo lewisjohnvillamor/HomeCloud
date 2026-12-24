@@ -1,5 +1,9 @@
 # Product Specification
 
+> What HomeCloud is meant to become. It is not a list of what works: that is in
+> [`README.md`](README.md#what-works-today), and what comes next is in
+> [`ROADMAP.md`](ROADMAP.md).
+
 ## 1. Product Definition
 
 Project HomeCloud is a self-hosted personal data cloud for users who want the convenience of mainstream cloud drives and photo services without surrendering ownership of storage or requiring a hosted provider.

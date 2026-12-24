@@ -29,6 +29,9 @@ If the library folder belongs to someone other than the first user on the
 machine, also set `HOMECLOUD_UID` and `HOMECLOUD_GID` to that person's IDs
 (from `id -u` and `id -g`).
 
+No release has been published yet. Until one is, build the images first, as the
+[README](../README.md#install) shows, and set `HOMECLOUD_VERSION=local`.
+
 Then start it:
 
 ```bash
@@ -66,7 +69,7 @@ need backing up.
 
 ## Opening it as a network drive
 
-In More → Network drive, choose **Connect a device**. It gives you an address,
+In Settings → Devices, choose **Connect a device**. It gives you an address,
 your name and a password made for that device. Enter them in:
 
 - **macOS:** Finder → Go → Connect to Server.
@@ -92,7 +95,7 @@ real folder on a computer the same as one in HomeCloud, so files open offline
 and changes travel both ways. Until a release includes it, build it with
 `cargo build --release -p homecloud-sync`.
 
-1. In More → Network drive, connect a device, and save its password in a file
+1. In Settings → Devices, connect a device, and save its password in a file
    only you can read.
 2. Create the folder in HomeCloud, and an empty one on the computer.
 3. Run it, with the library's name and the folder in the address:
@@ -126,7 +129,7 @@ This is not a backup: a deletion travels too.
 A web page cannot run in the background on a phone, so HomeCloud's own `/backup`
 page sends photos only while it is open. For automatic backup, use an app that
 uploads to WebDAV on its own, with the address, name and device password from
-More → Network drive. PhotoSync (iPhone and Android) and FolderSync (Android)
+Settings → Devices. PhotoSync (iPhone and Android) and FolderSync (Android)
 are two that offer it. Choose one-way upload, to a folder such as
 `/dav/Home/Phone`, so that freeing space on the phone deletes nothing here.
 
@@ -144,7 +147,7 @@ it reachable from the internet, put HTTPS in front of it. For example:
 ## Private AI
 
 Everything is included and everything is off until the library owner turns it
-on in More → Private AI:
+on in Settings → Private AI:
 
 - **Read text in pictures** uses Tesseract (English).
 - **Recognise what is in photos** uses YOLOX-s, which is in the image, through
@@ -198,7 +201,7 @@ HOMECLOUD_REMOTE_AI_URL=http://192.168.1.20:11434/v1
 HOMECLOUD_REMOTE_AI_MODEL=llama3.2
 ```
 
-Then the library owner turns it on in More → Private AI. The screen shows
+Then the library owner turns it on in Settings → Private AI. The screen shows
 which provider, model and address questions go to. Search gains an **Ask**
 mode, which shows what each question was understood as. The key stays in
 `.env`: it is not stored in the database, so it is never in a backup, and it

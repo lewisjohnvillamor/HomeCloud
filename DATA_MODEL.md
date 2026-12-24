@@ -1,248 +1,91 @@
 # Data Model
 
-This is the v1 conceptual PostgreSQL model. Exact SQL belongs in migrations and must be reviewed with the PlanetScale Postgres skill before implementation.
+PostgreSQL holds what HomeCloud knows *about* files. The files themselves are
+ordinary files in the library folder and are never stored here. `migrations/` is
+the schema; this is a map of it.
 
-## Principles
+## Rules
 
-- IDs are opaque UUIDv7/ULID-style sortable identifiers where the chosen Rust/DB libraries support them safely.
-- Timestamps use `timestamptz`.
-- Original filesystem path is metadata, not primary identity.
-- Soft-deletion and trash state are explicit.
-- Authorization scopes are queryable and indexable.
-- Extracted/AI metadata is separable and disposable.
+- **An item has an ID of its own.** Its path is where it is now, not what it is,
+  so albums, links and favourites survive a move made in HomeCloud.
+- **Everything belongs to a library**, and queries are scoped by it.
+- **Secrets are stored as hashes.** A copy of the database gives no working
+  session, link or device password.
+- **Derived data says so.** Tables marked *derived* below can be emptied, and a
+  scan fills them again.
+- **Transactions are short** and never open during file, network or model work.
 
-## Tables
+## People and access
 
-### users
-- id
-- display_name
-- status
-- created_at
-- updated_at
+| Table | Holds |
+|---|---|
+| `users` | Name, password hash, recovery code hash, and who owns the server |
+| `sessions` | Signed-in browsers: token hash and expiry |
+| `credentials` | Passkeys (public keys only) |
+| `device_passwords` | Passwords for the network drive, one per device |
+| `libraries` | A library and its folder |
+| `library_members` | Who is in a library, as `owner`, `member` or `viewer`, and their storage limit |
+| `invitations` | One-time links that add someone |
 
-### credentials
-- id
-- user_id
-- kind (`passkey`, recovery, future oidc mapping)
-- public credential material/metadata appropriate to kind
-- created_at
-- last_used_at
+The database itself allows one owner per server and one per library.
 
-Secrets that should not be in plaintext must never be stored unencrypted.
+## Files
 
-### sessions
-- id
-- user_id
-- token_hash
-- expires_at
-- created_at
-- last_seen_at
-- user_agent_summary
-- ip_summary optional/privacy-limited
+| Table | Holds |
+|---|---|
+| `items` | Every file and folder: path, size, dates, type, trash state; for photos the date taken, camera, place and picture size; and the content hash |
+| `content_versions` | What a file held before HomeCloud replaced it. The bytes are in `.homecloud-versions` |
+| `item_text` | *Derived.* Text from documents, or read from pictures (`source` says which), with its search index |
+| `item_objects` | *Derived.* What a model recognised in a photo, with the model's name |
+| `upload_sessions` | Large uploads in progress. The bytes are in `.homecloud-incoming` |
 
-### libraries
-Logical ownership/isolation boundary.
-- id
-- owner_user_id
-- name
-- created_at
+A file that a scan no longer finds is marked with `missing_since`, not deleted, so
+an unplugged disk does not lose its albums. Trashed files keep their row and move
+to `.homecloud-trash`. Within a library no two live items share a path.
 
-### library_members
-- library_id
-- user_id
-- role
-- created_at
+The date, place, hash, text and labels each remember the size and modified time
+they were read from. When those no longer match the file, they are read again.
 
-### storage_roots
-- id
-- library_id
-- backend_kind
-- display_name
-- config_encrypted/reference
-- write_mode
-- online_state
-- last_seen_at
-- created_at
+## Photos and sharing
 
-### items
-Represents logical files/folders.
-- id
-- library_id
-- root_id
-- parent_id nullable
-- kind (`file`, `folder`)
-- name
-- relative_path
-- mime_type nullable
-- size_bytes nullable
-- filesystem_modified_at nullable
-- catalog_version bigint
-- content_version_id nullable
-- trashed_at nullable
-- created_at
-- updated_at
+| Table | Holds |
+|---|---|
+| `albums`, `album_items` | Albums, and their pictures in order |
+| `item_favorites` | Stars, per person |
+| `hidden_memories` | Memories a library dismissed |
+| `shares` | Links to one item or one album, with optional expiry and password |
+| `upload_requests` | Links that let someone send files in, with their limits |
+| `backup_devices` | Phones that send photos here |
+| `tv_pairings`, `tv_devices` | Codes waiting for approval, and paired screens |
+| `ai_settings` | What a library's owner has turned on |
+| `deployment` | One row: that this server was set up |
 
-Important indexes:
-- `(library_id, parent_id, name)` according to collation/case policy;
-- `(root_id, relative_path)` unique for live current mapping where feasible;
-- `(library_id, updated_at desc)`;
-- partial index for non-trashed browsing.
+## Indexes
 
-### content_versions
-- id
-- item_id
-- storage_locator
-- size_bytes
-- blake3 nullable
-- hash_state
-- source (`current`, `version_store`)
-- created_at
-- superseded_at nullable
+Each index answers a query the app makes. The ones that matter at a million files:
 
-### media_metadata
-- item_id/content_version_id
-- width
-- height
-- duration_ms
-- captured_at
-- latitude/longitude with privacy-aware handling
-- camera metadata subset
-- orientation
-- raw_metadata_json only if bounded/validated
+| Query | Index |
+|---|---|
+| Open a folder | `items_by_parent`, `items_in_folder` |
+| Photo timeline | `items_timeline` |
+| Places | `items_located` |
+| Part of a file name | `items_name_trigrams` (`pg_trgm`) |
+| Words in names, documents and labels | `items_name_search`, `item_text_search`, `item_objects_search` |
+| Duplicates | `items_by_content_hash` |
+| Someone's storage use | `items_added_by` |
 
-### tags
-- id
-- library_id
-- name
-- normalized_name
+Most are partial: they leave out trashed and missing files, which no page shows.
 
-### item_tags
-- item_id
-- tag_id
+## Changing the schema
 
-### albums
-- id
-- library_id
-- owner_user_id
-- name
-- description
-- cover_item_id nullable
-- created_at
-- updated_at
+Add a numbered file to `migrations/` and never edit one that has shipped. The API
+applies pending migrations when it starts. Creating an index locks writes to its
+table while it builds, so say in the pull request how long that takes on a large
+library, and what an older version of the server does if it meets the new schema.
 
-### album_items
-- album_id
-- item_id
-- position/order_hint
-- added_at
+## Backing up
 
-### extracted_text
-- content_version_id
-- extractor_version
-- language nullable
-- text
-- tsvector generated/materialized strategy determined during DB design
-- created_at
-
-### embeddings
-Start with a pluggable representation. If pgvector is selected:
-- content_version_id
-- model_id
-- modality
-- vector
-- created_at
-
-Do not hard-code one embedding dimension into unrelated tables.
-
-### people_clusters
-Opt-in feature.
-- id
-- library_id
-- display_name nullable
-- hidden_from_memories boolean
-- created_at
-
-### face_observations
-- id
-- item_id
-- people_cluster_id nullable
-- bounding box
-- embedding reference or vector
-- confidence
-
-### shares
-- id
-- library_id
-- created_by_user_id
-- target_type
-- target_id
-- secret_hash
-- permission
-- expires_at nullable
-- password_hash nullable
-- max_downloads nullable
-- revoked_at nullable
-- created_at
-
-### share_events
-Privacy-preserving audit of share use when enabled.
-
-### devices
-- id
-- user_id
-- name
-- kind
-- trust_state
-- public_key/material where sync protocol requires
-- last_seen_at
-- created_at
-
-### change_log
-- sequence bigint generated
-- library_id
-- item_id/aggregate_id
-- change_kind
-- version
-- created_at
-
-Index `(library_id, sequence)`.
-
-### jobs
-- id
-- kind
-- version
-- payload jsonb with strict app validation
-- state
-- priority
-- attempts
-- max_attempts
-- lease_owner nullable
-- lease_expires_at nullable
-- run_after
-- progress jsonb bounded
-- last_error_code/message bounded
-- created_at
-- updated_at
-
-Indexes for claim query must be proven with `EXPLAIN` against realistic cardinality.
-
-### audit_events
-- id
-- library_id nullable
-- actor_user_id nullable
-- actor_kind
-- action
-- target_type/id
-- metadata redacted/bounded
-- created_at
-
-## Database Review Requirements
-
-Before merging schema/query changes:
-1. identify expected cardinality and read/write pattern;
-2. define indexes from query shapes rather than intuition;
-3. capture `EXPLAIN (ANALYZE, BUFFERS)` in performance-sensitive work when safe on representative data;
-4. reason about MVCC, vacuum pressure, row churn, and large JSON fields;
-5. use short transactions;
-6. avoid holding DB transactions open while doing filesystem/network I/O;
-7. define migration lock impact and rollback/roll-forward.
+Back up the library folder and a `pg_dump` together. The commands are in
+[`deploy/README.md`](deploy/README.md#back-up). The folder includes
+`.homecloud-versions` and `.homecloud-trash`, which hold real data. The
+`.homecloud-derivatives` folder is a cache of thumbnails and can be left out.

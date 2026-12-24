@@ -38,7 +38,7 @@ filters**. HomeCloud runs the search itself.
   wrong reading is visible, and a failure offers ordinary search.
 - **Two separate yeses.** The operator configures a provider
   (`HOMECLOUD_REMOTE_AI_*`); each library owner then turns asking on in
-  More → Private AI. The screen names the provider, model and host and says
+  Settings → Private AI. The screen names the provider, model and host and says
   plainly that the question leaves the server. Turning private AI off turns
   asking off too. Once on, any member of that library can ask, rate-limited to
   30 questions per person per 10 minutes, because every question is paid for by

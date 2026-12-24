@@ -154,7 +154,15 @@ After tests pass, review recently changed code using Anthropic Code Simplifier b
 7. Maintainability/simplification.
 8. Documentation/migrations/operations.
 
-## 12. Definition of Done
+## 12. Before a Release
+
+- migrations tested from the previous version;
+- a backup restored and checked;
+- dependencies and secrets scanned;
+- full-stack journeys and the package smoke test green;
+- release notes that name breaking changes and anything the operator must do.
+
+## 13. Definition of Done
 
 A task is done only when:
 - acceptance criteria satisfied;

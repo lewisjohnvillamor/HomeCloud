@@ -40,26 +40,8 @@ Do not express hierarchy by placing every section inside a card.
 
 ## 2. Navigation
 
-Desktop:
-
-```text
-Home
-Files
-Photos
-Memories
-Shared
-Devices
-
-──────────
-Storage roots
-  Home
-  Archive
-  External SSD
-
-──────────
-Trash
-Settings
-```
+A window of 48rem or more has one bar across the top: Home, Files, Photos, Search,
+Shared links, Trash and Settings.
 
 Mobile uses a compact bottom navigation for Home, Files, Photos, Search, and More. More lists what the bar across the top of a wider screen has room for: shared links, trash, and each settings page. Do not attempt to compress the full desktop sidebar into tiny tabs.
 
