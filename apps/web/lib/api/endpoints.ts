@@ -279,6 +279,14 @@ export function restoreItem(item: string, options?: RequestOptions): Promise<Api
   return postJson(`/api/v1/items/${encodeURIComponent(item)}/restore`, {}, parseItem, options);
 }
 
+/** Removes something in the trash from the disk. There is no undo. */
+export function deleteForever(
+  item: string,
+  options?: RequestOptions,
+): Promise<ApiResult<unknown>> {
+  return deleteJson(`/api/v1/items/${encodeURIComponent(item)}/forever`, asUnknown, options);
+}
+
 // --- Sharing ---
 
 export function createShare(
@@ -394,14 +402,30 @@ export function removeMember(
   );
 }
 
+/** What someone may do, and how much they may store (null for no limit). */
+export function updateMember(
+  library: string,
+  member: string,
+  access: { role: "member" | "viewer"; storageLimitBytes: number | null },
+  options?: RequestOptions,
+): Promise<ApiResult<unknown>> {
+  return putJson(
+    `/api/v1/libraries/${encodeURIComponent(library)}/members/${encodeURIComponent(member)}`,
+    { role: access.role, storage_limit_bytes: access.storageLimitBytes },
+    asUnknown,
+    options,
+  );
+}
+
 export function createInvitation(
   library: string,
   expiresInDays: number,
+  role: "member" | "viewer",
   options?: RequestOptions,
 ): Promise<ApiResult<Invitation>> {
   return postJson(
     `/api/v1/libraries/${encodeURIComponent(library)}/invitations`,
-    { expires_in_days: expiresInDays },
+    { expires_in_days: expiresInDays, role },
     parseInvitation,
     options,
   );

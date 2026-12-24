@@ -290,10 +290,17 @@ export function parsePublicShare(value: unknown): PublicShare | undefined {
 export type Member = {
   userId: string;
   displayName: string;
-  role: "owner" | "member";
+  role: MemberRole;
   addedAt: string;
   isYou: boolean;
+  /** Null for no limit, or when it is not this person's to know. */
+  storageLimitBytes: number | null;
+  /** Null when it is not this person's to know. */
+  usedBytes: number | null;
 };
+
+/** `viewer` may look and change nothing. */
+export type MemberRole = "owner" | "member" | "viewer";
 
 export function parseMembers(value: unknown): Member[] | undefined {
   if (!Array.isArray(value)) {
@@ -310,9 +317,12 @@ export function parseMembers(value: unknown): Member[] | undefined {
     members.push({
       userId: raw.user_id,
       displayName: raw.display_name,
-      role: raw.role === "owner" ? "owner" : "member",
+      role: raw.role === "owner" || raw.role === "member" ? raw.role : "viewer",
       addedAt: text(raw.added_at) ?? "",
       isYou: raw.is_you === true,
+      storageLimitBytes:
+        typeof raw.storage_limit_bytes === "number" ? raw.storage_limit_bytes : null,
+      usedBytes: typeof raw.used_bytes === "number" ? raw.used_bytes : null,
     });
   }
 

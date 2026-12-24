@@ -13,10 +13,11 @@ use homecloud_storage::{LibraryPath, MutableStorage, ReadOnlyStorage, StorageErr
 use serde::Deserialize;
 use time::OffsetDateTime;
 
+use crate::allowance;
 use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
-use crate::library::{authorize, catalog_error, parse_item, parse_library, storage_for};
+use crate::library::{authorize_change, catalog_error, parse_item, parse_library, storage_for};
 use crate::view::ItemView;
 
 /// `GET /api/v1/items/{item}`
@@ -62,7 +63,7 @@ pub async fn create_folder(
     Json(request): Json<CreateFolderRequest>,
 ) -> Result<Json<ItemView>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    authorize_change(&state, user, library).await?;
 
     let path = parse_path(&request.path)?;
     let storage = storage_for(&state, library).await?;
@@ -97,6 +98,7 @@ pub async fn move_item(
     Json(request): Json<MoveRequest>,
 ) -> Result<Json<ItemView>, ApiError> {
     let item = load(&state, user, &item).await?;
+    authorize_change(&state, user, item.library).await?;
     if item.trashed_at.is_some() {
         return Err(ApiError::conflict("Restore the item before moving it."));
     }
@@ -132,6 +134,7 @@ pub async fn copy_item(
     Json(request): Json<MoveRequest>,
 ) -> Result<Json<ItemView>, ApiError> {
     let item = load(&state, user, &item).await?;
+    authorize_change(&state, user, item.library).await?;
 
     if item.is_folder() {
         return Err(ApiError::bad_request(
@@ -144,6 +147,15 @@ pub async fn copy_item(
 
     let requested = parse_path(&request.path)?;
     let storage = storage_for(&state, item.library).await?;
+
+    allowance::ensure(
+        &state,
+        user,
+        item.library,
+        item.size_bytes.max(0) as u64,
+        None,
+    )
+    .await?;
 
     // The same never-overwrite rule as an upload: a copy onto an
     // existing name takes the next free one rather than replacing it.
@@ -158,6 +170,7 @@ pub async fn copy_item(
         .map_err(storage_error)?;
 
     let copied = record_uploaded_file(&state, item.library, &destination).await?;
+    allowance::credit(&state, copied.id, user).await?;
 
     tracing::info!("a file was copied");
 
@@ -175,6 +188,7 @@ pub async fn trash_item(
     Path(item): Path<String>,
 ) -> Result<Json<ItemView>, ApiError> {
     let item = load(&state, user, &item).await?;
+    authorize_change(&state, user, item.library).await?;
     if item.trashed_at.is_some() {
         return Ok(Json(ItemView::from(&item)));
     }
@@ -203,6 +217,7 @@ pub async fn restore_item(
     Path(item): Path<String>,
 ) -> Result<Json<ItemView>, ApiError> {
     let item = load(&state, user, &item).await?;
+    authorize_change(&state, user, item.library).await?;
     if item.trashed_at.is_none() {
         return Ok(Json(ItemView::from(&item)));
     }
@@ -239,6 +254,54 @@ pub async fn restore_item(
         .map_err(catalog_error)?;
 
     Ok(Json(ItemView::from(&restored)))
+}
+
+/// `DELETE /api/v1/items/{item}/forever` — removes something in the trash
+/// from the disk, with its earlier versions.
+///
+/// The one thing in HomeCloud that destroys a file, so it takes two
+/// deliberate steps, and only the owner may do it to files that someone
+/// else added.
+pub async fn delete_forever(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path(item): Path<String>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    let item = load(&state, user, &item).await?;
+    authorize_change(&state, user, item.library).await?;
+    let location = mutation::trash_location(state.db(), item.library, item.id)
+        .await
+        .map_err(catalog_error)?
+        .filter(|_| item.trashed_at.is_some())
+        .ok_or_else(|| ApiError::conflict("Only something in the trash can be deleted forever."))?;
+
+    let inside = mutation::trashed_with(state.db(), item.id)
+        .await
+        .map_err(catalog_error)?;
+    let owner = crate::members::role_of(&state, user, item.library).await?
+        == Some(homecloud_domain::library::LibraryRole::Owner);
+    if !owner && !inside.all_added_by(user) {
+        return Err(ApiError::forbidden(
+            "Only the library's owner can delete files forever that someone else added.",
+        ));
+    }
+
+    // Files first: if this stops halfway the item is still in the trash,
+    // and can be deleted again.
+    let storage = storage_for(&state, item.library).await?;
+    storage
+        .delete_trashed(&location)
+        .await
+        .map_err(storage_error)?;
+    for version in &inside.versions {
+        storage.discard_version(version).await;
+    }
+    mutation::forget(state.db(), &inside)
+        .await
+        .map_err(catalog_error)?;
+
+    tracing::info!(items = inside.items.len(), "something was deleted forever");
+    Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
 /// Records a file that has just been written to disk.

@@ -23,7 +23,7 @@ use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
 use crate::items::{self, parse_path, storage_error, MoveRequest};
-use crate::library::{catalog_error, storage_for, RESERVED_DIRECTORIES};
+use crate::library::{authorize_change, catalog_error, storage_for, RESERVED_DIRECTORIES};
 
 mod locks;
 mod xml;
@@ -180,6 +180,12 @@ async fn handle(state: AppState, user: UserId, request: Request) -> Result<Respo
         };
     };
     let place = *place;
+
+    // Anything that is not known to only look is a change. Refusing locks
+    // is also what tells macOS to mount the drive read-only.
+    if !matches!(parts.method.as_str(), "PROPFIND" | "GET" | "HEAD") {
+        authorize_change(&state, user, place.library).await?;
+    }
 
     match parts.method.as_str() {
         "PROPFIND" => propfind(&state, &place, &headers, body).await,
@@ -511,7 +517,15 @@ async fn put(
         StatusCode::NO_CONTENT
     } else {
         place.parent_exists().await?;
-        crate::transfers::store(state, place.library, &place.path, body, MAX_FILE_BYTES).await?;
+        crate::transfers::store(
+            state,
+            place.user,
+            place.library,
+            &place.path,
+            body,
+            MAX_FILE_BYTES,
+        )
+        .await?;
         StatusCode::CREATED
     };
 
@@ -788,8 +802,15 @@ async fn lock(
     // Locking a name nothing has yet reserves it with an empty file,
     // which is how macOS begins every copy.
     if !existed {
-        if let Err(error) =
-            crate::transfers::store(state, place.library, &place.path, Body::empty(), 0).await
+        if let Err(error) = crate::transfers::store(
+            state,
+            place.user,
+            place.library,
+            &place.path,
+            Body::empty(),
+            0,
+        )
+        .await
         {
             state.locks().forget(&place.key());
             return Err(error);

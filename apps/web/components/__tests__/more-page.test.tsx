@@ -19,6 +19,7 @@ vi.mock("@/components/session/session-provider", () => ({
     state: { phase: "signed-in", session: { displayName: "Ada" }, libraries: [] },
     signOut: vi.fn(),
   }),
+  useCanChange: () => true,
   useActiveLibrary: () => ({ id: "lib-1", name: "Home", role: "owner", rootPath: "/srv" }),
 }));
 

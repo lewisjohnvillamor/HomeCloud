@@ -17,18 +17,18 @@ use axum::extract::{Path, State};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use axum::Json;
-use futures::StreamExt;
 use homecloud_catalog::repository;
 use homecloud_domain::identity::{ItemId, UserId};
 use homecloud_storage::MutableStorage;
 use serde::Serialize;
 use time::OffsetDateTime;
 
+use crate::allowance;
 use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
 use crate::items::storage_error;
-use crate::library::{catalog_error, parse_item, storage_for};
+use crate::library::{authorize_change, catalog_error, parse_item, storage_for};
 use crate::transfers::MAX_UPLOAD_BYTES;
 use crate::view::ItemView;
 
@@ -74,6 +74,7 @@ pub async fn replace(
     body: Body,
 ) -> Result<Json<ItemView>, ApiError> {
     let item = readable(&state, user, &item).await?;
+    authorize_change(&state, user, item.library).await?;
 
     let refreshed = replace_contents(&state, user, &item, body, MAX_UPLOAD_BYTES).await?;
 
@@ -104,24 +105,8 @@ pub(crate) async fn replace_contents(
 
     // The new contents are staged first: if the upload fails there must
     // still be a file where the old one was.
-    let mut staged = storage.begin_upload(limit).await.map_err(storage_error)?;
-
-    let mut stream = body.into_data_stream();
-    while let Some(chunk) = stream.next().await {
-        let chunk = match chunk {
-            Ok(chunk) => chunk,
-            Err(error) => {
-                tracing::debug!(error = %error, "a replacement upload was cut short");
-                staged.abort().await;
-                return Err(ApiError::bad_request("The upload did not complete."));
-            }
-        };
-
-        if let Err(error) = staged.write_chunk(&chunk).await {
-            staged.abort().await;
-            return Err(storage_error(error));
-        }
-    }
+    let staged =
+        crate::transfers::receive(state, &storage, user, item.library, body, limit).await?;
 
     // Only now is the old file moved aside, leaving the path free for
     // the replacement.
@@ -139,6 +124,7 @@ pub(crate) async fn replace_contents(
     }
 
     keep(state, item, &kept, user, &storage).await?;
+    allowance::credit(state, item.id, user).await?;
     let refreshed = refresh(state, item).await?;
 
     tracing::info!("a file's contents were replaced");
@@ -178,6 +164,7 @@ pub(crate) async fn replace_by_moving(
             ApiError::dependency_unavailable("database")
         })?;
     keep(state, target, &kept, user, &storage).await?;
+    allowance::credit(state, target.id, user).await?;
     refresh(state, target).await.map(|_| ())
 }
 
@@ -272,6 +259,7 @@ pub async fn restore(
     Path((item, version)): Path<(String, String)>,
 ) -> Result<Json<ItemView>, ApiError> {
     let item = readable(&state, user, &item).await?;
+    authorize_change(&state, user, item.library).await?;
     let version = load_version(&state, item.id, &version).await?;
     let storage = storage_for(&state, item.library).await?;
 
@@ -307,6 +295,7 @@ pub async fn restore(
         })?;
 
     record(&state, item.id, &item, &kept, user).await?;
+    allowance::credit(&state, item.id, user).await?;
 
     let refreshed = refresh(&state, &item).await?;
 

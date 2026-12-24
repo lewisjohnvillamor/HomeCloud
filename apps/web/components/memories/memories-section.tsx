@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { useCanChange } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
@@ -22,6 +23,7 @@ import styles from "./memories.module.css";
  * be reminded of — and hiding hides the memory, never the photographs.
  */
 export function MemoriesSection({ library }: { library: string }) {
+  const canChange = useCanChange();
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -79,14 +81,16 @@ export function MemoriesSection({ library }: { library: string }) {
               {memory.title}
               <span className={styles.subtitle}>{memory.subtitle}</span>
             </h3>
-            <Button variant="quiet" disabled={busy} onClick={() => void onHide(memory)}>
-              <Icon name="close" />
-              Hide
-              <span className={styles.hidden}>
-                {" "}
-                {memory.title} {memory.subtitle}
-              </span>
-            </Button>
+            {canChange ? (
+              <Button variant="quiet" disabled={busy} onClick={() => void onHide(memory)}>
+                <Icon name="close" />
+                Hide
+                <span className={styles.hidden}>
+                  {" "}
+                  {memory.title} {memory.subtitle}
+                </span>
+              </Button>
+            ) : null}
           </div>
 
           <ul className={styles.strip}>

@@ -29,6 +29,8 @@ pub enum LibraryRole {
     Owner,
     /// Reads and writes library content, but not membership.
     Member,
+    /// Reads library content, and changes nothing anyone else sees.
+    Viewer,
 }
 
 impl LibraryRole {
@@ -36,6 +38,16 @@ impl LibraryRole {
         match self {
             LibraryRole::Owner => "owner",
             LibraryRole::Member => "member",
+            LibraryRole::Viewer => "viewer",
+        }
+    }
+
+    /// Whether they may change what is in the library, or let anyone else
+    /// see it.
+    pub const fn can_change(self) -> bool {
+        match self {
+            LibraryRole::Owner | LibraryRole::Member => true,
+            LibraryRole::Viewer => false,
         }
     }
 
@@ -43,6 +55,7 @@ impl LibraryRole {
         match raw {
             "owner" => Ok(LibraryRole::Owner),
             "member" => Ok(LibraryRole::Member),
+            "viewer" => Ok(LibraryRole::Viewer),
             other => Err(MembershipError::UnknownRole(other.to_owned())),
         }
     }

@@ -406,6 +406,59 @@ test("an invited person joins the library and sees its files", async ({ browser 
   await owner.close();
 });
 
+test("someone who may only look sees the files and none of the controls", async ({ browser }) => {
+  const { owner, ownerPage } = await signedInPage(browser, "family-notes.txt");
+  await ownerPage.goto("/more");
+  await ownerPage.getByLabel("What the person you invite can do").selectOption("viewer");
+  await ownerPage.getByRole("button", { name: "Invite someone" }).click();
+  const invitation = await ownerPage.getByLabel("Invitation link").inputValue();
+
+  const guest = await browser.newContext();
+  const guestPage = await guest.newPage();
+  await guestPage.goto(invitation);
+  await guestPage.getByLabel("Your name").fill("Edsger");
+  await guestPage.getByLabel("Password").fill("one more passphrase to use");
+  await guestPage.getByRole("button", { name: "Join the library" }).click();
+  await expect(guestPage.getByRole("heading", { level: 1 })).toHaveText("Home");
+
+  await guestPage.goto("/files");
+  const row = guestPage.getByRole("row").filter({ hasText: "family-notes.txt" });
+  await expect(row).toBeVisible();
+  await expect(guestPage.getByRole("button", { name: "Upload files" })).toHaveCount(0);
+  await expect(row.getByRole("button", { name: /^(Share|More)/ })).toHaveCount(0);
+
+  // Given more, with a limit; it shows once they look again.
+  const person = ownerPage.getByRole("listitem").filter({ hasText: "Edsger" });
+  await ownerPage.reload();
+  await person.getByLabel("What Edsger can do").selectOption("member");
+  await expect(person.getByLabel("What Edsger can do")).toHaveValue("member");
+  ownerPage.once("dialog", (dialog) => dialog.accept("0"));
+  await person.getByRole("button", { name: /^Limit/ }).click();
+  await expect(person).toContainText("of 0 B");
+
+  await guestPage.reload();
+  await guestPage.getByLabel("Choose files to upload").setInputFiles(tempFile("lin.txt", "too much"));
+  await expect(guestPage.getByText(/storage limit set for you/)).toBeVisible();
+
+  await guest.close();
+  await owner.close();
+});
+
+test("something in the trash can be deleted forever", async ({ browser }) => {
+  const { owner, ownerPage, row } = await signedInPage(browser, "throw-away.txt");
+  ownerPage.on("dialog", (dialog) => dialog.accept());
+  await chooseRowAction(row, "Delete");
+  await expect(row).toHaveCount(0);
+
+  await ownerPage.goto("/more");
+  const trashed = ownerPage.getByRole("listitem").filter({ hasText: "throw-away.txt" });
+  await trashed.getByRole("button", { name: /^Delete forever/ }).click();
+  await expect(ownerPage.getByText("“throw-away.txt” was deleted forever.")).toBeVisible();
+  await expect(trashed).toHaveCount(0);
+
+  await owner.close();
+});
+
 test("a removed member loses access straight away", async ({ browser }) => {
   const { owner, ownerPage } = await signedInPage(browser, "family-notes.txt");
   await ownerPage.goto("/more");

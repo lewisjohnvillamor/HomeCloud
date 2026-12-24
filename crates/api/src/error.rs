@@ -24,6 +24,8 @@ pub enum ErrorCode {
     TooManyRequests,
     NotFound,
     PayloadTooLarge,
+    /// Over the storage limit set for this person.
+    StorageFull,
     DependencyUnavailable,
     Internal,
 }
@@ -40,6 +42,7 @@ impl ErrorCode {
             ErrorCode::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::NotFound => StatusCode::NOT_FOUND,
             ErrorCode::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            ErrorCode::StorageFull => StatusCode::INSUFFICIENT_STORAGE,
             ErrorCode::DependencyUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             ErrorCode::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }

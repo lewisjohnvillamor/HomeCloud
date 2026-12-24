@@ -142,3 +142,14 @@ export function useActiveLibrary(): Library | null {
 
   return state.phase === "signed-in" ? (state.libraries[0] ?? null) : null;
 }
+
+/**
+ * Whether this person may change the library, or only look.
+ *
+ * For leaving out controls that would be refused. The server decides.
+ */
+export function useCanChange(): boolean {
+  const session = useContext(SessionContext);
+
+  return session?.state.phase !== "signed-in" || session.state.libraries[0]?.role !== "viewer";
+}

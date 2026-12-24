@@ -1,17 +1,23 @@
 "use client";
 
 import { BackupView } from "@/components/backup/backup-view";
-import { useActiveLibrary } from "@/components/session/session-provider";
+import { useActiveLibrary, useCanChange } from "@/components/session/session-provider";
 import { EmptyState } from "@/components/ui/states";
 
 export default function BackupPage() {
   const library = useActiveLibrary();
+  const canChange = useCanChange();
 
   return (
     <>
       <h1>Back up this phone</h1>
-      {library ? (
+      {library && canChange ? (
         <BackupView library={library.id} />
+      ) : library ? (
+        <EmptyState
+          title="You can look at this library but not add to it"
+          description="Ask its owner to let you change files, then come back here."
+        />
       ) : (
         <EmptyState
           title="No library yet"

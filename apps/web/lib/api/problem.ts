@@ -14,6 +14,8 @@ export const ERROR_CODES = [
   "conflict",
   "too_many_requests",
   "payload_too_large",
+  "storage_full",
+  "locked",
   "dependency_unavailable",
   "internal",
 ] as const;
