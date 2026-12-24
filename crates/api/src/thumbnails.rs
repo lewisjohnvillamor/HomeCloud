@@ -9,7 +9,7 @@ use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::response::Response;
-use homecloud_catalog::repository;
+use homecloud_catalog::{repository, Item};
 use homecloud_media::thumbnail::{is_thumbnailable, ThumbnailSize, DERIVATIVE_CONTENT_TYPE};
 use homecloud_media::video::{self, VideoError};
 use homecloud_media::{generate_thumbnail, MediaError, MAX_SOURCE_BYTES};
@@ -52,9 +52,7 @@ pub async fn thumbnail(
         .await
         .map_err(catalog_error)?;
 
-    let previewable = is_thumbnailable(item.content_type.as_deref())
-        || video::is_video(item.content_type.as_deref());
-    if item.is_folder() || !previewable {
+    if item.is_folder() || !has_picture(&item) {
         return Err(ApiError::bad_request(
             "This item does not have a picture preview.",
         ));
@@ -76,7 +74,7 @@ pub async fn thumbnail(
 /// exactly the same derivative a member does, generated the same way.
 pub async fn render(
     storage: &homecloud_storage::FilesystemStorage,
-    item: &homecloud_catalog::Item,
+    item: &Item,
     size: ThumbnailSize,
 ) -> Result<Response, ApiError> {
     // The key changes when the file changes, so a replaced photo can
@@ -180,6 +178,13 @@ fn image_response(bytes: Vec<u8>) -> Response {
     );
 
     response
+}
+
+/// Whether [`render`] can make a picture of this: a photo, or a frame out
+/// of a video. The one answer for a session, a share and a television, so
+/// a video does not have a picture in one and a broken one in another.
+pub(crate) fn has_picture(item: &Item) -> bool {
+    is_thumbnailable(item.content_type.as_deref()) || video::is_video(item.content_type.as_deref())
 }
 
 /// A video that cannot produce a poster is a fact about the file or the

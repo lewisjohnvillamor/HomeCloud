@@ -262,6 +262,36 @@ async fn a_paired_screen_shows_pictures() {
 }
 
 #[tokio::test]
+async fn a_paired_screen_asks_a_video_for_its_picture() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    app.sign_up_owner().await;
+    let library = app.library_id().await;
+    let clip = app
+        .upload(&library, "beach.mp4", b"not really a video")
+        .await;
+    let clip_id = clip.json()["id"].as_str().expect("id").to_owned();
+
+    let token = paired_screen(&app, &library).await;
+    app.forget_session();
+
+    // The wall lists videos, so it must be able to draw them. This one has
+    // no frame to give, and says that; it used to be told that videos do
+    // not have pictures at all, whatever was in them.
+    let preview = app
+        .get(&format!(
+            "/api/v1/tv/thumbnail?token={token}&item={clip_id}"
+        ))
+        .await;
+    assert!(
+        !preview.text().contains("does not have a picture preview"),
+        "{}",
+        preview.text()
+    );
+}
+
+#[tokio::test]
 async fn an_unpaired_token_reads_nothing() {
     let Some(app) = TestApp::create().await else {
         return;
