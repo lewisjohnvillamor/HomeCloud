@@ -296,6 +296,17 @@ impl TestApp {
         }
     }
 
+    /// Serves the app on a real port, for a client that has to connect.
+    pub async fn serve(&self) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("a free port");
+        let address = listener.local_addr().expect("an address");
+        let app = homecloud_api::app::router(self.state.clone());
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        format!("http://{address}")
+    }
+
     pub async fn get(&self, path: &str) -> TestResponse {
         self.send(
             axum::http::Request::builder()

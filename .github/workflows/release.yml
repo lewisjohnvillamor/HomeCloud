@@ -1,11 +1,12 @@
-name: Release images
+name: Release
 
 # Publishes the two images deploy/compose.yml runs, to GitHub's container
 # registry, when a version tag is pushed:
 #
 #   git tag v0.1.0 && git push origin v0.1.0
 #
-# Each image is tagged with the version and `latest`.
+# Each image is tagged with the version and `latest`. The sync program is
+# built for each kind of computer and attached to the release.
 
 on:
   push:
@@ -54,3 +55,37 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  sync:
+    name: Sync program (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-22.04, name: linux-x64, file: homecloud-sync }
+          - { os: macos-latest, name: macos-arm64, file: homecloud-sync }
+          - { os: windows-latest, name: windows-x64, file: homecloud-sync.exe }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - run: rustup show active-toolchain || rustup toolchain install
+
+      - run: cargo build --release -p homecloud-sync
+
+      - name: Attach it to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          archive="homecloud-sync-${{ matrix.name }}.tar.gz"
+          tar -czf "$archive" -C target/release "${{ matrix.file }}"
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --draft --title "$GITHUB_REF_NAME" --notes "" \
+            || gh release view "$GITHUB_REF_NAME" >/dev/null
+          gh release upload "$GITHUB_REF_NAME" "$archive" --clobber

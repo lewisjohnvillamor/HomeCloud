@@ -323,7 +323,8 @@ async fn the_drive_ends_at_the_library() {
     let Some(drive) = Drive::create().await else {
         return;
     };
-    std::fs::write(drive.app.root_path().join("../outside.txt"), b"secret").expect("outside");
+    let outside = drive.app.root_path().join("../outside.txt");
+    std::fs::write(&outside, b"secret").expect("outside");
     drive.put("/Home/a.txt", b"a").await;
     drive.send("DELETE", "/Home/a.txt", &[], b"").await;
 
@@ -368,10 +369,8 @@ async fn the_drive_ends_at_the_library() {
         .await
         .text();
     assert!(!root.contains("homecloud-"), "{root}");
-    assert_eq!(
-        std::fs::read(drive.app.root_path().join("../outside.txt")).expect("still there"),
-        b"secret"
-    );
+    assert_eq!(std::fs::read(&outside).expect("still there"), b"secret");
+    std::fs::remove_file(outside).expect("clean up");
 
     drive.app.cleanup().await;
 }

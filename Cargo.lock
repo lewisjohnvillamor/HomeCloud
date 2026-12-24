@@ -1192,6 +1192,7 @@ dependencies = [
  "homecloud-media",
  "homecloud-search",
  "homecloud-storage",
+ "homecloud-sync",
  "http",
  "http-body-util",
  "image",
@@ -1299,6 +1300,25 @@ dependencies = [
  "thiserror 2.0.20",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "homecloud-sync"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "futures",
+ "percent-encoding",
+ "reqwest",
+ "roxmltree",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "time",
+ "tokio",
+ "tokio-util",
+ "uuid",
 ]
 
 [[package]]
