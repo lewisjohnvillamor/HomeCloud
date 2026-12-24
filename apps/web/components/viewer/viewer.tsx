@@ -7,7 +7,8 @@ import { Icon } from "@/components/ui/icon";
 import { Hidden } from "@/components/ui/visually-hidden";
 import { contentUrl, thumbnailUrl } from "@/lib/api/endpoints";
 import type { Item } from "@/lib/api/types";
-import { formatBytes, formatDate } from "@/lib/format";
+import { factsOf } from "@/lib/facts";
+import { formatBytes } from "@/lib/format";
 import { isAudio, isText } from "@/lib/kind";
 import styles from "./viewer.module.css";
 
@@ -261,30 +262,14 @@ function TextPreview({ item, onFail }: { item: Item; onFail: () => void }) {
 }
 
 function Details({ item }: { item: Item }) {
-  const facts: [string, string | null][] = [
-    ["Taken", item.takenAt ? formatDate(item.takenAt) : null],
-    ["Camera", item.camera],
-    [
-      "Place",
-      item.latitude !== null && item.longitude !== null
-        ? `${item.latitude.toFixed(4)}, ${item.longitude.toFixed(4)}`
-        : null,
-    ],
-    ["Changed", item.modifiedAt ? formatDate(item.modifiedAt) : null],
-    ["Size", formatBytes(item.sizeBytes)],
-    ["Where", item.path],
-  ];
-
   return (
     <dl className={styles.details} aria-label="Details">
-      {facts.map(([name, value]) =>
-        value ? (
-          <div key={name}>
-            <dt>{name}</dt>
-            <dd>{value}</dd>
-          </div>
-        ) : null,
-      )}
+      {factsOf(item).map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
     </dl>
   );
 }

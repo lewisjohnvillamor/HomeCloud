@@ -259,7 +259,6 @@ function Search({ words }: { words: string }) {
 
       {results.phase === "done" && results.items.length === 0 ? (
         <EmptyState
-          icon="search"
           title="No matches"
           description={
             results.understood

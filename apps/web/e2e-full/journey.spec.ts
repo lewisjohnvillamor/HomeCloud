@@ -140,7 +140,9 @@ test("folders can be created and navigated with the keyboard", async () => {
   await page.getByRole("button", { name: "New folder" }).click();
   await answer(page, "Create folder", "Documents");
 
-  const folder = page.getByRole("button", { name: "Documents", exact: true });
+  const folder = page
+    .getByRole("table")
+    .getByRole("button", { name: "Documents", exact: true });
   await expect(folder).toBeVisible();
 
   await folder.focus();
@@ -984,7 +986,10 @@ test("someone with no account can send files into one folder", async ({ browser 
   await ownerPage.goto("/files");
   // The folder's own button is named for the folder; the row's other
   // controls carry a verb, so an exact match picks the right one.
-  await ownerPage.getByRole("button", { name: "Wedding photos", exact: true }).click();
+  await ownerPage
+    .getByRole("table")
+    .getByRole("button", { name: "Wedding photos", exact: true })
+    .click();
   await expect(
     ownerPage.getByRole("row").filter({ hasText: "confetti.txt" }),
   ).toBeVisible();
@@ -1518,7 +1523,10 @@ test("files are looked through, moved together, and dropped in", async ({ browse
   const { owner, ownerPage } = await signedInPage(browser, "placeholder.txt");
   await ownerPage.getByRole("button", { name: "New folder" }).click();
   await answer(ownerPage, "Create folder", "Sorted away");
-  await ownerPage.getByRole("button", { name: "Sorted away", exact: true }).click();
+  await ownerPage
+    .getByRole("table")
+    .getByRole("button", { name: "Sorted away", exact: true })
+    .click();
   await expect(ownerPage.getByRole("heading", { level: 1 })).toHaveText("Sorted away");
 
   // Dropped anywhere on the page, as from a desktop.

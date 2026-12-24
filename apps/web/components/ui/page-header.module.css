@@ -2,11 +2,8 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4) var(--space-5);
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  /* The same height with or without buttons, so the page does not jump
-     between sections. */
-  min-block-size: var(--control-height);
   margin-block-end: var(--space-5);
 }
 
@@ -20,7 +17,7 @@
 
 .lead {
   max-inline-size: 44rem;
-  margin: var(--space-1) 0 0;
+  margin: var(--space-3) 0 0;
   color: var(--text-muted);
 }
 

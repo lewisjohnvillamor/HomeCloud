@@ -16,7 +16,6 @@
   inline-size: 100%;
   padding: var(--space-4);
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
   background: var(--background);
   color: inherit;
   font: inherit;
@@ -25,8 +24,9 @@
 }
 
 .choice[data-chosen="true"] {
-  border-color: var(--focus);
-  background: var(--surface-selected);
+  border-color: var(--text);
+  background: var(--surface-hover);
+  box-shadow: inset 5px 0 var(--text);
 }
 
 .choice:disabled {
@@ -40,7 +40,7 @@
 }
 
 .choiceLabel {
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .choiceDetail {
@@ -60,7 +60,6 @@
 
 .code {
   padding: 2px var(--space-1);
-  border-radius: var(--radius-sm);
   background: var(--surface-hover);
   font-size: 0.9em;
 }
@@ -78,8 +77,8 @@
 
 .remoteTitle {
   margin: 0;
-  font-size: var(--text-md);
-  font-weight: 600;
+  font-size: var(--text-lg);
+  font-weight: 750;
 }
 
 .remoteDetail {

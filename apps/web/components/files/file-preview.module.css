@@ -1,0 +1,48 @@
+.words {
+  padding: var(--space-5) var(--gutter);
+}
+
+.name {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-xl);
+  font-stretch: 80%;
+  font-weight: 750;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  margin: 0 0 var(--space-5);
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  padding-block: var(--space-1);
+}
+
+.facts dt {
+  color: var(--text-muted);
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* The one thing to do, then the rest in a line under it. */
+.actions > :first-child {
+  flex: 1 0 100%;
+}
+
+.none {
+  margin: 0;
+  padding: var(--space-6) var(--gutter);
+  color: var(--text-muted);
+}

@@ -1,0 +1,66 @@
+/* A length of film. Frames keep their own proportions and share out each
+   line between them, so every line is one height and reaches both edges,
+   and no picture is cropped to fit a grid. */
+.strip {
+  --row: 13rem;
+
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-3);
+  /* Out to the page's edges, with the first frame under the words. */
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 0 var(--gutter);
+  background: var(--film);
+  list-style: none;
+}
+
+/* The end of the roll: what is left of the last line stays unexposed,
+   rather than one picture being blown up to fill it. */
+.strip::after {
+  content: "";
+  flex: 100000 1 0;
+}
+
+/* Growing in proportion to its shape is what keeps a line level. */
+.frame {
+  position: relative;
+  flex: var(--shape) 1 calc(var(--shape) * var(--row));
+  min-inline-size: 0;
+  padding-block: 1.375rem 0.625rem;
+  color: var(--film-print);
+}
+
+/* What is printed along the edge: which frame, and when. */
+.edge {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  block-size: 1.375rem;
+  overflow: hidden;
+  font-size: var(--text-edge);
+  font-stretch: 100%;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  .strip {
+    --row: 8.5rem;
+  }
+}
+
+/* The pencil ring round a favorite. Drawn a little outside the frame, as
+   a person would. */
+.ring {
+  position: absolute;
+  inset: 0.75rem -0.5rem 0;
+  z-index: 1;
+  inline-size: calc(100% + 1rem);
+  block-size: calc(100% - 0.75rem);
+  color: var(--pencil);
+  pointer-events: none;
+}

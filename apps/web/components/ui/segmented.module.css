@@ -1,14 +1,12 @@
 /* One control for choosing between views of the same thing: the Photos
-   views and the two ways to search. The selected option is raised out
-   of the track; a filled blue button would read as an action. */
+   views, the two ways to search, list or grid. The current one is
+   underlined, like the current page in the bar above; a filled button
+   would read as an action. */
 .group {
   display: inline-flex;
   align-self: flex-start;
-  gap: var(--space-1);
+  gap: var(--space-5);
   max-inline-size: 100%;
-  padding: var(--space-1);
-  border-radius: var(--radius-md);
-  background: var(--surface-hover);
 }
 
 /* `button.` so this outranks the shared button rules however the
@@ -17,15 +15,14 @@ button.option {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 1 1 auto;
-  min-block-size: calc(var(--control-height) - 2 * var(--space-1));
-  padding-inline: var(--space-4);
+  min-block-size: var(--control-height);
+  padding-inline: 0;
   border: 0;
-  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: var(--text-md);
+  font-size: var(--text-lg);
+  font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -36,10 +33,8 @@ button.option:hover {
 
 button.option[aria-pressed="true"],
 button.option[aria-selected="true"] {
-  background: var(--surface);
+  box-shadow: inset 0 -3px var(--text);
   color: var(--text);
-  box-shadow: var(--shadow-panel);
-  font-weight: 600;
 }
 
 button.option:focus-visible {
@@ -55,14 +50,13 @@ button.option:focus-visible {
   }
 }
 
-/* Four options share 320px only if they give up some padding. */
+/* Four options share 320px only if they give up some room. */
 @media (max-width: 22.5rem) {
   .group {
-    display: flex;
+    gap: var(--space-4);
   }
 
   button.option {
-    padding-inline: var(--space-2);
-    font-size: var(--text-sm);
+    font-size: var(--text-md);
   }
 }

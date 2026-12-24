@@ -1,17 +1,13 @@
 .list {
   max-inline-size: 40rem;
-  margin: 0 0 var(--space-5);
+  margin: 0 0 var(--space-6);
   padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-panel);
+  border-block-start: var(--rule);
   list-style: none;
 }
 
-.list li + li {
-  border-block-start: 1px solid var(--border);
+.list li {
+  border-block-end: 1px solid var(--border);
 }
 
 .link {
@@ -20,12 +16,12 @@
   align-items: center;
   inline-size: 100%;
   min-block-size: 3rem;
-  padding: 0 var(--space-5);
+  padding: 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
-  font-weight: 500;
+  font-weight: 600;
   text-align: start;
   text-decoration: none;
   cursor: pointer;

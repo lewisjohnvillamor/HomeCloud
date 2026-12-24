@@ -12,10 +12,21 @@ enforceable rather than a matter of whoever is typing.
 
 ## The one-line brief
 
-**A quiet tool for looking after your own things.** Not a product demo. The
-interface should feel closer to a well-made file manager than to a marketing
-site: content is the subject, chrome recedes, and nothing decorative competes
-with a person's own photos and files.
+**A contact sheet.** Black film on white paper, bold narrow lettering, and
+one red pencil. It is how photographers have always looked through their
+pictures: every frame whole, in order, numbered, the good ones ringed by
+hand. The photos are the only colour on the page.
+
+When something new is needed, ask what it would be on the light table. If it
+is none of these, it probably should not be there:
+
+- **Paper** is the page. Nothing resting on it is rounded or shadowed, and
+  only a choice or a field is boxed. A section starts with a heavy ink line;
+  its rows are divided by hairlines.
+- **Film** is where photos are. It runs to the edges of the page and is the
+  same black in light and dark.
+- **Lettering** is one narrow family. Titles are large, heavy and narrower.
+- **The pencil** marks what a person chose, and nothing else.
 
 ## Three rules that decide most arguments
 
@@ -30,8 +41,8 @@ with a person's own photos and files.
    someone would otherwise assume.
 3. **Density is a feature, not a failure.** File management is dense work.
    Do not add breathing room that pushes rows off the screen, and do not
-   import landing-page scale (huge type, deep padding, hero blocks) into
-   Files, Search, Trash or Settings.
+   import landing-page scale (deep padding, hero blocks) into Files, Search,
+   Trash or Settings. The title is the one large thing on a page.
 
 ## Tokens
 
@@ -56,22 +67,22 @@ A new hardcoded `0.6rem` is how a design system dies.
 already used them heavily and they read better than the pure grid for tight
 row work. They are the only off-grid values allowed.
 
-### Radius
+### Lines and edges
 
-| Token | Value | Use |
-|---|---|---|
-| `--radius-sm` | 0.375rem | inline chips, small marks |
-| `--radius-md` | 0.5rem | buttons, inputs, list rows |
-| `--radius-lg` | 0.75rem | panels, dialogs, photo tiles |
-| `--radius-round` | 50% | avatars, circular checks |
+Everything is square; there is no radius scale. `--rule` is the 2px ink line
+that starts a section or closes a table's head. `--gutter` is the margin at
+the side of the page and of the film, so the first frame lines up with the
+words above it. `--top-bar` is the height of the bar across the top, zero on
+a phone; use it for anything sticky.
 
 ### Type
 
 | Token | Value | Use |
 |---|---|---|
+| `--text-edge` | 0.6875rem | the print along the edge of the film, and nothing else |
 | `--text-xs` | 0.75rem | captions over photos, badges |
 | `--text-sm` | 0.8125rem | secondary metadata, compact controls |
-| `--text-md` | 0.875rem | the workhorse: rows, buttons, most UI |
+| `--text-md` | 0.9375rem | the workhorse: rows, buttons, most UI |
 | `--text-body` | 1rem | prose a person reads in sentences |
 | `--text-lg` | 1.0625rem | section leads |
 | `--text-xl` | 1.25rem | dialog titles |
@@ -79,48 +90,51 @@ row work. They are the only off-grid values allowed.
 Page titles are a bare `<h1>`, styled once in `globals.css` with `clamp()`
 so they scale with the viewport rather than stepping at a breakpoint. A
 page never sizes its own title — that is how Home, Search and the share
-page ended up with three different ones. Never set a font size in `px`.
+page ended up with three different ones. (Files, where the list is one of
+three columns, is the exception.) Never set a font size in `px`.
 
-The typeface is Inter, bundled with the app (`@fontsource-variable/inter`).
+The typeface is Archivo, at three widths: text at `font-stretch: 88%`,
+headings over film and in dialogs at 80%, page titles at 76%. The width does
+the work a second typeface would. It is bundled with the app
+(`@fontsource-variable/archivo`).
 Nothing is fetched from a font service: that would tell it who opened a
 private library.
 
 **No letter-spaced capitals.** Not for eyebrows ("SHARED FROM…"), not for
 section labels ("PASSKEYS"). A subheading is the heading's voice one step
-down: sentence case, weight 600. The only tracked text is a code a person
+down: sentence case, weight 750. The only tracked text is a code a person
 copies character by character (a pairing code, a recovery code).
 
 ### Colour
 
-The existing colour tokens are the whole palette: `--background`,
-`--surface`, `--surface-hover`, `--surface-selected`, `--border`, `--text`,
-`--text-muted`, `--focus`, `--danger`. **Do not add a colour.** If something
-needs to stand out, it needs `--focus` or weight, not a new hue. Every token
-has a dark-mode value; anything you add must too.
-
-Tokens that are not hues, and so do not break that rule:
+Ink, paper and one red. **Do not add a colour.** Every token has a dark-mode
+value; anything you add must too.
 
 | Token | Use |
 |---|---|
-| `--on-focus` | text and icons on a `--focus` fill (the primary button) — white in light mode, near-black in dark, where `--focus` is pale |
-| `--shadow-overlay` | what floats: menus, dialogs, toasts |
-| `--shadow-panel` | the faint lift of a resting panel and of the selected option in a segmented control |
-| `--viewer` | behind an opened photo or file; dark in both themes |
-| `--backdrop` | what a dialog dims behind it |
-| `--on-photo`, `--scrim`, `--scrim-soft`, `--scrim-gradient` | marks over a photo; a photo has no theme, so these are the same in light and dark |
+| `--background`, `--text`, `--text-muted`, `--border` | paper, ink, faded ink, hairlines |
+| `--surface-hover`, `--surface-selected` | under the pointer; ticked |
+| `--focus`, `--on-focus` | ink again: the primary button and the keyboard's ring, and what is written on it |
+| `--pencil` | **the red pencil: a favourite's ring, a tick, a place on the map.** Never a button, a badge or a link |
+| `--film`, `--film-print` | film, and the cream print along its edge; the same in light and dark |
+| `--danger` | a destructive button or an error: a different red, always with a word |
+| `--shadow-overlay`, `--backdrop` | menus, dialogs and toasts, the only things with a shadow |
+| `--viewer`, `--on-photo`, `--scrim`, `--scrim-soft`, `--scrim-gradient` | behind and over a photo; the same in light and dark |
 
-A hover on a filled control mixes it toward `--text`
-(`color-mix(in srgb, var(--focus) 88%, var(--text))`), never a
-`brightness()` filter. "On" is shape, not a new colour: a favourite is a
-filled star, not a gold one.
+**What is current is the palette turned over**: white on ink for the open
+folder, the settings page, the file in the preview. A row does it by
+redefining `--text`, `--text-muted` and `--surface-hover`, so everything in
+it follows. In a bar or a set of views it is a thick line instead.
 
-The TV view (`app/tv`) is the one place with its own palette: `--tv-*`
-tokens scoped to `.tv` in `tv-layout.module.css`, because a television is
-dark whatever the phone prefers. Literal colours live only in those two
-token blocks.
+On film the keyboard's ring is `--film-print`; ink on black is no ring.
+
+The TV view (`app/tv`) keeps its own `--tv-*` tokens in
+`tv-layout.module.css`, because a television is dark whatever the phone
+prefers; its accent is the film's cream. Literal colours live only in those
+two token blocks.
 
 Colour is never the only signal. A destructive action says "Delete", a
-selected tile carries a check, an error carries text.
+selected frame carries a check, an error carries text.
 
 ### Controls
 
@@ -143,20 +157,28 @@ Never write a control height as a literal, and never raise one per component.
 - When a table has more than three row actions, give the columns explicit
   widths at phone width. The automatic algorithm hands the name column
   whatever is left, which is nothing.
+- From 48rem there is one bar across the top; below that, one along the
+  bottom. Words, without icons.
 - Bottom navigation is fixed; leave room for `env(safe-area-inset-bottom)`.
 
 ## Patterns
 
 Use these rather than inventing a variant on the page.
 
+- **Photos go on film** (`components/film`). A `film.strip` holds
+  `film.frame`s, each sized by `frameStyle(item)`. Frames share out a line by
+  their shape, so lines are level and pictures are whole. The edge print is
+  the frame's number and, where there is room, its date. What is left at the
+  end of the last line stays black.
+- **A favourite is ringed** (`<Ring />`). The star button that does it
+  appears on hover or focus, and in the viewer.
 - **Lists are hairline rows.** A file, a search result, a person, a
   shared link, a trashed item: one row, divided from the next by a 1px
   `--border` line, with quiet buttons (icon + word) at the end — the file
-  list is the model. Not a stack of bordered cards, and never a card
-  inside a panel. Long names truncate with an ellipsis on the text's own
+  list is the model. Not a stack of bordered cards. Long names truncate with an ellipsis on the text's own
   box (`text-overflow` does nothing on a flex row) or wrap with
   `overflow-wrap: anywhere`.
-- **Row actions are quiet buttons, not blue text links.** A link that
+- **Row actions are quiet buttons, not text links.** A link that
   does something (Download, Show in Files) takes
   `buttonStyles.button + buttonStyles.quiet` and an icon. In a file row
   Download, Share and the menu are icons alone, with a hidden name that
@@ -164,18 +186,18 @@ Use these rather than inventing a variant on the page.
   in words.
 - **The name opens the thing.** A folder in place, a file in the viewer
   (`components/viewer/viewer.tsx`), the same one from Files, Photos,
-  albums, Search and Home. Blue underlined
-  text is for links inside a sentence.
+  albums, Search and Home. In Files, where there is room for a preview, the
+  first press shows it there and the second opens it. Underlined text is for
+  links inside a sentence.
 - **Choosing a view is a segmented control** —
-  `components/ui/segmented.module.css` (`.group`, `button.option`). The
-  selected option is raised out of the track (`--surface` with
-  `--shadow-panel`); a filled primary button would read as an action.
+  `components/ui/segmented.module.css` (`.group`, `button.option`). Plain
+  words, the chosen one underlined; a filled button would read as an action.
   Photos' views, Search/Ask and list/grid all use it.
 - **Every page starts with `PageHeader`**: title, at most one sentence,
   and the page's actions on the right. One primary button per page.
 - **Settings, Shared links and other subjects are `Panel`s**
   (`components/settings/panel.tsx`): title, one sentence, then rows and
-  controls. Never a panel inside a panel.
+  controls, under a heavy line. A panel is not a box, and never holds another.
 - **Never `window.prompt`, `confirm` or `alert`.** `askFor` for a short
   text, `confirmThat` for a question (`components/ui/ask.tsx`), `Dialog`
   for anything larger. They are Radix underneath, which is where the focus
@@ -190,7 +212,7 @@ Use these rather than inventing a variant on the page.
 - **Home is the person's content, not a dashboard.** No greeting
   ("Welcome back, …") and no cards that repeat the navigation. The title
   is the library's name, one plain sentence says what is there, then
-  memories.
+  film, then short lists of folders and of what is shared now.
 - **Inputs are `form.module.css`.** A public page's password field is the
   same input as the sign-in form's.
 - **No navigation for a signed-out visitor.** The sign-in and setup

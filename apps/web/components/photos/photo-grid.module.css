@@ -1,57 +1,53 @@
 .note {
-  margin-block: 0 var(--space-5);
+  margin: 0;
   color: var(--text-muted);
 }
 
-/* One set of columns for the whole timeline. A big month takes a row of
-   its own; small ones sit side by side, or a year of ones and twos is a
-   column of single pictures with nothing beside them. */
+/* Months run on along one length of film. A big one starts a line of its
+   own; small ones share a line, or a year of ones and twos is a column of
+   single frames with nothing beside them. Sharing works the way frames
+   do, by shape, so the line stays level across a change of month. */
 .months {
-  --tile: 9.5rem;
-
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(var(--tile), 1fr));
-  gap: var(--space-6) var(--space-2);
-  margin-block-end: var(--space-6);
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 calc(-1 * var(--gutter)) var(--space-6);
 }
 
 .month {
-  grid-column: 1 / -1;
+  flex: 1 1 100%;
   min-inline-size: 0;
 }
 
-.month[data-small="true"] {
-  grid-column: span var(--photos);
+.month > ul {
+  margin-inline: 0;
 }
 
-.month .grid {
-  grid-template-columns: repeat(auto-fill, minmax(var(--tile), 1fr));
+/* What is left of the last line stays paper, rather than one small month
+   being pulled across it. */
+.months::after {
+  content: "";
+  flex: 100000 1 0;
 }
 
-.month[data-small="true"] .grid {
-  grid-template-columns: repeat(var(--photos), minmax(0, 1fr));
+/* Two or three frames fill their line on a phone too. */
+.month[data-small="true"] > ul:has(> :nth-child(2))::after {
+  display: none;
 }
 
-/* Always three across on a phone, so three is what fits a small month. */
-@media (max-width: 40rem) {
-  .months,
-  .month .grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+@media (min-width: 40.001rem) {
+  .month[data-small="true"] {
+    flex: var(--shapes) 1
+      calc(
+        var(--shapes) * 13rem + (var(--frames) - 1) * var(--space-3) + 2 * var(--gutter)
+      );
   }
 
-  .month .monthHeading {
-    font-size: var(--text-sm);
+  .month[data-small="true"] > ul {
+    flex-wrap: nowrap;
   }
 
-  /* Two short months meet on one line; the names fit, the counts do not. */
-  .month[data-small="true"] .monthCount {
+  .month[data-small="true"] > ul::after {
     display: none;
-  }
-
-  .month[data-small="true"] .monthHeading {
-    overflow: hidden;
-    font-size: var(--text-xs);
-    text-overflow: ellipsis;
   }
 }
 
@@ -60,22 +56,18 @@
   gap: var(--space-3);
   align-items: baseline;
   position: sticky;
-  /* Under the search bar, where there is one. */
-  inset-block-start: 0;
-  z-index: 1;
-  margin: 0 0 var(--space-3);
-  padding-block: var(--space-2);
+  /* Under the bar across the top, where there is one. */
+  inset-block-start: var(--top-bar);
+  z-index: 2;
+  margin: 0;
+  padding: var(--space-5) var(--gutter) var(--space-2);
   /* The heading stays legible while its month scrolls past underneath. */
-  background: linear-gradient(var(--background) 70%, transparent);
-  font-size: var(--text-md);
-  font-weight: 600;
+  background: var(--background);
+  font-size: var(--text-xl);
+  font-stretch: 80%;
+  font-weight: 750;
+  line-height: 1.2;
   white-space: nowrap;
-}
-
-@media (min-width: 48rem) {
-  .monthHeading {
-    inset-block-start: 4rem;
-  }
 }
 
 .monthCount {
@@ -85,43 +77,29 @@
   font-variant-numeric: tabular-nums;
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .tile {
   position: relative;
   display: block;
-  aspect-ratio: 1;
+  inline-size: 100%;
+  /* The strip has settled how wide it is; its shape says how tall. */
+  aspect-ratio: var(--shape);
   overflow: hidden;
-  border-radius: var(--radius-md);
-  background: var(--surface-hover);
-  color: inherit;
+  background: color-mix(in srgb, var(--film-print) 12%, var(--film));
+  color: var(--on-photo);
   text-decoration: none;
 }
 
+/* On film the keyboard's ring is the colour of the edge print: ink on
+   black is no ring at all. */
 .tile:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+  outline: 3px solid var(--film-print);
+  outline-offset: 1px;
 }
 
 .image {
   block-size: 100%;
   inline-size: 100%;
   object-fit: cover;
-  /* A photo shifting on hover is decoration; the scale is small enough
-     to read as "this is interactive" rather than as movement. */
-  transition: transform 200ms ease;
-}
-
-.tile:hover .image,
-.tile:focus-visible .image {
-  transform: scale(1.03);
 }
 
 /* The name only appears on hover or focus, so the grid stays a wall of
@@ -146,25 +124,6 @@
   opacity: 1;
 }
 
-/* Touch has no hover: showing the name there would mean it never appears. */
-@media (hover: none) {
-  .caption {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .image,
-  .caption {
-    transition: none;
-  }
-
-  .tile:hover .image,
-  .tile:focus-visible .image {
-    transform: none;
-  }
-}
-
 /* Videos look like photos in the timeline, so they need one mark that
    says they will play rather than open. */
 .videoBadge {
@@ -175,7 +134,7 @@
   place-items: center;
   inline-size: 1.5rem;
   block-size: 1.5rem;
-  border-radius: var(--radius-round);
+  border-radius: 50%;
   background: var(--scrim);
   color: var(--on-photo);
   font-size: var(--text-xs);
@@ -196,8 +155,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  border: 3px solid var(--focus);
-  border-radius: inherit;
+  border: 4px solid var(--on-photo);
   pointer-events: none;
 }
 
@@ -218,7 +176,6 @@ button.tile {
   inline-size: 1.5rem;
   block-size: 1.5rem;
   border: 2px solid var(--on-photo);
-  border-radius: var(--radius-round);
   background: var(--scrim-soft);
   color: var(--on-photo);
   font-size: var(--text-md);
@@ -226,7 +183,8 @@ button.tile {
 }
 
 .tile[data-selected="true"] .check {
-  background: var(--focus);
+  background: var(--on-photo);
+  color: var(--film);
 }
 
 /* Star and remove sit above the tile rather than inside its link, so
@@ -234,14 +192,14 @@ button.tile {
 .star,
 .remove {
   position: absolute;
-  inset-block-start: var(--space-1);
+  z-index: 1;
+  inset-block-start: calc(1.375rem + var(--space-1));
   display: grid;
   place-items: center;
   min-inline-size: var(--control-height);
   min-block-size: var(--control-height);
   padding: 0;
   border: 0;
-  border-radius: var(--radius-md);
   background: var(--scrim-soft);
   color: var(--on-photo);
   font-size: var(--text-body);
@@ -259,18 +217,12 @@ button.tile {
 
 .star:focus-visible,
 .remove:focus-visible {
-  outline: 2px solid var(--focus);
+  outline: 2px solid var(--film-print);
   outline-offset: 2px;
 }
 
-.star[aria-pressed="true"] {
-  /* Filled rather than yellow: the shape carries "on", and the palette
-     has no gold. */
-  background: var(--scrim);
-}
-
 /* The controls stay out of the way until the tile is touched, hovered,
-   or focused — except a star that is already on, which is information. */
+   or focused. Whether a photo is a favorite is said by the ring. */
 @media (hover: hover) {
   .star,
   .remove {
@@ -281,9 +233,16 @@ button.tile {
   .cell:hover .star,
   .cell:hover .remove,
   .star:focus-visible,
-  .remove:focus-visible,
-  .star[aria-pressed="true"] {
+  .remove:focus-visible {
     opacity: 1;
+  }
+}
+
+/* A finger has no hover, and a star on every frame would be a wall of
+   stars: there, opening the photo is where it is made a favorite. */
+@media (hover: none) {
+  .star {
+    display: none;
   }
 }
 
@@ -294,13 +253,12 @@ button.tile {
   gap: var(--space-3);
   align-items: center;
   justify-content: space-between;
-  margin-block-end: var(--space-5);
+  margin-block-end: var(--space-4);
 }
-
 
 .albums {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
   gap: var(--space-6) var(--space-5);
   margin: 0;
   padding: 0;
@@ -310,7 +268,6 @@ button.tile {
 .albumCard {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
   inline-size: 100%;
   padding: 0;
   border: 0;
@@ -321,24 +278,32 @@ button.tile {
   cursor: pointer;
 }
 
+.albumCard:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+/* One frame cut from the roll. */
 .albumCover {
-  aspect-ratio: 1;
+  aspect-ratio: 3 / 2;
   inline-size: 100%;
-  overflow: hidden;
-  border-radius: var(--radius-lg);
-  background: var(--surface-hover);
+  margin-block-end: var(--space-3);
+  border: solid var(--film);
+  border-width: 1.375rem var(--space-3) 0.625rem;
+  background: var(--film);
   object-fit: cover;
 }
 
 .albumEmptyCover {
   display: grid;
   place-items: center;
-  color: var(--text-muted);
+  color: var(--film-print);
   font-size: var(--text-sm);
 }
 
 .albumName {
-  font-weight: 500;
+  font-size: var(--text-lg);
+  font-weight: 700;
 }
 
 .albumCount {
@@ -352,11 +317,7 @@ button.tile {
   gap: var(--space-3);
   align-items: center;
   margin-block-end: var(--space-5);
-}
-
-.bar {
   padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-md);
   background: var(--surface-selected);
 }
 

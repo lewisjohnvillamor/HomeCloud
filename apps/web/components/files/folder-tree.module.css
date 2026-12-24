@@ -1,0 +1,50 @@
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.folder {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  inline-size: 100%;
+  min-block-size: var(--control-height-compact);
+  padding-block: 0;
+  padding-inline: calc(var(--gutter) + var(--depth) * 1.125rem) var(--space-3);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.folder > svg {
+  flex: none;
+}
+
+.folder > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder:hover {
+  background: var(--surface-hover);
+}
+
+.folder[aria-current="true"] {
+  background: var(--text);
+  color: var(--background);
+  font-weight: 650;
+}
+
+.folder:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.folder[aria-current="true"]:focus-visible {
+  outline-offset: 2px;
+}

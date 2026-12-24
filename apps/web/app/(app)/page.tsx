@@ -6,17 +6,19 @@ import { useActiveLibrary, useCanChange } from "@/components/session/session-pro
 import { MemoriesSection } from "@/components/memories/memories-section";
 import { buttonStyles } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { ItemPicture } from "@/components/ui/item-picture";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/states";
 import { Hidden } from "@/components/ui/visually-hidden";
-import { browse, fetchPhotos, PHOTO_PAGE_SIZE } from "@/lib/api/endpoints";
-import type { Item } from "@/lib/api/types";
+import { browse, fetchPhotos, fetchSharesForLibrary, PHOTO_PAGE_SIZE } from "@/lib/api/endpoints";
+import type { Item, Share } from "@/lib/api/types";
+import { formatDate } from "@/lib/format";
 import styles from "./home.module.css";
 
 type Glance = {
   /** The folders at the top of the library. */
   folders: Item[];
+  /** Links that work right now: worth seeing without going to look. */
+  shares: Share[];
   photos: number | null;
   videos: number | null;
   /** The timeline is longer than the one page read to count it. */
@@ -25,12 +27,14 @@ type Glance = {
 
 /** A way in, not a second file list. */
 const FOLDERS_SHOWN = 12;
+const SHARES_SHOWN = 5;
 
 export default function HomePage() {
   const library = useActiveLibrary();
   const canChange = useCanChange();
   const [glance, setGlance] = useState<Glance>({
     folders: [],
+    shares: [],
     photos: null,
     videos: null,
     more: false,
@@ -48,13 +52,15 @@ export default function HomePage() {
     void Promise.all([
       browse(libraryId, "", { signal: controller.signal }),
       fetchPhotos(libraryId, { limit: PHOTO_PAGE_SIZE }, { signal: controller.signal }),
-    ]).then(([listing, photos]) => {
+      fetchSharesForLibrary(libraryId, { signal: controller.signal }),
+    ]).then(([listing, photos, shares]) => {
       if (controller.signal.aborted) {
         return;
       }
 
       setGlance({
         folders: listing.ok ? listing.data.items.filter((item) => item.kind === "folder") : [],
+        shares: shares.ok ? shares.data : [],
         photos: photos.ok ? photos.data.filter((item) => !item.isVideo).length : null,
         videos: photos.ok ? photos.data.filter((item) => item.isVideo).length : null,
         more: photos.ok && photos.data.length >= PHOTO_PAGE_SIZE,
@@ -84,25 +90,48 @@ export default function HomePage() {
             <MemoriesSection library={library.id} />
           </section>
 
-          {glance.folders.length > 0 ? (
-            <section aria-labelledby="folders-heading">
-              <h2 id="folders-heading" className={styles.heading}>
-                Folders
-              </h2>
-              <ul className={styles.folders}>
-                {glance.folders.slice(0, FOLDERS_SHOWN).map((folder) => (
-                  <li key={folder.id}>
-                    <Link
-                      className={styles.folder}
-                      href={`/files?path=${encodeURIComponent(folder.path)}`}
-                    >
-                      <ItemPicture item={folder} />
-                      <span className={styles.folderName}>{folder.name}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
+          {glance.folders.length > 0 || glance.shares.length > 0 ? (
+            <div className={styles.lists}>
+              {glance.folders.length > 0 ? (
+                <section aria-labelledby="folders-heading">
+                  <h2 id="folders-heading" className={styles.heading}>
+                    Folders
+                  </h2>
+                  <ul className={`${styles.list} ${styles.folders}`}>
+                    {glance.folders.slice(0, FOLDERS_SHOWN).map((folder) => (
+                      <li key={folder.id}>
+                        <Link
+                          className={styles.row}
+                          href={`/files?path=${encodeURIComponent(folder.path)}`}
+                        >
+                          <Icon name="folder" />
+                          <span className={styles.name}>{folder.name}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+              {glance.shares.length > 0 ? (
+                <section aria-labelledby="shared-heading">
+                  <h2 id="shared-heading" className={styles.heading}>
+                    Shared now
+                  </h2>
+                  <ul className={styles.list}>
+                    {glance.shares.slice(0, SHARES_SHOWN).map((share) => (
+                      <li key={share.id}>
+                        <Link className={styles.row} href="/shared">
+                          <span className={styles.name}>{share.itemName}</span>
+                          <span className={styles.note}>
+                            {share.expiresAt ? `until ${formatDate(share.expiresAt)}` : "no expiry"}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+            </div>
           ) : null}
         </>
       ) : (

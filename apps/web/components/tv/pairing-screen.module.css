@@ -12,8 +12,10 @@
 .title {
   margin: 0;
   font-size: clamp(2rem, 4vw, 3.5rem);
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  font-stretch: 76%;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.012em;
 }
 
 .detail {
@@ -36,7 +38,6 @@
   margin: 0;
   padding: clamp(1rem, 2vw, 1.75rem) clamp(1.5rem, 3vw, 2.5rem);
   border: 1px solid var(--tv-focus);
-  border-radius: 1rem;
   background: var(--tv-surface);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: clamp(2.5rem, 7vw, 6rem);
@@ -46,6 +47,5 @@
 .qr {
   inline-size: clamp(9rem, 18vw, 16rem);
   block-size: clamp(9rem, 18vw, 16rem);
-  border-radius: 1rem;
   background: var(--tv-qr-ground);
 }

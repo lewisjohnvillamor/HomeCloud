@@ -61,9 +61,10 @@ test.describe("application shell", () => {
     expect(contentBox).not.toBeNull();
 
     const clearVertically = contentBox!.y + contentBox!.height <= navBox!.y + 1;
-    const clearHorizontally = contentBox!.x >= navBox!.x + navBox!.width - 1;
+    // Wider screens have the bar along the top instead.
+    const clearBelow = contentBox!.y >= navBox!.y + navBox!.height - 1;
 
-    expect(clearVertically || clearHorizontally).toBe(true);
+    expect(clearVertically || clearBelow).toBe(true);
   });
 
   test("renders exactly one primary navigation, not a duplicate per breakpoint", async ({

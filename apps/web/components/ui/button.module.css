@@ -5,14 +5,13 @@
   gap: var(--space-2);
   min-block-size: var(--control-height);
   padding: 0 var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
+  border: 1.5px solid var(--text);
+  border-radius: 0;
+  background: transparent;
   color: var(--text);
-  box-shadow: var(--shadow-panel);
   font: inherit;
   font-size: var(--text-md);
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
@@ -38,12 +37,10 @@
   color: var(--on-focus);
 }
 
-/* Toward the text colour: darker in light mode, lighter in dark, from
-   the palette rather than a brightness filter that also tinted the
-   label. */
+/* Lighter in light mode and darker in dark, from the palette. */
 .primary:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--focus) 88%, var(--text));
-  background: color-mix(in srgb, var(--focus) 88%, var(--text));
+  border-color: color-mix(in srgb, var(--focus) 80%, var(--background));
+  background: color-mix(in srgb, var(--focus) 80%, var(--background));
 }
 
 .quiet {
@@ -62,8 +59,8 @@
 }
 
 .danger:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--danger) 88%, var(--text));
-  background: color-mix(in srgb, var(--danger) 88%, var(--text));
+  border-color: color-mix(in srgb, var(--danger) 80%, var(--background));
+  background: color-mix(in srgb, var(--danger) 80%, var(--background));
 }
 
 /* An icon never shrinks to fit a long label: it is a fixed companion to

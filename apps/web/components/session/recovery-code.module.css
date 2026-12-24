@@ -3,10 +3,8 @@
   flex-direction: column;
   gap: var(--space-4);
   max-inline-size: 26rem;
-  padding: var(--space-6);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
+  padding-block: var(--space-5);
+  border-block-start: var(--rule);
 }
 
 .title {
@@ -22,9 +20,7 @@
 .code {
   margin: 0;
   padding: var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--background);
+  border: 1.5px solid var(--text);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: var(--text-lg);
   letter-spacing: 0.08em;

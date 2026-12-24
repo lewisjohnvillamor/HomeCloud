@@ -85,7 +85,6 @@ export default function TrashPage() {
 
       {state.phase === "ready" && state.data.length === 0 ? (
         <EmptyState
-          icon="trash"
           title="The trash is empty"
           description="Things you delete come here first, so a mistake can be put right."
         />

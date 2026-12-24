@@ -1,5 +1,5 @@
 .page {
-  max-inline-size: 44rem;
+  max-inline-size: 60rem;
   margin-inline: auto;
 }
 
@@ -37,9 +37,8 @@ button.back {
   block-size: auto;
   max-block-size: 70dvh;
   margin-block-end: var(--space-5);
-  border-radius: var(--radius-lg);
   object-fit: contain;
-  background: var(--surface-hover);
+  background: var(--film);
 }
 
 /* Hairline rows, like the file list the owner sees. */
@@ -48,10 +47,7 @@ button.back {
   flex-direction: column;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-panel);
+  border-block-start: var(--rule);
   list-style: none;
 }
 
@@ -60,11 +56,8 @@ button.back {
   gap: var(--space-4);
   align-items: center;
   justify-content: space-between;
-  padding: var(--space-2) var(--space-4);
-}
-
-.row + .row {
-  border-block-start: 1px solid var(--border);
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--border);
 }
 
 .rowName {
@@ -140,34 +133,24 @@ a.iconAction {
   padding-inline: 0;
 }
 
-/* A shared album: the photos are the page. */
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
-  gap: var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
+/* A shared album: a strip of film, with each photo's name and download
+   under its frame. */
 .tile {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  min-inline-size: 0;
 }
 
 .tileImageLink {
   display: block;
-  border-radius: var(--radius-lg);
   overflow: hidden;
-  aspect-ratio: 1;
-  background: var(--surface-hover);
+  aspect-ratio: var(--shape);
+  background: color-mix(in srgb, var(--film-print) 12%, var(--film));
 }
 
-.tileImageLink:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+.tileImageLink:focus-visible,
+.tile a.iconAction:focus-visible {
+  outline: 3px solid var(--film-print);
+  outline-offset: 1px;
 }
 
 .tileImage {
@@ -179,9 +162,9 @@ a.iconAction {
 
 .tileCaption {
   display: flex;
+  gap: var(--space-3);
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
   min-inline-size: 0;
   font-size: var(--text-sm);
 }
@@ -190,5 +173,12 @@ a.iconAction {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--text-muted);
+}
+
+.tile a.iconAction {
+  color: var(--film-print);
+}
+
+.tile a.iconAction:hover {
+  background: rgb(255 255 255 / 14%);
 }

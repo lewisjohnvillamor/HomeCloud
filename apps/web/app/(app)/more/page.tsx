@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import styles from "./more.module.css";
 
 /**
- * What the bottom bar has no room for. On a wider screen the sidebar
+ * What the bottom bar has no room for. On a wider screen the top bar
  * lists all of this, and nothing links here.
  */
 export default function MorePage() {

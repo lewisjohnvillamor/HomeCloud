@@ -12,7 +12,7 @@ lost or locked in a format only it can read.
 **Status:** usable end to end for a household. Pre-1.0: expect breaking changes
 between releases, and keep your own backup of the library folder.
 
-![The photo timeline: photographs grouped by when they were taken, with favourites starred](docs/screenshots/photos.jpg)
+![The photo timeline: photographs grouped by when they were taken, with favourites ringed in red pencil](docs/screenshots/photos.jpg)
 
 **Search your photos for what is in them** — with private AI switched on, a
 search for "puppy", "bicycle" or "airplane" finds photos nobody named, on
@@ -144,7 +144,7 @@ choosing a different object model.
 
 | | |
 |---|---|
-| ![Home: recently added photos as a wall, then the library's folders](docs/screenshots/home.jpg) | ![Search for "airplane": each result shows a thumbnail and "Recognised in the photo: airplane"](docs/screenshots/search.png) |
+| ![Home: recently added photos on a strip of film, then the library's folders and what is shared now](docs/screenshots/home.jpg) | ![Search for "airplane": each result shows a thumbnail and "Recognised in the photo: airplane"](docs/screenshots/search.png) |
 | **Home** — memories and recently added | **Search** — by name, document text, or what is in a photo |
 | ![Files: one line per file with a tick box, Download, Share and an open menu showing Rename, Move, Copy, History and Delete](docs/screenshots/files.png) | ![A shared album as a visitor sees it: the photos in order, each with Download](docs/screenshots/shared-album.jpg) |
 | **Files** — everything a file can do, on its row | **A shared album** — what someone with the link sees |

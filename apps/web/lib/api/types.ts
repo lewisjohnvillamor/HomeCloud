@@ -20,6 +20,9 @@ export type Item = {
   /** Where the picture was taken. Never present on a shared link. */
   latitude: number | null;
   longitude: number | null;
+  /** The picture the right way up, once the server has read its size. */
+  width: number | null;
+  height: number | null;
   trashed: boolean;
 };
 
@@ -96,6 +99,8 @@ export function parseItem(value: unknown): Item | undefined {
     camera: text(raw.camera),
     latitude: typeof raw.latitude === "number" ? raw.latitude : null,
     longitude: typeof raw.longitude === "number" ? raw.longitude : null,
+    width: typeof raw.width === "number" ? raw.width : null,
+    height: typeof raw.height === "number" ? raw.height : null,
     isImage: raw.is_image === true,
     isVideo: raw.is_video === true,
     trashed: raw.trashed === true,

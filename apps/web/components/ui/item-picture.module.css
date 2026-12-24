@@ -5,20 +5,19 @@
   inline-size: 2.25rem;
   block-size: 2.25rem;
   overflow: hidden;
-  border-radius: var(--radius-sm);
-  background: var(--surface-hover);
   color: var(--text-muted);
   font-size: var(--text-body);
 }
 
-/* Folders are what the eye looks for first in a list of files. */
+/* Folders are what the eye looks for first in a list of files, so they
+   are filled in. */
 .picture[data-kind="folder"] {
-  background: var(--surface-selected);
-  color: var(--focus);
+  background: none;
+  color: var(--text);
 }
 
 .picture[data-kind="folder"] svg {
-  fill: color-mix(in srgb, var(--focus) 25%, transparent);
+  fill: currentColor;
 }
 
 .picture img {
@@ -30,7 +29,17 @@
 .picture[data-size="large"] {
   inline-size: 100%;
   block-size: auto;
-  aspect-ratio: 4 / 3;
-  border-radius: var(--radius-md);
+  aspect-ratio: 3 / 2;
+  background: var(--surface-hover);
   font-size: 2.25rem;
+}
+
+/* Looked at by itself: the whole picture, on film. */
+.picture[data-whole] {
+  background: var(--film);
+  color: var(--film-print);
+}
+
+.picture[data-whole] img {
+  object-fit: contain;
 }

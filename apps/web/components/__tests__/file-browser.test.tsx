@@ -37,6 +37,8 @@ function file(name: string, overrides: Partial<Item> = {}): Item {
     modifiedAt: "2026-03-04T10:00:00Z",
     latitude: null,
     longitude: null,
+    width: null,
+    height: null,
     takenAt: null,
     camera: null,
     isImage: false,

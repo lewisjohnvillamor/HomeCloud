@@ -23,25 +23,18 @@
   border-block-start: 1px solid var(--border);
 }
 
-/* A list that is the page rather than part of a panel gets the panel. */
+/* A list that is the page rather than part of a section gets the heavy
+   line a section's heading would have given it. */
 .standing {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-panel);
-}
-
-.standing .row {
-  padding-inline: var(--space-4);
+  border-block-start: var(--rule);
 }
 
 .standing .row:first-child {
   border-block-start: 0;
 }
 
-.standing .row:last-child {
-  border-block-end: 0;
-}
+
+
 
 .words {
   display: flex;
@@ -51,7 +44,7 @@
 }
 
 .name {
-  font-weight: 500;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -82,9 +75,6 @@
   margin-inline-end: calc(-1 * var(--space-3));
 }
 
-.standing .row > .controls > button:last-child {
-  margin-inline-end: calc(-1 * var(--space-2));
-}
 
 .actions {
   display: flex;

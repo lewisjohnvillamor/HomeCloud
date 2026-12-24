@@ -7,6 +7,7 @@ import type { Item } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
 import { Viewer } from "@/components/viewer/viewer";
+import { film, shapeOf } from "@/components/film/film";
 import { PhotoTile } from "./photo-tile";
 import styles from "./photo-grid.module.css";
 
@@ -31,7 +32,7 @@ function describe(items: Item[]): string {
 
 const NO_ITEMS: Item[] = [];
 
-/** A month this small shares its row with its neighbours. */
+/** A month this small shares its line with its neighbours. */
 const SMALL_MONTH = 3;
 
 /** Photos grouped under the month they were taken. */
@@ -115,6 +116,10 @@ export function PhotoGrid({
   const photos = useMemo(() => [...firstPage, ...laterItems], [firstPage, laterItems]);
   const months = useMemo(() => groupByMonth(photos), [photos]);
   const inOrder = useMemo(() => months.flatMap((month) => month.photos), [months]);
+  const numbers = useMemo(
+    () => new Map(inOrder.map((photo, index) => [photo.id, index + 1])),
+    [inOrder],
+  );
   const [viewing, setViewing] = useState<string | null>(null);
 
   const lastPageFull = ownPages ? !later.done : firstPage.length === PHOTO_PAGE_SIZE;
@@ -176,7 +181,6 @@ export function PhotoGrid({
   if (photos.length === 0) {
     return (
       <EmptyState
-        icon="photos"
         title="No photos yet"
         description="Photos and videos you add to Files appear here by themselves, in the order they were taken."
       />
@@ -197,18 +201,26 @@ export function PhotoGrid({
             className={styles.month}
             aria-labelledby={`month-${month.key}`}
             data-small={month.photos.length <= SMALL_MONTH ? "true" : undefined}
-            style={{ "--photos": month.photos.length } as CSSProperties}
+            style={
+              {
+                "--frames": month.photos.length,
+                "--shapes": month.photos
+                  .reduce((sum, photo) => sum + shapeOf(photo), 0)
+                  .toFixed(4),
+              } as CSSProperties
+            }
           >
             <h2 id={`month-${month.key}`} className={styles.monthHeading}>
               {month.label}
               <span className={styles.monthCount}>{month.photos.length}</span>
             </h2>
 
-            <ul className={styles.grid}>
+            <ul className={film.strip}>
               {month.photos.map((photo) => (
                 <PhotoTile
                   key={photo.id}
                   photo={photo}
+                  number={numbers.get(photo.id) ?? 0}
                   selecting={selecting}
                   selected={selected?.has(photo.id)}
                   favorite={favorites?.has(photo.id)}

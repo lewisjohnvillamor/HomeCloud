@@ -61,7 +61,7 @@ Trash
 Settings
 ```
 
-Mobile uses a compact bottom navigation for Home, Files, Photos, Search, and More. More lists what the desktop sidebar has room for: shared links, trash, and each settings page. Do not attempt to compress the full desktop sidebar into tiny tabs.
+Mobile uses a compact bottom navigation for Home, Files, Photos, Search, and More. More lists what the bar across the top of a wider screen has room for: shared links, trash, and each settings page. Do not attempt to compress the full desktop sidebar into tiny tabs.
 
 TV uses its own navigation model; never simply stretch desktop UI.
 
@@ -121,7 +121,7 @@ Additional optional columns:
 - drag selection may be added after baseline accessibility is complete.
 
 ### Preview panel
-Single click on an item may open a preview side panel on large screens while preserving browsing context. On mobile, use a full-screen preview.
+On a window of 90rem or more, choosing a file shows it in a pane beside the list, with what is known about it and what can be done to it; choosing it again opens it. Narrower than that, and on a phone, choosing a file opens it full-screen. From 64rem the folders around the open one are listed at the left.
 
 ## 5. Photo Timeline
 
@@ -256,7 +256,7 @@ Do not define mobile as “desktop, narrower.”
 
 - Mobile: selection modes, bottom sheets, full-screen preview, bottom navigation.
 - Tablet: split view where space permits.
-- Desktop: sidebar + content + optional preview pane.
+- Desktop: a bar across the top + content. Files adds the folders at the left and, where there is room, a preview at the right.
 - TV: completely distinct interaction density.
 
 ## 15. UI Acceptance Checklist

@@ -1,3 +1,58 @@
+/* The folders, the files, and the file being looked at: as many of the
+   three as there is room for. The files are always one of them. */
+.folders,
+.beside {
+  display: none;
+}
+
+.here {
+  min-inline-size: 0;
+}
+
+/* One of three things on the page, so it is not as loud as a page. */
+.here h1 {
+  font-size: clamp(2rem, 1.6rem + 1.2vw, 2.75rem);
+}
+
+@media (min-width: 64rem) {
+  /* Each of the three runs from the bar to the bottom of the window. */
+  .across {
+    display: grid;
+    grid-template-columns: 15rem minmax(0, 1fr);
+    margin: calc(-1 * var(--space-6)) calc(-1 * var(--gutter)) calc(-1 * var(--space-8));
+  }
+
+  .folders {
+    display: block;
+    position: sticky;
+    inset-block-start: var(--top-bar);
+    max-block-size: calc(100dvh - var(--top-bar));
+    padding-block: var(--space-5);
+    overflow-y: auto;
+  }
+
+  .here {
+    min-block-size: calc(100dvh - var(--top-bar));
+    padding: var(--space-6) var(--gutter) var(--space-8);
+    border-inline-start: 1px solid var(--border);
+  }
+}
+
+@media (min-width: 90rem) {
+  .across {
+    grid-template-columns: 15rem minmax(0, 1fr) 27rem;
+  }
+
+  .beside {
+    display: block;
+    position: sticky;
+    inset-block-start: var(--top-bar);
+    block-size: calc(100dvh - var(--top-bar));
+    overflow-y: auto;
+    border-inline-start: 1px solid var(--border);
+  }
+}
+
 .breadcrumb {
   margin-block: calc(-1 * var(--space-2)) var(--space-1);
 }
@@ -29,7 +84,6 @@
   min-inline-size: var(--control-height-compact);
   padding: 0 var(--space-1);
   border: 0;
-  border-radius: var(--radius-sm);
   background: none;
   color: inherit;
   font: inherit;
@@ -66,7 +120,7 @@
 }
 
 .bar[data-selecting="true"] {
-  border-radius: var(--radius-md);
+  padding-inline-end: var(--space-4);
   background: var(--surface-selected);
 }
 
@@ -83,16 +137,12 @@
 
 .table {
   inline-size: 100%;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
   border-spacing: 0;
-  background: var(--surface);
-  box-shadow: var(--shadow-panel);
 }
 
 .table th {
-  padding: var(--space-2) var(--space-3);
-  border-block-end: 1px solid var(--border);
+  padding: 0 var(--space-3);
+  border-block-end: var(--rule);
   color: var(--text-muted);
   font-size: var(--text-sm);
   font-weight: 500;
@@ -101,12 +151,8 @@
 }
 
 .table td {
-  padding: var(--space-2) var(--space-3);
+  padding: 1px var(--space-3);
   border-block-end: 1px solid var(--border);
-}
-
-.table tbody tr:last-child td {
-  border-block-end: 0;
 }
 
 .table tbody tr:hover td {
@@ -117,12 +163,20 @@
   background: var(--surface-selected);
 }
 
-.table tbody tr:last-child td:first-child {
-  border-end-start-radius: var(--radius-lg);
+/* The one in the pane beside it: the palette, turned over. */
+.table tbody tr[data-looking="true"],
+.card[data-looking="true"] {
+  --text: var(--background);
+  --focus: var(--background);
+  --text-muted: color-mix(in srgb, var(--background) 72%, transparent);
+  --surface-hover: rgb(128 128 128 / 40%);
 }
 
-.table tbody tr:last-child td:last-child {
-  border-end-end-radius: var(--radius-lg);
+.table tbody tr[data-looking="true"] td,
+.card[data-looking="true"],
+.card[data-looking="true"]:hover {
+  background: var(--on-paper);
+  color: var(--background);
 }
 
 .sort {
@@ -133,7 +187,6 @@
   margin-inline-start: calc(-1 * var(--space-2));
   padding: 0 var(--space-2);
   border: 0;
-  border-radius: var(--radius-sm);
   background: none;
   color: inherit;
   font: inherit;
@@ -151,21 +204,59 @@
   padding-inline: var(--space-4) var(--space-1);
 }
 
-/* The box is drawn small and takes presses all around it. */
+/* The box is drawn small and takes presses all around it. Ticking is
+   done with the same red pencil that rings a favorite. */
 .tick {
   position: relative;
-  display: block;
-  inline-size: 1.125rem;
-  block-size: 1.125rem;
+  display: grid;
+  place-items: center;
+  inline-size: 1rem;
+  block-size: 1rem;
   margin: 0;
-  accent-color: var(--focus);
+  border: 1.5px solid currentColor;
+  border-radius: 0;
+  appearance: none;
+  background: var(--background);
+  color: var(--text);
   cursor: pointer;
+}
+
+/* Over a picture it brings its own paper; on a turned-over row it has
+   none. */
+.card .tick {
+  border-color: var(--film);
+  background: var(--on-photo);
+}
+
+tr[data-looking="true"] .tick {
+  background: transparent;
+}
+
+.tick:checked,
+.tick:indeterminate,
+.card .tick:checked,
+tr[data-looking="true"] .tick:checked {
+  border-color: var(--pencil);
+  background: var(--pencil);
+}
+
+.tick:checked::before,
+.tick:indeterminate::before {
+  content: "";
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  background: var(--on-photo);
+  clip-path: polygon(8% 48%, 22% 34%, 41% 55%, 79% 12%, 93% 25%, 42% 84%);
+}
+
+.tick:indeterminate::before {
+  clip-path: inset(40% 5%);
 }
 
 .tick::after {
   content: "";
   position: absolute;
-  inset: -0.8rem;
+  inset: -1rem;
 }
 
 .nameCell {
@@ -183,14 +274,13 @@
   align-items: center;
   inline-size: 100%;
   min-inline-size: 0;
-  min-block-size: 2.5rem;
+  min-block-size: 2.25rem;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
   background: none;
   color: inherit;
   font: inherit;
-  font-weight: 500;
+  font-weight: 600;
   text-align: start;
   cursor: pointer;
 }
@@ -263,11 +353,6 @@
 .card {
   position: relative;
   min-inline-size: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-panel);
 }
 
 .card:hover {
@@ -275,7 +360,6 @@
 }
 
 .card[data-ticked="true"] {
-  border-color: var(--focus);
   background: var(--surface-selected);
 }
 
@@ -301,8 +385,8 @@
 
 .cardTools > .tick {
   position: absolute;
-  inset-block-start: var(--space-5);
-  inset-inline-start: var(--space-5);
+  inset-block-start: var(--space-3);
+  inset-inline-start: var(--space-3);
 }
 
 @media (hover: hover) {
@@ -333,15 +417,6 @@
   .hideNarrow,
   .rowActions .wideOnly {
     display: none;
-  }
-
-  /* Edge to edge: the panel's own border and padding cost the name two
-     words on a phone. */
-  .table {
-    border: 0;
-    border-radius: 0;
-    background: none;
-    box-shadow: none;
   }
 
   .table td,
@@ -409,7 +484,6 @@
   gap: var(--space-3);
   align-items: center;
   padding: var(--space-5) var(--space-6);
-  border-radius: var(--radius-lg);
   background: var(--focus);
   color: var(--on-focus);
   font-size: var(--text-lg);

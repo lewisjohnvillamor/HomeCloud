@@ -1,35 +1,44 @@
 :root {
   color-scheme: light dark;
 
-  --background: #f7f8fa;
+  /* A contact sheet: black film on white paper, and one red pencil.
+     The photos are the colour. */
+  --background: #ffffff;
   --surface: #ffffff;
-  --surface-hover: #eef0f4;
-  --surface-selected: #e4ebfd;
-  --border: #e0e3e9;
-  --text: #15181e;
-  --text-muted: #59606d;
-  --focus: #2a56d6;
-  --danger: #a3232b;
-  /* Text and icons on a --focus fill (the primary button). Not a new hue:
-     it is whichever end of the palette reads on --focus in this mode. */
+  --surface-hover: #f1f1ef;
+  --surface-selected: #e6e6e3;
+  --border: #d9d9d6;
+  --text: #111111;
+  /* --text again, for where a row turns the palette over. */
+  --on-paper: #111111;
+  --text-muted: #63635f;
+  /* What is current, what acts, and where the keyboard is: ink. */
+  --focus: #111111;
+  --danger: #b3261e;
+  /* Text and icons on ink or on --danger. */
   --on-focus: #ffffff;
 
-  /* Floating layers: menus and dialogs lift off the page with one
-     shadow, and a dialog dims what is behind it with one backdrop. */
-  --shadow-overlay: 0 0 0 1px rgb(16 24 40 / 5%), 0 0.75rem 2.5rem rgb(16 24 40 / 18%);
-  /* The one lift a resting panel gets: enough to separate white from
-     near-white, not enough to look like it floats. */
-  --shadow-panel: 0 1px 2px rgb(16 24 40 / 5%);
-  --backdrop: rgb(0 0 0 / 45%);
+  /* The pencil a photographer marks a contact sheet with. It marks what
+     a person chose, a favorite or a tick, and nothing else. */
+  --pencil: #e2331f;
+
+  /* Film. The same in light and dark, because film is. */
+  --film: #0c0c0c;
+  --film-print: #e8dcae;
+
+  /* Floating layers lift off the page with an ink edge and one shadow;
+     a dialog dims what is behind it. Nothing that rests has a shadow. */
+  --shadow-overlay: 0 0 0 1.5px var(--text), 0 0.75rem 2.5rem rgb(0 0 0 / 22%);
+  --backdrop: rgb(0 0 0 / 50%);
 
   /* Over a photo. A photo has no theme, so these are the same in light
      and dark: white marks on a dark scrim, the scrim only as deep as it
      needs to be for the mark to read on a bright sky. */
   --on-photo: #ffffff;
-  --viewer: #0b0c0e;
-  --scrim: rgb(0 0 0 / 55%);
-  --scrim-soft: rgb(0 0 0 / 35%);
-  --scrim-gradient: linear-gradient(transparent, rgb(0 0 0 / 65%));
+  --viewer: #0c0c0c;
+  --scrim: rgb(0 0 0 / 60%);
+  --scrim-soft: rgb(0 0 0 / 40%);
+  --scrim-gradient: linear-gradient(transparent, rgb(0 0 0 / 70%));
 
   /* Scale tokens. Every spacing, radius, type and control value in the
      app comes from here — a hardcoded 0.6rem somewhere is how a design
@@ -47,14 +56,21 @@
   --space-8: 3rem;
   --space-9: 4rem;
 
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
-  --radius-round: 50%;
+  /* Paper and film are cut square. There is no radius scale; a round
+     thing (a dot on the map, a spinner) says so itself. */
 
+  /* The heavy line under a heading or a table's head. */
+  --rule: 2px solid var(--text);
+  /* From the page's edge to its words, and from a film's edge to its
+     first frame, so the two line up. */
+  --gutter: 1.25rem;
+  /* The bar across the top, where there is one. */
+  --top-bar: 0rem;
+
+  --text-edge: 0.6875rem;
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
-  --text-md: 0.875rem;
+  --text-md: 0.9375rem;
   --text-body: 1rem;
   --text-lg: 1.0625rem;
   --text-xl: 1.25rem;
@@ -75,21 +91,28 @@
   }
 }
 
+@media (min-width: 48rem) {
+  :root {
+    --top-bar: 3.25rem;
+  }
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0d0f12;
-    --surface: #15181d;
-    --surface-hover: #20252d;
-    --surface-selected: #232d43;
-    --border: #2a2f38;
-    --text: #f2f4f7;
-    --text-muted: #a6adba;
-    --focus: #86a6ff;
-    --danger: #ff8f8f;
-    --on-focus: #0e1013;
-    --shadow-overlay: 0 0 0 1px rgb(255 255 255 / 6%), 0 0.75rem 2.5rem rgb(0 0 0 / 60%);
-    --shadow-panel: none;
-    --backdrop: rgb(0 0 0 / 60%);
+    --background: #1b1b1a;
+    --surface: #1b1b1a;
+    --surface-hover: #2a2a28;
+    --surface-selected: #383835;
+    --border: #3d3d3a;
+    --text: #f4f2ea;
+    --on-paper: #f4f2ea;
+    --text-muted: #aeaba0;
+    --focus: #f4f2ea;
+    --danger: #ff8a80;
+    --on-focus: #141413;
+    --pencil: #ff5a45;
+    --shadow-overlay: 0 0 0 1.5px var(--text), 0 0.75rem 2.5rem rgb(0 0 0 / 60%);
+    --backdrop: rgb(0 0 0 / 65%);
   }
 }
 
@@ -107,20 +130,22 @@ body {
   background: var(--background);
   color: var(--text);
   font-family:
-    "Inter Variable",
+    "Archivo Variable",
     system-ui,
     -apple-system,
     "Segoe UI",
     sans-serif;
   font-size: var(--text-md);
-  line-height: 1.5;
+  /* A little narrow, so names and numbers fit; titles are narrower. */
+  font-stretch: 88%;
+  line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }
 
-/* Blue is for links inside a sentence; anything that acts looks like a
-   button. */
+/* Underlined, because ink on ink is not a link. Anything that acts
+   looks like a button. */
 a {
-  color: var(--focus);
+  color: var(--text);
   text-underline-offset: 0.15em;
 }
 
@@ -129,10 +154,11 @@ a {
    end up with three different titles. */
 h1 {
   margin-block: 0 var(--space-5);
-  font-size: clamp(1.375rem, 1.25rem + 0.5vw, 1.625rem);
-  font-weight: 650;
-  line-height: 1.2;
-  letter-spacing: -0.015em;
+  font-size: clamp(2.25rem, 1.7rem + 2vw, 3.5rem);
+  font-stretch: 76%;
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.012em;
   overflow-wrap: anywhere;
 }
 
@@ -146,6 +172,13 @@ h1 {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* And the top one stays put everywhere else. */
+@media (min-width: 48rem) {
+  html {
+    scroll-padding-block-start: calc(var(--top-bar) + var(--space-5));
   }
 }
 
