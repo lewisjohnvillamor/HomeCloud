@@ -231,6 +231,76 @@ pub async fn trash_location(
     }
 }
 
+/// A trashed item and everything that went into the trash inside it.
+#[derive(Debug)]
+pub struct Trashed {
+    pub items: Vec<uuid::Uuid>,
+    /// Names of earlier versions kept of any of them.
+    pub versions: Vec<String>,
+    /// Who added each file; `None` when that is not known.
+    added_by: Vec<Option<uuid::Uuid>>,
+}
+
+impl Trashed {
+    pub fn all_added_by(&self, user: homecloud_domain::identity::UserId) -> bool {
+        self.added_by.iter().all(|by| *by == Some(user.as_uuid()))
+    }
+}
+
+/// What a trashed item holds, leaving out anything inside it that was
+/// trashed on its own beforehand: that has its own place in the trash.
+pub async fn trashed_with(pool: &PgPool, item: ItemId) -> Result<Trashed, CatalogError> {
+    let rows: Vec<(uuid::Uuid, Option<uuid::Uuid>, String, Vec<String>)> = sqlx::query_as(
+        "WITH RECURSIVE inside AS (
+             SELECT id, added_by, kind FROM items WHERE id = $1 AND trashed_at IS NOT NULL
+             UNION ALL
+             SELECT i.id, i.added_by, i.kind FROM items i JOIN inside ON i.parent_id = inside.id
+             WHERE i.trashed_at IS NOT NULL AND i.trash_path IS NULL
+         )
+         SELECT inside.id, inside.added_by, inside.kind,
+                ARRAY(SELECT storage_name FROM content_versions v WHERE v.item_id = inside.id)
+         FROM inside",
+    )
+    .bind(item.as_uuid())
+    .fetch_all(pool)
+    .await?;
+
+    let mut trashed = Trashed {
+        items: Vec::with_capacity(rows.len()),
+        versions: Vec::new(),
+        added_by: Vec::new(),
+    };
+    for (id, added_by, kind, versions) in rows {
+        // An empty folder is nobody's: anyone who can change the library
+        // may delete it.
+        if kind == ItemKind::File.as_str() {
+            trashed.added_by.push(added_by);
+        }
+        trashed.items.push(id);
+        trashed.versions.extend(versions);
+    }
+    Ok(trashed)
+}
+
+/// Drops the records of items whose files are gone.
+pub async fn forget(pool: &PgPool, trashed: &Trashed) -> Result<(), CatalogError> {
+    let mut tx = pool.begin().await?;
+    // Deleting a folder's row takes its children's with it. Those not in
+    // the list still have files somewhere, so they are let go first.
+    sqlx::query(
+        "UPDATE items SET parent_id = NULL WHERE parent_id = ANY($1) AND NOT (id = ANY($1))",
+    )
+    .bind(&trashed.items)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM items WHERE id = ANY($1)")
+        .bind(&trashed.items)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
 /// Records every ancestor folder of `path` that is missing from the
 /// catalog, returning the id of its immediate parent (or `None` when the
 /// item sits directly in the library root).

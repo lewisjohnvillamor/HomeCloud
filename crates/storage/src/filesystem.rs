@@ -888,6 +888,29 @@ impl FilesystemStorage {
         }
     }
 
+    /// Removes something from the trash permanently. Refuses any path that
+    /// is not one thing directly in the trash. Already gone is fine.
+    pub async fn delete_trashed(&self, path: &LibraryPath) -> Result<(), StorageError> {
+        let parts: Vec<_> = path.as_path().components().collect();
+        if parts.len() != 2 || parts[0].as_os_str() != TRASH_DIRECTORY {
+            return Err(StorageError::OutsideRoot);
+        }
+        let target = match self.resolve(path).await {
+            Ok(target) => target,
+            Err(StorageError::NotFound) => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        let metadata = fs::symlink_metadata(&target).await.map_err(map_io_error)?;
+        // Neither follows links: a link inside is removed, not what it
+        // points to.
+        if metadata.is_dir() {
+            fs::remove_dir_all(&target).await
+        } else {
+            fs::remove_file(&target).await
+        }
+        .map_err(map_io_error)
+    }
+
     /// Removes a kept version permanently.
     pub async fn discard_version(&self, name: &str) {
         if let Ok(path) = self.version_path(name) {

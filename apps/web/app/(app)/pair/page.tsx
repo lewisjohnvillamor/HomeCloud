@@ -4,7 +4,7 @@ import { Suspense, useId, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/states";
-import { useActiveLibrary } from "@/components/session/session-provider";
+import { useActiveLibrary, useCanChange } from "@/components/session/session-provider";
 import { approvePairing } from "@/lib/api/endpoints";
 import type { ApiProblem } from "@/lib/api/problem";
 import formStyles from "@/components/ui/form.module.css";
@@ -38,6 +38,7 @@ function PairFromLink() {
  */
 function PairForm({ initialCode }: { initialCode: string }) {
   const library = useActiveLibrary();
+  const canChange = useCanChange();
   const codeId = useId();
   const nameId = useId();
 
@@ -72,6 +73,15 @@ function PairForm({ initialCode }: { initialCode: string }) {
       <EmptyState
         title="No library on this account"
         description="A television is paired with a library, and this account is not a member of one."
+      />
+    );
+  }
+
+  if (!canChange) {
+    return (
+      <EmptyState
+        title="Ask someone else to pair this television"
+        description="You can look at this library but not let anything else into it. Its owner can pair the television, or let you."
       />
     );
   }

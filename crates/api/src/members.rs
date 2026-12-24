@@ -13,6 +13,7 @@ use homecloud_domain::library::LibraryRole;
 use serde::{Deserialize, Serialize};
 use time::{Duration, OffsetDateTime};
 
+use crate::allowance;
 use crate::app::AppState;
 use crate::auth::{self, CurrentUser};
 use crate::error::ApiError;
@@ -30,7 +31,7 @@ fn rfc3339(value: OffsetDateTime) -> String {
 }
 
 /// The caller's role in a library, or `None` when they are not a member.
-async fn role_of(
+pub(crate) async fn role_of(
     state: &AppState,
     user: UserId,
     library: LibraryId,
@@ -59,7 +60,7 @@ async fn role_of(
 async fn require_owner(state: &AppState, user: UserId, library: LibraryId) -> Result<(), ApiError> {
     match role_of(state, user, library).await? {
         Some(LibraryRole::Owner) => Ok(()),
-        Some(LibraryRole::Member) => Err(ApiError::forbidden(
+        Some(LibraryRole::Member | LibraryRole::Viewer) => Err(ApiError::forbidden(
             "Only the library owner can manage who has access.",
         )),
         None => Err(ApiError::not_found()),
@@ -74,6 +75,12 @@ pub struct MemberView {
     pub added_at: String,
     /// True for the caller, so the UI can avoid offering "remove me".
     pub is_you: bool,
+    /// `None` for no limit. Told, with what is used, to the owner and to
+    /// the person it is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub storage_limit_bytes: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub used_bytes: Option<i64>,
 }
 
 /// `GET /api/v1/libraries/{library}/members`
@@ -88,14 +95,30 @@ pub async fn list_members(
     let library = parse_library(&library)?;
     authorize(&state, user, library).await?;
 
-    let rows: Vec<(uuid::Uuid, String, String, OffsetDateTime)> = sqlx::query_as(
-        "SELECT u.id, u.display_name, m.role, m.added_at
+    let is_owner = role_of(&state, user, library).await? == Some(LibraryRole::Owner);
+
+    type Row = (
+        uuid::Uuid,
+        String,
+        String,
+        OffsetDateTime,
+        Option<i64>,
+        Option<i64>,
+    );
+    let rows: Vec<Row> = sqlx::query_as(&format!(
+        "SELECT u.id, u.display_name, m.role, m.added_at,
+                CASE WHEN $3 OR m.user_id = $4 THEN m.storage_limit_bytes END,
+                CASE WHEN $3 OR m.user_id = $4 THEN ({})::bigint END
          FROM library_members m
          JOIN users u ON u.id = m.user_id
          WHERE m.library_id = $1
          ORDER BY (m.role = 'owner') DESC, lower(u.display_name)",
-    )
+        allowance::USED
+    ))
     .bind(library.as_uuid())
+    .bind(None::<uuid::Uuid>)
+    .bind(is_owner)
+    .bind(user.as_uuid())
     .fetch_all(state.db())
     .await
     .map_err(|error| {
@@ -105,16 +128,20 @@ pub async fn list_members(
 
     Ok(Json(
         rows.into_iter()
-            .map(|(id, display_name, role, added_at)| MemberView {
-                user_id: id.to_string(),
-                display_name,
-                role: match LibraryRole::parse(&role) {
-                    Ok(LibraryRole::Owner) => "owner",
-                    _ => "member",
+            .map(
+                |(id, display_name, role, added_at, storage_limit_bytes, used_bytes)| MemberView {
+                    user_id: id.to_string(),
+                    display_name,
+                    // Anything unknown is shown as the least it could be.
+                    role: LibraryRole::parse(&role)
+                        .unwrap_or(LibraryRole::Viewer)
+                        .as_str(),
+                    added_at: rfc3339(added_at),
+                    is_you: id == user.as_uuid(),
+                    storage_limit_bytes,
+                    used_bytes,
                 },
-                added_at: rfc3339(added_at),
-                is_you: id == user.as_uuid(),
-            })
+            )
             .collect(),
     ))
 }
@@ -160,25 +187,9 @@ pub async fn remove_member(
         return Err(ApiError::not_found());
     }
 
-    for statement in [
-        "UPDATE shares SET revoked_at = now()
-         WHERE library_id = $1 AND created_by = $2 AND revoked_at IS NULL",
-        "UPDATE upload_requests SET revoked_at = now()
-         WHERE library_id = $1 AND created_by = $2 AND revoked_at IS NULL",
-        "UPDATE tv_devices SET revoked_at = now()
-         WHERE library_id = $1 AND approved_by = $2 AND revoked_at IS NULL",
-        // Expired rather than deleted, so the sweep that removes an
-        // abandoned upload's staged bytes removes these too.
-        "UPDATE upload_sessions SET expires_at = now()
-         WHERE library_id = $1 AND created_by = $2 AND completed_at IS NULL",
-    ] {
-        sqlx::query(statement)
-            .bind(library.as_uuid())
-            .bind(member)
-            .execute(&mut *transaction)
-            .await
-            .map_err(failed)?;
-    }
+    end_what_they_set_up(&mut transaction, library, member)
+        .await
+        .map_err(failed)?;
 
     transaction.commit().await.map_err(failed)?;
 
@@ -194,8 +205,104 @@ pub async fn remove_member(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Ends the links, screens and unfinished uploads one person set up.
+async fn end_what_they_set_up(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    library: LibraryId,
+    member: uuid::Uuid,
+) -> Result<(), sqlx::Error> {
+    for statement in [
+        "UPDATE shares SET revoked_at = now()
+         WHERE library_id = $1 AND created_by = $2 AND revoked_at IS NULL",
+        "UPDATE upload_requests SET revoked_at = now()
+         WHERE library_id = $1 AND created_by = $2 AND revoked_at IS NULL",
+        "UPDATE tv_devices SET revoked_at = now()
+         WHERE library_id = $1 AND approved_by = $2 AND revoked_at IS NULL",
+        // Expired rather than deleted, so the sweep that removes an
+        // abandoned upload's staged bytes removes these too.
+        "UPDATE upload_sessions SET expires_at = now()
+         WHERE library_id = $1 AND created_by = $2 AND completed_at IS NULL",
+    ] {
+        sqlx::query(statement)
+            .bind(library.as_uuid())
+            .bind(member)
+            .execute(&mut **transaction)
+            .await?;
+    }
+    Ok(())
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateMemberRequest {
+    /// `member` or `viewer`.
+    pub role: String,
+    /// `null` for no limit. Always sent, so that leaving it out by
+    /// mistake cannot lift one.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub storage_limit_bytes: Option<i64>,
+}
+
+/// `PUT /api/v1/libraries/{library}/members/{user}` — what someone may do,
+/// and how much they may store.
+pub async fn update_member(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path((library, member)): Path<(String, String)>,
+    Json(request): Json<UpdateMemberRequest>,
+) -> Result<StatusCode, ApiError> {
+    let library = parse_library(&library)?;
+    require_owner(&state, user, library).await?;
+    let member = uuid::Uuid::parse_str(&member).map_err(|_| ApiError::not_found())?;
+    let role = grantable(&request.role)?;
+    if request.storage_limit_bytes.is_some_and(|bytes| bytes < 0) {
+        return Err(ApiError::bad_request("A storage limit cannot be negative."));
+    }
+
+    let failed = |error: sqlx::Error| {
+        tracing::warn!(error = %error, "member update failed");
+        ApiError::dependency_unavailable("database")
+    };
+    let mut transaction = state.db().begin().await.map_err(failed)?;
+    let updated = sqlx::query(
+        "UPDATE library_members SET role = $3, storage_limit_bytes = $4
+         WHERE library_id = $1 AND user_id = $2 AND role <> 'owner'",
+    )
+    .bind(library.as_uuid())
+    .bind(member)
+    .bind(role.as_str())
+    .bind(request.storage_limit_bytes)
+    .execute(&mut *transaction)
+    .await
+    .map_err(failed)?
+    .rows_affected();
+    if updated == 0 {
+        return Err(ApiError::not_found());
+    }
+    // Someone who may not let others in must not go on doing so through
+    // a link made when they could.
+    if !role.can_change() {
+        end_what_they_set_up(&mut transaction, library, member)
+            .await
+            .map_err(failed)?;
+    }
+    transaction.commit().await.map_err(failed)?;
+
+    tracing::info!(role = role.as_str(), "a member's access was changed");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A role the owner may give someone.
+fn grantable(raw: &str) -> Result<LibraryRole, ApiError> {
+    match LibraryRole::parse(raw) {
+        Ok(role @ (LibraryRole::Member | LibraryRole::Viewer)) => Ok(role),
+        _ => Err(ApiError::bad_request("Choose member or viewer.")),
+    }
+}
+
 #[derive(Debug, Deserialize)]
 pub struct CreateInvitationRequest {
+    /// `member`, which is also what leaving it out means, or `viewer`.
+    pub role: Option<String>,
     pub expires_in_days: Option<i64>,
 }
 
@@ -228,6 +335,8 @@ pub async fn create_invitation(
         )));
     }
 
+    let role = grantable(request.role.as_deref().unwrap_or("member"))?;
+
     let token = Token::generate().map_err(|_| {
         tracing::error!("no entropy available for an invitation token");
         ApiError::internal()
@@ -237,7 +346,7 @@ pub async fn create_invitation(
     let row: (uuid::Uuid, OffsetDateTime, String, String) = sqlx::query_as(
         "WITH inserted AS (
              INSERT INTO invitations (library_id, created_by, token_hash, role, expires_at)
-             VALUES ($1, $2, $3, 'member', $4)
+             VALUES ($1, $2, $3, $5, $4)
              RETURNING id, created_at, library_id, created_by
          )
          SELECT inserted.id, inserted.created_at, l.name, u.display_name
@@ -249,6 +358,7 @@ pub async fn create_invitation(
     .bind(user.as_uuid())
     .bind(token::hash(token.expose()))
     .bind(expires_at)
+    .bind(role.as_str())
     .fetch_one(state.db())
     .await
     .map_err(|error| {
@@ -459,11 +569,11 @@ pub async fn accept_invitation(
         ApiError::internal()
     })?;
 
-    let claimed: Option<uuid::Uuid> = sqlx::query_scalar(
+    let claimed: Option<(uuid::Uuid, String)> = sqlx::query_as(
         "UPDATE invitations
          SET accepted_at = now(), accepted_by = $2
          WHERE id = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()
-         RETURNING library_id",
+         RETURNING library_id, role",
     )
     .bind(invitation)
     .bind(user.as_uuid())
@@ -474,17 +584,18 @@ pub async fn accept_invitation(
         ApiError::internal()
     })?;
 
-    let Some(library) = claimed else {
+    let Some((library, role)) = claimed else {
         return Err(ApiError::not_found());
     };
 
     sqlx::query(
         "INSERT INTO library_members (library_id, user_id, role)
-         VALUES ($1, $2, 'member')
+         VALUES ($1, $2, $3)
          ON CONFLICT (library_id, user_id) DO NOTHING",
     )
     .bind(library)
     .bind(user.as_uuid())
+    .bind(role)
     .execute(&mut *tx)
     .await
     .map_err(|error| {

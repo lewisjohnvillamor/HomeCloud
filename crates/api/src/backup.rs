@@ -29,7 +29,7 @@ use uuid::Uuid;
 use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
-use crate::library::{authorize, parse_library};
+use crate::library::{authorize, authorize_change, parse_library};
 
 /// Where every device's folder lives, so a library gains one tidy
 /// folder rather than one per phone scattered at the top level.
@@ -143,7 +143,7 @@ pub async fn register(
     Json(body): Json<DeviceRequest>,
 ) -> Result<Json<DeviceView>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    authorize_change(&state, user, library).await?;
 
     let name = device_name(&body.name)?;
     let folder = format!("{BACKUP_ROOT}/{name}");
@@ -182,7 +182,7 @@ pub async fn check(
     Json(body): Json<CheckRequest>,
 ) -> Result<Json<CheckView>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    authorize_change(&state, user, library).await?;
 
     if body.files.len() > MAX_MANIFEST {
         return Err(ApiError::bad_request(format!(
@@ -248,7 +248,7 @@ pub async fn finish(
     Json(body): Json<FinishRequest>,
 ) -> Result<Json<DeviceView>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    authorize_change(&state, user, library).await?;
 
     if body.sent < 0 {
         return Err(ApiError::bad_request("A count cannot be negative."));
@@ -281,7 +281,7 @@ pub async fn forget(
     Path((library, device)): Path<(String, String)>,
 ) -> Result<axum::http::StatusCode, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    authorize_change(&state, user, library).await?;
 
     let device = owned_device(state.db(), library, user, &device).await?;
 

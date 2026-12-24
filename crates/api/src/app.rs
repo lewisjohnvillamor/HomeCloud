@@ -272,6 +272,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/items/{item}/copy", post(items::copy_item))
         .route("/api/v1/items/{item}/restore", post(items::restore_item))
         .route(
+            "/api/v1/items/{item}/forever",
+            axum::routing::delete(items::delete_forever),
+        )
+        .route(
             "/api/v1/items/{item}/shares",
             get(shares::list_for_item).post(shares::create),
         )
@@ -289,7 +293,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/api/v1/libraries/{library}/members/{member}",
-            axum::routing::delete(members::remove_member),
+            axum::routing::delete(members::remove_member).put(members::update_member),
         )
         .route(
             "/api/v1/libraries/{library}/invitations",

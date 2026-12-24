@@ -27,7 +27,8 @@ use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
 use crate::library::{
-    authorize, catalog_error, memory_groups, parse_item, parse_library, storage_for, MemoryGroup,
+    authorize, authorize_change, catalog_error, memory_groups, parse_item, parse_library,
+    storage_for, MemoryGroup,
 };
 
 /// How long a code on screen stays good for. Long enough to find a
@@ -239,7 +240,7 @@ pub async fn approve(
     Json(request): Json<ApproveRequest>,
 ) -> Result<Json<DeviceView>, ApiError> {
     let library = parse_library(&request.library_id)?;
-    authorize(&state, user, library).await?;
+    authorize_change(&state, user, library).await?;
 
     let code = normalise(&code);
     // Guessing a code is guessing at a device someone else is holding,
@@ -401,7 +402,7 @@ pub async fn revoke(
 
     // Membership is checked before the device is touched, so a device id
     // from another library answers exactly as a made-up one does.
-    authorize(&state, user, LibraryId::from_uuid(library)).await?;
+    authorize_change(&state, user, LibraryId::from_uuid(library)).await?;
 
     sqlx::query("UPDATE tv_devices SET revoked_at = now() WHERE id = $1")
         .bind(device)

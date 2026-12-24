@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import Link from "next/link";
+import { useCanChange } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PendingState } from "@/components/ui/states";
 import { fetchTvDevices, unpairTvDevice } from "@/lib/api/endpoints";
@@ -20,6 +21,7 @@ import local from "./tv-section.module.css";
  * connected and when it last asked for anything.
  */
 export function TvSection({ library }: { library: string }) {
+  const canChange = useCanChange();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<ApiProblem | null>(null);
 
@@ -69,9 +71,11 @@ export function TvSection({ library }: { library: string }) {
                     : "not used yet"}
                 </span>
               </span>
-              <Button variant="quiet" onClick={() => void onUnpair(device)} disabled={busy}>
-                Disconnect<span className={styles.hidden}> {device.name}</span>
-              </Button>
+              {canChange ? (
+                <Button variant="quiet" onClick={() => void onUnpair(device)} disabled={busy}>
+                  Disconnect<span className={styles.hidden}> {device.name}</span>
+                </Button>
+              ) : null}
             </li>
           ))}
         </ul>

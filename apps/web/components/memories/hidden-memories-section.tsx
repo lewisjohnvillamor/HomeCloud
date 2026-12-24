@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { useCanChange } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PendingState } from "@/components/ui/states";
 import { fetchHiddenMemories, unhideMemory } from "@/lib/api/endpoints";
@@ -16,6 +17,7 @@ import styles from "@/components/people/people-section.module.css";
  * indistinguishable from "delete" to the person who did it.
  */
 export function HiddenMemoriesSection({ library }: { library: string }) {
+  const canChange = useCanChange();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<ApiProblem | null>(null);
 
@@ -60,9 +62,11 @@ export function HiddenMemoriesSection({ library }: { library: string }) {
         {state.data.map((key) => (
           <li key={key} className={styles.row}>
             <span className={styles.name}>{describe(key)}</span>
-            <Button variant="quiet" disabled={busy} onClick={() => void onRestore(key)}>
-              Show again<span className={styles.hidden}> {describe(key)}</span>
-            </Button>
+            {canChange ? (
+              <Button variant="quiet" disabled={busy} onClick={() => void onRestore(key)}>
+                Show again<span className={styles.hidden}> {describe(key)}</span>
+              </Button>
+            ) : null}
           </li>
         ))}
       </ul>

@@ -20,11 +20,12 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
 
+use crate::allowance;
 use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
 use crate::items::{parse_path, record_uploaded_file, storage_error};
-use crate::library::{authorize, parse_library, storage_for};
+use crate::library::{authorize, authorize_change, parse_library, storage_for};
 use crate::view::ItemView;
 
 /// Largest resumable upload. Far beyond a single request's limit,
@@ -84,7 +85,7 @@ pub async fn create(
     Json(request): Json<CreateUploadRequest>,
 ) -> Result<Json<UploadSessionView>, ApiError> {
     let library = parse_library(&request.library_id)?;
-    authorize(&state, user, library).await?;
+    authorize_change(&state, user, library).await?;
 
     if request.size_bytes > MAX_RESUMABLE_BYTES {
         return Err(ApiError::new(
@@ -92,6 +93,8 @@ pub async fn create(
             "That file is larger than this server accepts.",
         ));
     }
+
+    allowance::ensure(&state, user, library, request.size_bytes, None).await?;
 
     // Validated now so a client learns about a bad path before sending
     // gigabytes, and again at completion because names can be taken.
@@ -268,6 +271,10 @@ pub async fn complete(
         )));
     }
 
+    // Asked again: the limit may have been lowered, or something else
+    // finished first. What was sent stays until the session expires.
+    allowance::ensure(&state, user, session.library, declared, Some(session.id)).await?;
+
     let requested = parse_path(&session.destination_path)?;
 
     let staged = storage
@@ -294,6 +301,7 @@ pub async fn complete(
         })?;
 
     let item = record_uploaded_file(&state, session.library, &destination).await?;
+    allowance::credit(&state, item.id, user).await?;
 
     tracing::info!(bytes = offset, "a resumable upload finished");
 
@@ -397,6 +405,7 @@ async fn load(state: &AppState, user: UserId, id: &str) -> Result<Session, ApiEr
                    SELECT 1 FROM library_members m
                    WHERE m.library_id = upload_sessions.library_id
                      AND m.user_id = upload_sessions.created_by
+                     AND m.role <> 'viewer'
                )",
         )
         .bind(id)

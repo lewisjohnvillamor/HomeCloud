@@ -94,8 +94,9 @@ choosing a different object model.
 - **Asking for files:** a link that lets someone send files *into* one folder
   without an account, without seeing what's already there, and up to a limit
   you set.
-- **People:** invite with a one-time link. Members can read and add files, and
-  only the owner manages membership. Removing someone ends their sessions
+- **People:** invite with a one-time link. Let each person change files or
+  only look, and set how much they may store. Only the owner manages
+  membership. Removing someone ends their sessions
   immediately.
 
 **Living room**

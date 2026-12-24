@@ -26,11 +26,14 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
 
+use crate::allowance;
 use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
 use crate::items::{record_uploaded_file, storage_error};
-use crate::library::{authorize, catalog_error, parse_item, parse_library, storage_for};
+use crate::library::{
+    authorize, authorize_change, catalog_error, parse_item, parse_library, storage_for,
+};
 use crate::view::ItemView;
 
 /// Longest expiry a request link may carry.
@@ -67,6 +70,7 @@ type LinkRow = (
 
 /// One resolved link, as the database returns it.
 type CapabilityRow = (
+    uuid::Uuid,
     uuid::Uuid,
     uuid::Uuid,
     uuid::Uuid,
@@ -122,6 +126,7 @@ pub async fn create(
     let folder = repository::item_for_user(state.db(), user, item_id)
         .await
         .map_err(catalog_error)?;
+    authorize_change(&state, user, folder.library).await?;
 
     // Files have to land somewhere: a link pointed at a file would have
     // nowhere to put anything.
@@ -289,7 +294,7 @@ pub async fn revoke(
         return Err(ApiError::not_found());
     };
 
-    authorize(&state, user, LibraryId::from_uuid(library)).await?;
+    authorize_change(&state, user, LibraryId::from_uuid(library)).await?;
 
     sqlx::query("UPDATE upload_requests SET revoked_at = now() WHERE id = $1")
         .bind(id)
@@ -310,6 +315,7 @@ pub async fn revoke(
 /// A resolved upload request: exactly one folder, and the room left.
 struct Capability {
     id: uuid::Uuid,
+    created_by: uuid::Uuid,
     library: LibraryId,
     folder: ItemId,
     title: String,
@@ -326,7 +332,7 @@ async fn resolve(state: &AppState, token: &str) -> Result<Capability, ApiError> 
     }
 
     let row: Option<CapabilityRow> = sqlx::query_as(
-        "SELECT r.id, r.library_id, r.item_id, r.title, i.name,
+        "SELECT r.id, r.created_by, r.library_id, r.item_id, r.title, i.name,
                     r.max_files, r.max_bytes, r.received_files, r.received_bytes
              FROM upload_requests r
              JOIN items i ON i.id = r.item_id
@@ -344,13 +350,25 @@ async fn resolve(state: &AppState, token: &str) -> Result<Capability, ApiError> 
         ApiError::dependency_unavailable("database")
     })?;
 
-    let Some((id, library, folder, title, folder_name, max_files, max_bytes, files, bytes)) = row
+    let Some((
+        id,
+        created_by,
+        library,
+        folder,
+        title,
+        folder_name,
+        max_files,
+        max_bytes,
+        files,
+        bytes,
+    )) = row
     else {
         return Err(ApiError::not_found());
     };
 
     Ok(Capability {
         id,
+        created_by,
         library: LibraryId::from_uuid(library),
         folder: ItemId::from_uuid(folder),
         title,
@@ -410,6 +428,20 @@ pub async fn send(
         return Err(full());
     }
 
+    // It is the person who made the link who said these files are welcome,
+    // so they are counted against that person.
+    let maker = homecloud_domain::identity::UserId::from_uuid(capability.created_by);
+    let allowed = allowance::room(&state, maker, capability.library, None)
+        .await?
+        .map_or(capability.bytes_left, |room| {
+            capability
+                .bytes_left
+                .min(i64::try_from(room).unwrap_or(i64::MAX))
+        });
+    if allowed <= 0 {
+        return Err(full());
+    }
+
     // The name is treated as a name, never as a path: whatever arrives,
     // the file lands in this link's folder and nowhere else.
     let name = safe_name(&query.name)?;
@@ -427,7 +459,7 @@ pub async fn send(
         .begin(capability.id, capability.files_left)
         .ok_or_else(full)?;
     let mut staged = storage
-        .begin_upload(capability.bytes_left.max(0) as u64)
+        .begin_upload(allowed as u64)
         .await
         .map_err(storage_error)?;
 
@@ -442,7 +474,7 @@ pub async fn send(
             }
         };
 
-        if !room.take(chunk.len() as i64, capability.bytes_left) {
+        if !room.take(chunk.len() as i64, allowed) {
             staged.abort().await;
             return Err(full());
         }
@@ -495,6 +527,7 @@ pub async fn send(
     drop(room);
 
     let item = record_uploaded_file(&state, capability.library, &destination).await?;
+    allowance::credit(&state, item.id, maker).await?;
 
     tracing::info!(bytes = received, "a file arrived through an upload link");
 

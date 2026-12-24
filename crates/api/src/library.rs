@@ -321,7 +321,7 @@ pub async fn hide_memory(
     Json(request): Json<HideMemoryRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    authorize_change(&state, user, library).await?;
 
     let key = request.key.trim();
     if key.is_empty() || key.chars().count() > MAX_MEMORY_KEY {
@@ -352,7 +352,7 @@ pub async fn unhide_memory(
     Path((library, key)): Path<(String, String)>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    authorize_change(&state, user, library).await?;
 
     sqlx::query("DELETE FROM hidden_memories WHERE library_id = $1 AND memory_key = $2")
         .bind(library.as_uuid())
@@ -545,7 +545,7 @@ pub async fn start_scan(
     Path(library): Path<String>,
 ) -> Result<Json<crate::scanjob::ScanStatusView>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    authorize_change(&state, user, library).await?;
 
     let storage = storage_for(&state, library).await?;
     let status = state.scans().start(library, state.db().clone(), storage);
@@ -624,6 +624,23 @@ pub async fn authorize(
         // Not "forbidden": whether a library exists is itself something
         // a non-member should not learn.
         Err(ApiError::not_found())
+    }
+}
+
+/// Confirms the caller may change what is in a library, or let someone
+/// else see it. Every handler that does either asks this, and
+/// `tests/view_only.rs` tries each of them as someone who may not.
+pub async fn authorize_change(
+    state: &AppState,
+    user: homecloud_domain::identity::UserId,
+    library: LibraryId,
+) -> Result<(), ApiError> {
+    match crate::members::role_of(state, user, library).await? {
+        Some(role) if role.can_change() => Ok(()),
+        Some(_) => Err(ApiError::forbidden(
+            "You can look at this library but not change it. Its owner can let you.",
+        )),
+        None => Err(ApiError::not_found()),
     }
 }
 

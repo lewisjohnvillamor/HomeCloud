@@ -23,7 +23,7 @@ use time::{Duration, OffsetDateTime};
 use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
-use crate::library::{authorize, catalog_error, parse_item, storage_for};
+use crate::library::{authorize, authorize_change, catalog_error, parse_item, storage_for};
 use crate::view::ItemView;
 
 /// Longest expiry a client may ask for. A link that outlives the memory
@@ -192,6 +192,7 @@ pub async fn create(
     let item = repository::item_for_user(state.db(), user, item_id)
         .await
         .map_err(catalog_error)?;
+    authorize_change(&state, user, item.library).await?;
 
     if item.trashed_at.is_some() {
         return Err(ApiError::conflict("Restore this item before sharing it."));
@@ -303,6 +304,7 @@ pub async fn revoke(
            AND EXISTS (
                SELECT 1 FROM library_members m
                WHERE m.library_id = s.library_id AND m.user_id = $2
+                 AND m.role <> 'viewer'
            )",
     )
     .bind(share)
@@ -882,6 +884,8 @@ pub async fn create_for_album(
     let Some((library, name)) = row else {
         return Err(ApiError::not_found());
     };
+
+    authorize_change(&state, user, LibraryId::from_uuid(library)).await?;
 
     let expires_at = expiry(request.expires_in_days)?;
     let password_hash = password_hash(request.password.as_deref()).await?;

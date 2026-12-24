@@ -20,7 +20,7 @@ use time::OffsetDateTime;
 use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
-use crate::library::{authorize, catalog_error, parse_item, parse_library};
+use crate::library::{authorize, authorize_change, catalog_error, parse_item, parse_library};
 use crate::view::{self, ItemView};
 
 /// Longest album name accepted. Long enough for "Wales, summer 2019",
@@ -147,7 +147,7 @@ pub async fn create_album(
     Json(request): Json<AlbumRequest>,
 ) -> Result<Json<AlbumView>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    authorize_change(&state, user, library).await?;
 
     let name = album_name(&request.name)?;
 
@@ -273,7 +273,8 @@ pub async fn rename_album(
     Path(album): Path<String>,
     Json(request): Json<AlbumRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let (album, _, _, _) = readable_album(&state, user, &album).await?;
+    let (album, library, _, _) = readable_album(&state, user, &album).await?;
+    authorize_change(&state, user, library).await?;
     let name = album_name(&request.name)?;
 
     sqlx::query("UPDATE albums SET name = $2, updated_at = now() WHERE id = $1")
@@ -298,7 +299,8 @@ pub async fn delete_album(
     CurrentUser(user): CurrentUser,
     Path(album): Path<String>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let (album, _, _, _) = readable_album(&state, user, &album).await?;
+    let (album, library, _, _) = readable_album(&state, user, &album).await?;
+    authorize_change(&state, user, library).await?;
 
     sqlx::query("DELETE FROM albums WHERE id = $1")
         .bind(album)
@@ -327,6 +329,7 @@ pub async fn add_to_album(
     Json(request): Json<AlbumItemsRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let (album, library, _, _) = readable_album(&state, user, &album).await?;
+    authorize_change(&state, user, library).await?;
 
     let existing: i64 = sqlx::query_scalar("SELECT count(*) FROM album_items WHERE album_id = $1")
         .bind(album)
@@ -386,7 +389,8 @@ pub async fn remove_from_album(
     CurrentUser(user): CurrentUser,
     Path((album, item)): Path<(String, String)>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let (album, _, _, _) = readable_album(&state, user, &album).await?;
+    let (album, library, _, _) = readable_album(&state, user, &album).await?;
+    authorize_change(&state, user, library).await?;
     let item = parse_item(&item)?;
 
     sqlx::query("DELETE FROM album_items WHERE album_id = $1 AND item_id = $2")

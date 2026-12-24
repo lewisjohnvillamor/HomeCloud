@@ -9,16 +9,21 @@ import {
   fetchMembers,
   removeMember,
   revokeInvitation,
+  updateMember,
 } from "@/lib/api/endpoints";
 import type { ApiResult } from "@/lib/api/client";
 import type { ApiProblem } from "@/lib/api/problem";
 import type { Invitation, Member } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
-import { formatDate } from "@/lib/format";
+import { formatBytes, formatDate } from "@/lib/format";
 import styles from "./people-section.module.css";
 
 /** How long a new invitation lasts, in days. */
 const INVITATION_DAYS = 7;
+
+const GIGABYTE = 1024 ** 3;
+
+const ROLE_LABELS = { owner: "Owner", member: "Can change files", viewer: "Can only look" };
 
 type People = { members: Member[]; invitations: Invitation[] };
 
@@ -30,6 +35,7 @@ type People = { members: Member[]; invitations: Invitation[] };
  * controls, and the server refuses them for anyone else regardless.
  */
 export function PeopleSection({ library, isOwner }: { library: string; isOwner: boolean }) {
+  const [inviteRole, setInviteRole] = useState<"member" | "viewer">("member");
   const [link, setLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -65,7 +71,7 @@ export function PeopleSection({ library, isOwner }: { library: string; isOwner: 
     setProblem(null);
     setCopied(false);
 
-    const result = await createInvitation(library, INVITATION_DAYS);
+    const result = await createInvitation(library, INVITATION_DAYS, inviteRole);
 
     if (result.ok && result.data.token) {
       setLink(`${window.location.origin}/invite/${result.data.token}`);
@@ -88,6 +94,58 @@ export function PeopleSection({ library, isOwner }: { library: string; isOwner: 
     setLink(null);
     await reload();
     setBusy(false);
+  }
+
+  async function onUpdate(
+    member: Member,
+    change: { role?: "member" | "viewer"; storageLimitBytes?: number | null },
+  ) {
+    setBusy(true);
+    setProblem(null);
+    const result = await updateMember(library, member.userId, {
+      role: member.role === "viewer" ? "viewer" : "member",
+      storageLimitBytes: member.storageLimitBytes,
+      ...change,
+    });
+    if (!result.ok) {
+      setProblem(result.problem);
+    }
+    await reload();
+    setBusy(false);
+  }
+
+  function onRole(member: Member, role: "member" | "viewer") {
+    if (
+      role === "viewer" &&
+      !window.confirm(
+        `Let ${member.displayName} only look? Links they have shared stop working. Files they added stay.`,
+      )
+    ) {
+      return;
+    }
+    void onUpdate(member, { role });
+  }
+
+  function onLimit(member: Member) {
+    const current = member.storageLimitBytes;
+    const answer = window.prompt(
+      `How many GB may ${member.displayName} store? Leave it empty for no limit.`,
+      current === null ? "" : String(Number((current / GIGABYTE).toFixed(2))),
+    );
+    if (answer === null) {
+      return;
+    }
+    const gigabytes = Number(answer.trim().replace(",", "."));
+    if (answer.trim() !== "" && !(Number.isFinite(gigabytes) && gigabytes >= 0)) {
+      setProblem({
+        code: "bad_request",
+        detail: "Enter a number of gigabytes, such as 50.",
+      });
+      return;
+    }
+    void onUpdate(member, {
+      storageLimitBytes: answer.trim() === "" ? null : Math.round(gigabytes * GIGABYTE),
+    });
   }
 
   async function onRemove(member: Member) {
@@ -150,14 +208,30 @@ export function PeopleSection({ library, isOwner }: { library: string; isOwner: 
               <span className={styles.name}>{member.displayName}</span>
               <span className={styles.meta}>
                 {" "}
-                {member.role === "owner" ? "Owner" : "Member"}
-                {member.isYou ? " · you" : ""}
+                {describe(member, isOwner)}
               </span>
             </span>
             {isOwner && member.role !== "owner" ? (
-              <Button variant="quiet" onClick={() => void onRemove(member)} disabled={busy}>
-                Remove<span className={styles.hidden}> {member.displayName}</span>
-              </Button>
+              <span className={styles.controls}>
+                <select
+                  className={styles.select}
+                  aria-label={`What ${member.displayName} can do`}
+                  value={member.role}
+                  disabled={busy}
+                  onChange={(event) =>
+                    onRole(member, event.target.value === "viewer" ? "viewer" : "member")
+                  }
+                >
+                  <option value="member">{ROLE_LABELS.member}</option>
+                  <option value="viewer">{ROLE_LABELS.viewer}</option>
+                </select>
+                <Button variant="quiet" onClick={() => onLimit(member)} disabled={busy}>
+                  Limit<span className={styles.hidden}> what {member.displayName} stores</span>
+                </Button>
+                <Button variant="quiet" onClick={() => void onRemove(member)} disabled={busy}>
+                  Remove<span className={styles.hidden}> {member.displayName}</span>
+                </Button>
+              </span>
             ) : null}
           </li>
         ))}
@@ -166,6 +240,17 @@ export function PeopleSection({ library, isOwner }: { library: string; isOwner: 
       {isOwner ? (
         <>
           <div className={styles.actions}>
+            <select
+              className={styles.select}
+              aria-label="What the person you invite can do"
+              value={inviteRole}
+              onChange={(event) =>
+                setInviteRole(event.target.value === "viewer" ? "viewer" : "member")
+              }
+            >
+              <option value="member">{ROLE_LABELS.member}</option>
+              <option value="viewer">{ROLE_LABELS.viewer}</option>
+            </select>
             <Button onClick={() => void onInvite()} disabled={busy}>
               Invite someone
             </Button>
@@ -211,4 +296,21 @@ export function PeopleSection({ library, isOwner }: { library: string; isOwner: 
       {problem ? <ErrorState title="That did not work" description={problem.detail} /> : null}
     </>
   );
+}
+
+/** What to say beside a name, leaving out what the controls below say. */
+function describe(member: Member, isOwner: boolean): string {
+  const parts: string[] = [];
+  if (!isOwner || member.role === "owner") {
+    parts.push(ROLE_LABELS[member.role]);
+  }
+  if (member.isYou) {
+    parts.push("you");
+  }
+  if (member.usedBytes !== null && member.role !== "owner") {
+    const limit =
+      member.storageLimitBytes === null ? "" : ` of ${formatBytes(member.storageLimitBytes)}`;
+    parts.push(`${formatBytes(member.usedBytes)}${limit} stored`);
+  }
+  return parts.join(" · ");
 }

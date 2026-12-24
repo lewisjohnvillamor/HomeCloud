@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import { useCanChange } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
@@ -138,6 +139,7 @@ function TimelineView({
   favorites: ReadonlySet<string>;
   onToggleFavorite: (photo: Item) => void;
 }) {
+  const canChange = useCanChange();
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
@@ -228,9 +230,9 @@ function TimelineView({
               Cancel
             </Button>
           </>
-        ) : (
+        ) : canChange ? (
           <Button onClick={() => setSelecting(true)}>Select photos</Button>
-        )}
+        ) : null}
       </div>
 
       {notice ? (
@@ -260,6 +262,7 @@ function AlbumsView({
   library: string;
   onOpen: (album: string) => void;
 }) {
+  const canChange = useCanChange();
   const [problem, setProblem] = useState<ApiProblem | null>(null);
 
   const load = useCallback(
@@ -300,10 +303,12 @@ function AlbumsView({
   return (
     <>
       <div className={styles.bar}>
-        <Button variant="primary" onClick={() => void onCreate()}>
-          <Icon name="folder" />
-          New album
-        </Button>
+        {canChange ? (
+          <Button variant="primary" onClick={() => void onCreate()}>
+            <Icon name="folder" />
+            New album
+          </Button>
+        ) : null}
       </div>
 
       {problem ? <ErrorState title="That did not work" description={problem.detail} /> : null}
@@ -311,7 +316,11 @@ function AlbumsView({
       {state.data.length === 0 ? (
         <EmptyState
           title="No albums yet"
-          description="An album is a set of pictures you arrange yourself. Make one here, then add photos from the timeline."
+          description={
+            canChange
+              ? "An album is a set of pictures you arrange yourself. Make one here, then add photos from the timeline."
+              : "Albums made by people in this library appear here."
+          }
         />
       ) : (
         <ul className={styles.albums}>
@@ -361,6 +370,7 @@ function AlbumView({
   onToggleFavorite: (photo: Item) => void;
   onClose: () => void;
 }) {
+  const canChange = useCanChange();
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const [sharing, setSharing] = useState(false);
 
@@ -460,14 +470,18 @@ function AlbumView({
         <span className={styles.barNote}>
           {details.name} · {items.length} {items.length === 1 ? "photo" : "photos"}
         </span>
-        <Button onClick={() => void onShare(details.name)} disabled={sharing}>
-          <Icon name="share" />
-          Share
-        </Button>
-        <Button onClick={() => void onRename(details.name)}>Rename</Button>
-        <Button variant="quiet" onClick={() => void onDelete(details.name)}>
-          Delete album
-        </Button>
+        {canChange ? (
+          <>
+            <Button onClick={() => void onShare(details.name)} disabled={sharing}>
+              <Icon name="share" />
+              Share
+            </Button>
+            <Button onClick={() => void onRename(details.name)}>Rename</Button>
+            <Button variant="quiet" onClick={() => void onDelete(details.name)}>
+              Delete album
+            </Button>
+          </>
+        ) : null}
       </div>
 
       {problem ? <ErrorState title="That did not work" description={problem.detail} /> : null}
@@ -475,7 +489,11 @@ function AlbumView({
       {items.length === 0 ? (
         <EmptyState
           title="This album is empty"
-          description="Add photos to it from the timeline: choose Select photos, pick some, then add them here."
+          description={
+            canChange
+              ? "Add photos to it from the timeline: choose Select photos, pick some, then add them here."
+              : "Nothing has been added to it yet."
+          }
         />
       ) : (
         <ul className={styles.grid}>
@@ -485,7 +503,11 @@ function AlbumView({
               photo={photo}
               favorite={favorites.has(photo.id)}
               onToggleFavorite={onToggleFavorite}
-              action={{ label: "Remove from this album:", onAction: (item) => void onRemove(item) }}
+              action={
+                canChange
+                  ? { label: "Remove from this album:", onAction: (item) => void onRemove(item) }
+                  : undefined
+              }
             />
           ))}
         </ul>

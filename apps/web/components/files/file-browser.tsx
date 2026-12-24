@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useCanChange } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { ActionMenu, type MenuAction } from "@/components/ui/action-menu";
 import { Icon } from "@/components/ui/icon";
@@ -41,6 +42,7 @@ export type FileBrowserProps = {
  * bespoke focus management.
  */
 export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
+  const canChange = useCanChange();
   const [busy, setBusy] = useState<string | null>(null);
   const [sharing, setSharing] = useState<Item | null>(null);
   const [requesting, setRequesting] = useState<Item | null>(null);
@@ -293,31 +295,33 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
         <ShareDialog item={sharing} onClose={() => setSharing(null)} />
       ) : null}
 
-      <div className={styles.toolbar}>
-        <Button
-          variant="primary"
-          onClick={() => uploadInput.current?.click()}
-          disabled={Boolean(busy) || uploading}
-        >
-          <Icon name="upload" />
-          Upload files
-        </Button>
-        <Button onClick={() => void onNewFolder()} disabled={Boolean(busy)}>
-          <Icon name="folder" />
-          New folder
-        </Button>
-        <input
-          ref={uploadInput}
-          className={styles.visuallyHidden}
-          type="file"
-          multiple
-          aria-label="Choose files to upload"
-          // The visible button beside it opens this; as a tab stop of its own it
-          // was an invisible one, where focus seemed to vanish for a key press.
-          tabIndex={-1}
-          onChange={(event) => void onUpload(event.target.files)}
-        />
-      </div>
+      {canChange ? (
+        <div className={styles.toolbar}>
+          <Button
+            variant="primary"
+            onClick={() => uploadInput.current?.click()}
+            disabled={Boolean(busy) || uploading}
+          >
+            <Icon name="upload" />
+            Upload files
+          </Button>
+          <Button onClick={() => void onNewFolder()} disabled={Boolean(busy)}>
+            <Icon name="folder" />
+            New folder
+          </Button>
+          <input
+            ref={uploadInput}
+            className={styles.visuallyHidden}
+            type="file"
+            multiple
+            aria-label="Choose files to upload"
+            // The visible button beside it opens this; as a tab stop of its own it
+            // was an invisible one, where focus seemed to vanish for a key press.
+            tabIndex={-1}
+            onChange={(event) => void onUpload(event.target.files)}
+          />
+        </div>
+      ) : null}
 
       <nav className={styles.breadcrumb} aria-label="Folder path">
         <ol className={styles.breadcrumbList}>
@@ -379,7 +383,11 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
       {listing.items.length === 0 ? (
         <EmptyState
           title="This folder is empty"
-          description="Upload files, or copy them into the library folder on the server and run a scan from More."
+          description={
+            canChange
+              ? "Upload files, or copy them into the library folder on the server and run a scan from More."
+              : "Nothing has been added here yet."
+          }
         />
       ) : (
         <div className={styles.tableWrap}>
@@ -462,19 +470,21 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
                           </span>
                         </a>
                       ) : null}
-                      <Button
-                        variant="quiet"
-                        className={styles.wideOnly}
-                        onClick={() => setSharing(item)}
-                      >
-                        <Icon name="share" />
-                        Share
-                        <span className={styles.visuallyHidden}>
-                          {" "}
-                          {item.name}
-                        </span>
-                      </Button>
-                      <ActionMenu name={item.name} actions={rowActions(item)} />
+                      {canChange ? (
+                        <Button
+                          variant="quiet"
+                          className={styles.wideOnly}
+                          onClick={() => setSharing(item)}
+                        >
+                          <Icon name="share" />
+                          Share
+                          <span className={styles.visuallyHidden}>
+                            {" "}
+                            {item.name}
+                          </span>
+                        </Button>
+                      ) : null}
+                      {canChange ? <ActionMenu name={item.name} actions={rowActions(item)} /> : null}
                     </div>
                   </td>
                 </tr>

@@ -19,11 +19,13 @@ import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
 import {
   useActiveLibrary,
   useSession,
+  useCanChange,
 } from "@/components/session/session-provider";
 import {
   fetchScanStatus,
   fetchSharesForLibrary,
   fetchTrash,
+  deleteForever,
   restoreItem,
   revokeShare,
   startScan,
@@ -42,6 +44,7 @@ type Overview = { scan: ScanStatus | null; trash: Item[]; shares: Share[] };
 export default function MorePage() {
   const { state, signOut } = useSession();
   const library = useActiveLibrary();
+  const canChange = useCanChange();
 
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -123,6 +126,28 @@ export default function MorePage() {
     }
   }
 
+  async function onDeleteForever(item: Item) {
+    const what = item.kind === "folder" ? " and everything in it" : "";
+    if (
+      !window.confirm(
+        `Delete “${item.name}”${what} forever? It is removed from the disk with its earlier versions, and cannot be brought back.`,
+      )
+    ) {
+      return;
+    }
+
+    setNotice(null);
+    setProblem(null);
+    const result = await deleteForever(item.id);
+
+    if (result.ok) {
+      setNotice(`“${item.name}” was deleted forever.`);
+      await reload();
+    } else {
+      setProblem(result.problem);
+    }
+  }
+
   async function onRestore(item: Item) {
     const result = await restoreItem(item.id);
 
@@ -192,15 +217,17 @@ export default function MorePage() {
                 A scan reads that folder and updates the catalog. It never moves
                 or deletes your files.
               </p>
-              <div className={styles.actions}>
-                <Button
-                  variant="primary"
-                  onClick={() => void onScan()}
-                  disabled={scan?.running}
-                >
-                  {scan?.running ? "Scanning…" : "Scan library"}
-                </Button>
-              </div>
+              {canChange ? (
+                <div className={styles.actions}>
+                  <Button
+                    variant="primary"
+                    onClick={() => void onScan()}
+                    disabled={scan?.running}
+                  >
+                    {scan?.running ? "Scanning…" : "Scan library"}
+                  </Button>
+                </div>
+              ) : null}
               {scan?.running ? (
                 <PendingState label="Scanning the library…" />
               ) : null}
@@ -275,26 +302,28 @@ export default function MorePage() {
           )}
         </section>
 
-        <section
-          className={styles.section}
-          aria-labelledby="upload-links-heading"
-        >
-          <h2 id="upload-links-heading" className={styles.heading}>
-            Upload links
-          </h2>
-          <p className={styles.detail}>
-            Anyone holding one of these can send files into the folder it names,
-            without an account. They cannot see what is in it, or reach anything
-            else.
-          </p>
-          {library ? (
-            <RequestSection library={library.id} />
-          ) : (
+        {canChange ? (
+          <section
+            className={styles.section}
+            aria-labelledby="upload-links-heading"
+          >
+            <h2 id="upload-links-heading" className={styles.heading}>
+              Upload links
+            </h2>
             <p className={styles.detail}>
-              This account is not a member of any library.
+              Anyone holding one of these can send files into the folder it names,
+              without an account. They cannot see what is in it, or reach anything
+              else.
             </p>
-          )}
-        </section>
+            {library ? (
+              <RequestSection library={library.id} />
+            ) : (
+              <p className={styles.detail}>
+                This account is not a member of any library.
+              </p>
+            )}
+          </section>
+        ) : null}
 
         <section
           className={styles.section}
@@ -339,16 +368,18 @@ export default function MorePage() {
                       {share.accessCount === 1 ? "" : "s"}
                     </span>
                   </span>
-                  <Button
-                    variant="quiet"
-                    onClick={() => void onRevokeShare(share)}
-                  >
-                    Revoke
-                    <span className={styles.hidden}>
-                      {" "}
-                      the link to {share.itemName}
-                    </span>
-                  </Button>
+                  {canChange ? (
+                    <Button
+                      variant="quiet"
+                      onClick={() => void onRevokeShare(share)}
+                    >
+                      Revoke
+                      <span className={styles.hidden}>
+                        {" "}
+                        the link to {share.itemName}
+                      </span>
+                    </Button>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -370,19 +401,21 @@ export default function MorePage() {
         )}
       </section>
 
-      <section className={styles.section} aria-labelledby="backup-heading">
-        <h2 id="backup-heading" className={styles.heading}>
-          Phone backup
-        </h2>
-        <p className={styles.detail}>
-          Send a phone&rsquo;s photographs here, skipping everything already saved. Open this
-          on the phone itself — a web page cannot reach its camera roll from another device.
-        </p>
-        <Link className={styles.pageLink} href="/backup">
-          <Icon name="upload" />
-          Back up this phone
-        </Link>
-      </section>
+      {canChange ? (
+        <section className={styles.section} aria-labelledby="backup-heading">
+          <h2 id="backup-heading" className={styles.heading}>
+            Phone backup
+          </h2>
+          <p className={styles.detail}>
+            Send a phone&rsquo;s photographs here, skipping everything already saved. Open this
+            on the phone itself — a web page cannot reach its camera roll from another device.
+          </p>
+          <Link className={styles.pageLink} href="/backup">
+            <Icon name="upload" />
+            Back up this phone
+          </Link>
+        </section>
+      ) : null}
 
       <section className={styles.section} aria-labelledby="ai-heading">
         <h2 id="ai-heading" className={styles.heading}>
@@ -399,20 +432,22 @@ export default function MorePage() {
         )}
       </section>
 
-      <section className={styles.section} aria-labelledby="duplicates-heading">
-        <h2 id="duplicates-heading" className={styles.heading}>
-          Duplicates
-        </h2>
-        <p className={styles.detail}>
-          Files that are byte-for-byte the same, wherever they sit. Nothing is removed for
-          you — the copies are listed and you decide.
-        </p>
-        {library ? (
-          <DuplicateSection library={library.id} />
-        ) : (
-          <p className={styles.detail}>This account is not a member of any library.</p>
-        )}
-      </section>
+      {canChange ? (
+        <section className={styles.section} aria-labelledby="duplicates-heading">
+          <h2 id="duplicates-heading" className={styles.heading}>
+            Duplicates
+          </h2>
+          <p className={styles.detail}>
+            Files that are byte-for-byte the same, wherever they sit. Nothing is removed for
+            you — the copies are listed and you decide.
+          </p>
+          {library ? (
+            <DuplicateSection library={library.id} />
+          ) : (
+            <p className={styles.detail}>This account is not a member of any library.</p>
+          )}
+        </section>
+      ) : null}
 
       <section className={styles.section} aria-labelledby="trash-heading">
           <h2 id="trash-heading" className={styles.heading}>
@@ -420,7 +455,7 @@ export default function MorePage() {
           </h2>
           <p className={styles.detail}>
             Deleted items are moved into a folder inside your library and stay
-            on disk until you remove them yourself.
+            on disk, taking up room, until you delete them forever.
           </p>
           {overview.phase === "loading" ? <PendingState label="Loading the trash…" /> : null}
           {trash?.length === 0 ? (
@@ -440,9 +475,16 @@ export default function MorePage() {
                       · {item.path}
                     </span>
                   </span>
-                  <Button variant="quiet" onClick={() => void onRestore(item)}>
-                    Restore<span className={styles.hidden}> {item.name}</span>
-                  </Button>
+                  {canChange ? (
+                    <span>
+                      <Button variant="quiet" onClick={() => void onRestore(item)}>
+                        Restore<span className={styles.hidden}> {item.name}</span>
+                      </Button>
+                      <Button variant="quiet" onClick={() => void onDeleteForever(item)}>
+                        Delete forever<span className={styles.hidden}>: {item.name}</span>
+                      </Button>
+                    </span>
+                  ) : null}
                 </li>
               ))}
             </ul>

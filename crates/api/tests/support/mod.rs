@@ -360,6 +360,11 @@ impl TestApp {
         self.cookie.lock().expect("cookie lock").clone()
     }
 
+    /// Goes back to being someone `session` was kept for.
+    pub fn use_session(&self, session: Option<String>) {
+        *self.cookie.lock().expect("cookie lock") = session;
+    }
+
     /// Drops the remembered cookie without telling the server, which is
     /// what an unauthenticated caller looks like.
     pub fn forget_session(&self) {
