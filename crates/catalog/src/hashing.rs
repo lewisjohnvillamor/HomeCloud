@@ -39,15 +39,23 @@ pub struct Pending {
     pub modified_at: Option<OffsetDateTime>,
 }
 
-/// Files whose hash is missing or stale, oldest first.
+/// Files whose hash is missing or stale, smallest first.
+///
+/// `after` continues a walk through the whole library in id order, from
+/// the item it names. Without it, the order is the one that is useful
+/// first. Walking on from the last one tried, rather than asking again
+/// for whatever is pending, is what lets a pass finish: a file that keeps
+/// failing stays pending, and enough of them were a whole pass.
 pub async fn pending(
     pool: &PgPool,
     library: LibraryId,
     limit: i64,
+    after: Option<uuid::Uuid>,
 ) -> Result<Vec<Pending>, CatalogError> {
-    let rows: Vec<(uuid::Uuid, String, i64, Option<OffsetDateTime>)> = sqlx::query_as(
+    let rows: Vec<(uuid::Uuid, String, i64, Option<OffsetDateTime>)> = sqlx::query_as(&format!(
         "SELECT id, relative_path, size_bytes, modified_at FROM items
          WHERE library_id = $1
+           AND ($3::uuid IS NULL OR id > $3)
            AND kind = 'file'
            AND trashed_at IS NULL
            AND missing_since IS NULL
@@ -56,11 +64,14 @@ pub async fn pending(
                OR hashed_size IS DISTINCT FROM size_bytes
                OR hashed_modified_at IS DISTINCT FROM modified_at
            )
-         ORDER BY size_bytes
+         ORDER BY {}
          LIMIT $2",
-    )
+        if after.is_some() { "id" } else { "size_bytes" }
+    ))
     .bind(library.as_uuid())
     .bind(limit)
+    .bind(after)
+    .persistent(false)
     .fetch_all(pool)
     .await?;
 

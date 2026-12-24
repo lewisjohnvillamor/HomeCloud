@@ -17,6 +17,7 @@ use std::time::Duration;
 pub mod vars {
     pub const DATABASE_URL: &str = "HOMECLOUD_DATABASE_URL";
     pub const DATABASE_MAX_CONNECTIONS: &str = "HOMECLOUD_DATABASE_MAX_CONNECTIONS";
+    pub const SCAN_INTERVAL_HOURS: &str = "HOMECLOUD_SCAN_INTERVAL_HOURS";
     pub const LISTEN_ADDR: &str = "HOMECLOUD_LISTEN_ADDR";
     pub const STORAGE_ROOT: &str = "HOMECLOUD_STORAGE_ROOT";
     pub const ENVIRONMENT: &str = "HOMECLOUD_ENV";
@@ -34,6 +35,10 @@ pub mod vars {
 const DEFAULT_LISTEN_ADDR: &str = "127.0.0.1:8080";
 const DEFAULT_STORAGE_ROOT: &str = "./data/library";
 const DEFAULT_MAX_CONNECTIONS: u32 = 8;
+/// Daily: a look at an unchanged library is cheap, and not free on a
+/// disk that would otherwise be asleep.
+const DEFAULT_SCAN_INTERVAL_HOURS: u64 = 24;
+const MAX_SCAN_INTERVAL_HOURS: u64 = 24 * 30;
 const MAX_ALLOWED_CONNECTIONS: u32 = 128;
 
 /// Database connection acquisition budget. Bounded so a saturated pool
@@ -124,6 +129,9 @@ pub struct ServerConfig {
     /// A remote model the owner's own key pays for, used only to read a
     /// question into search filters (ADR 0008). Absent is the default.
     pub remote_ai: Option<homecloud_ai::remote::RemoteConfig>,
+    /// How often the library folder is looked at for files that arrived
+    /// without HomeCloud. `None` when the operator turned it off.
+    pub scan_interval: Option<Duration>,
 }
 
 /// Where configuration values come from. Tests supply a map instead of
@@ -182,6 +190,21 @@ impl ServerConfig {
             }
         };
 
+        let scan_hours = match optional(source, vars::SCAN_INTERVAL_HOURS) {
+            None => DEFAULT_SCAN_INTERVAL_HOURS,
+            Some(raw) => raw
+                .parse::<u64>()
+                .ok()
+                .filter(|hours| *hours <= MAX_SCAN_INTERVAL_HOURS)
+                .ok_or_else(|| ConfigError::Invalid {
+                    name: vars::SCAN_INTERVAL_HOURS,
+                    reason: format!(
+                        "must be a number of hours up to {MAX_SCAN_INTERVAL_HOURS}, or 0 to turn it off"
+                    ),
+                })?,
+        };
+        let scan_interval = (scan_hours > 0).then(|| Duration::from_secs(scan_hours * 60 * 60));
+
         let storage_root = PathBuf::from(
             optional(source, vars::STORAGE_ROOT).unwrap_or_else(|| DEFAULT_STORAGE_ROOT.to_owned()),
         );
@@ -222,6 +245,7 @@ impl ServerConfig {
             object_model,
             onnxruntime,
             remote_ai,
+            scan_interval,
             database: DatabaseConfig {
                 url: Secret(database_url),
                 max_connections,

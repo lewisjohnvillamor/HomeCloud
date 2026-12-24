@@ -41,21 +41,33 @@ struct Source {
     modified_at: Option<OffsetDateTime>,
 }
 
-/// Reads headers for photos whose metadata is missing or stale.
+/// Reads headers for photos whose metadata is missing or stale, newest
+/// first.
 pub async fn describe_library(
     pool: &PgPool,
     library: LibraryId,
     storage: &FilesystemStorage,
 ) -> MetadataSummary {
+    describe_after(pool, library, storage, None).await.0
+}
+
+/// One pass, and the last photo it tried, to carry on from.
+pub async fn describe_after(
+    pool: &PgPool,
+    library: LibraryId,
+    storage: &FilesystemStorage,
+    after: Option<uuid::Uuid>,
+) -> (MetadataSummary, Option<uuid::Uuid>) {
     let mut summary = MetadataSummary::default();
 
-    let pending = match pending(pool, library, MAX_PHOTOS_PER_PASS).await {
+    let pending = match pending(pool, library, MAX_PHOTOS_PER_PASS, after).await {
         Ok(pending) => pending,
         Err(error) => {
             tracing::warn!(error = %error, "could not list photos to describe");
-            return summary;
+            return (summary, None);
         }
     };
+    let last = pending.last().map(|photo| photo.item.as_uuid());
 
     for photo in pending {
         let Ok(path) = LibraryPath::parse(&photo.path) else {
@@ -100,7 +112,7 @@ pub async fn describe_library(
         );
     }
 
-    summary
+    (summary, last)
 }
 
 /// Reads one photo's header immediately, for the upload path.
@@ -147,17 +159,25 @@ pub async fn describe_one(
 }
 
 /// Photos that have never been read, or that changed since they were.
+///
+/// `after` continues a walk through the whole library in id order, from
+/// the item it names. Without it, the order is the one that is useful
+/// first. Walking on from the last one tried, rather than asking again
+/// for whatever is pending, is what lets a pass finish: a file that keeps
+/// failing stays pending, and enough of them were a whole pass.
 async fn pending(
     pool: &PgPool,
     library: LibraryId,
     limit: i64,
+    after: Option<uuid::Uuid>,
 ) -> Result<Vec<Pending>, sqlx::Error> {
     // Changed means the file is not the one the header was read from.
-    // Not `photo_metadata_at < indexed_at`: a scan stamps `indexed_at` on
-    // every row it sees, so that made every photo stale after every scan.
-    let rows: Vec<(uuid::Uuid, String, i64, Option<OffsetDateTime>)> = sqlx::query_as(
+    // Not `photo_metadata_at < indexed_at`: `indexed_at` says when the
+    // row was recorded, not that the picture is a different one.
+    let rows: Vec<(uuid::Uuid, String, i64, Option<OffsetDateTime>)> = sqlx::query_as(&format!(
         "SELECT id, relative_path, size_bytes, modified_at FROM items
          WHERE library_id = $1
+           AND ($3::uuid IS NULL OR id > $3)
            AND kind = 'file'
            AND content_type LIKE 'image/%'
            AND trashed_at IS NULL
@@ -165,11 +185,18 @@ async fn pending(
            AND (photo_metadata_at IS NULL
                 OR photo_metadata_size IS DISTINCT FROM size_bytes
                 OR photo_metadata_modified IS DISTINCT FROM modified_at)
-         ORDER BY indexed_at DESC
+         ORDER BY {}
          LIMIT $2",
-    )
+        if after.is_some() {
+            "id"
+        } else {
+            "indexed_at DESC"
+        }
+    ))
     .bind(library.as_uuid())
     .bind(limit)
+    .bind(after)
+    .persistent(false)
     .fetch_all(pool)
     .await?;
 

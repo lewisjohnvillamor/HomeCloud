@@ -16,6 +16,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use homecloud_ai::objects::{Label, ObjectDetector, CLASSES, INPUT_SIZE};
+use homecloud_ai::Profile;
 use homecloud_domain::identity::LibraryId;
 use homecloud_media::{decode_for_analysis, MAX_SOURCE_BYTES};
 use homecloud_storage::{FilesystemStorage, LibraryPath};
@@ -67,7 +68,12 @@ pub async fn label_library(
             }
             tried.push(image.id);
 
-            match label_one(storage, detector, &image).await {
+            let outcome = label_one(storage, detector, &image).await;
+            if !crate::ocr::still_wanted(pool, library, Profile::includes_objects).await {
+                break 'pass;
+            }
+
+            match outcome {
                 Outcome::Labelled(labels) => {
                     match record(pool, library, detector.model(), &image, &labels).await {
                         Ok(()) => summary.labelled += 1,
