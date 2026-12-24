@@ -61,7 +61,7 @@ Trash
 Settings
 ```
 
-Mobile uses a compact bottom navigation for Home, Files, Photos, Search, and More. Do not attempt to compress the full desktop sidebar into tiny tabs.
+Mobile uses a compact bottom navigation for Home, Files, Photos, Search, and More. More lists what the desktop sidebar has room for: shared links, trash, and each settings page. Do not attempt to compress the full desktop sidebar into tiny tabs.
 
 TV uses its own navigation model; never simply stretch desktop UI.
 

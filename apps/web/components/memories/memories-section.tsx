@@ -5,11 +5,17 @@ import { useCanChange } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
-import { contentUrl, fetchMemories, hideMemory, thumbnailUrl } from "@/lib/api/endpoints";
+import { Hidden } from "@/components/ui/visually-hidden";
+import { PhotoTile } from "@/components/photos/photo-tile";
+import { Viewer } from "@/components/viewer/viewer";
+import { fetchMemories, hideMemory } from "@/lib/api/endpoints";
 import type { ApiProblem } from "@/lib/api/problem";
 import type { MemoryGroup } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import styles from "./memories.module.css";
+
+/** Enough to fill the wall; opening one goes on through the rest. */
+const SHOWN = 9;
 
 /**
  * Memories on the home screen.
@@ -26,6 +32,7 @@ export function MemoriesSection({ library }: { library: string }) {
   const canChange = useCanChange();
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const [busy, setBusy] = useState(false);
+  const [viewing, setViewing] = useState<{ memory: string; item: string } | null>(null);
 
   const load = useCallback(
     (signal: AbortSignal) => fetchMemories(library, { signal }),
@@ -64,8 +71,9 @@ export function MemoriesSection({ library }: { library: string }) {
   if (state.data.length === 0) {
     return (
       <EmptyState
+        icon="photos"
         title="No memories yet"
-        description="Memories appear as photos build up — what you took on this day in other years, and trips away from home. You can bring back anything you have hidden from More."
+        description="Memories appear as photos build up — what you took on this day in other years, and trips away from home. You can bring back anything you have hidden under Settings, Library."
       />
     );
   }
@@ -85,38 +93,34 @@ export function MemoriesSection({ library }: { library: string }) {
               <Button variant="quiet" disabled={busy} onClick={() => void onHide(memory)}>
                 <Icon name="close" />
                 Hide
-                <span className={styles.hidden}>
+                <Hidden>
                   {" "}
                   {memory.title} {memory.subtitle}
-                </span>
+                </Hidden>
               </Button>
             ) : null}
           </div>
 
-          <ul className={styles.strip}>
-            {memory.items.slice(0, 12).map((item) => (
-              <li key={item.id}>
-                <a
-                  className={styles.tile}
-                  href={contentUrl(item.id)}
-                  target="_blank"
-                  rel="noreferrer"
-                  title={item.name}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    className={styles.image}
-                    src={thumbnailUrl(item.id, "small")}
-                    alt={item.name}
-                    loading="lazy"
-                    decoding="async"
-                  />
-                </a>
-              </li>
+          <ul className={styles.wall}>
+            {memory.items.slice(0, SHOWN).map((item) => (
+              <PhotoTile
+                key={item.id}
+                photo={item}
+                onOpen={(opened) => setViewing({ memory: memory.key, item: opened.id })}
+              />
             ))}
           </ul>
         </section>
       ))}
+
+      {viewing ? (
+        <Viewer
+          items={state.data.find((memory) => memory.key === viewing.memory)?.items ?? []}
+          open={viewing.item}
+          onOpen={(item) => setViewing({ ...viewing, item })}
+          onClose={() => setViewing(null)}
+        />
+      ) : null}
     </>
   );
 }

@@ -27,7 +27,8 @@
 
 .deviceName {
   margin: 0;
-  font-size: var(--text-lg);
+  font-size: var(--text-body);
+  font-weight: 600;
 }
 
 .facts {
@@ -72,7 +73,7 @@
   border: 1px solid var(--focus);
   border-radius: var(--radius-md);
   background: var(--focus);
-  color: var(--background);
+  color: var(--on-focus);
   cursor: pointer;
 }
 

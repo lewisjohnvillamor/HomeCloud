@@ -1,0 +1,67 @@
+.bar {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  .bar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    block-size: 4rem;
+    padding-inline: var(--space-7);
+    border-block-end: 1px solid var(--border);
+    background: var(--background);
+  }
+}
+
+.form {
+  position: relative;
+  display: flex;
+  align-items: center;
+  inline-size: min(100%, 34rem);
+}
+
+.form > svg {
+  position: absolute;
+  inset-inline-start: var(--space-4);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.input {
+  inline-size: 100%;
+  min-block-size: 2.5rem;
+  padding: 0 var(--space-7) 0 calc(var(--space-7) + var(--space-3));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.input::placeholder {
+  color: var(--text-muted);
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.key {
+  position: absolute;
+  inset-inline-end: var(--space-4);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  pointer-events: none;
+}
+
+.input:focus ~ .key {
+  display: none;
+}

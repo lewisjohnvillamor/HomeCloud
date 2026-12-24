@@ -1,6 +1,12 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-const DESTINATIONS = ["Home", "Files", "Photos", "Search", "More"];
+/** The sidebar has room for all of it; the bar on a phone, for five. */
+const SIDEBAR = ["Home", "Files", "Photos", "Search", "Shared links", "Trash", "Settings"];
+const BAR = ["Home", "Files", "Photos", "Search", "More"];
+
+function isPhone(page: Page) {
+  return (page.viewportSize()?.width ?? 1280) < 768;
+}
 
 test.describe("application shell", () => {
   test("is fully operable with the keyboard", async ({ page }) => {
@@ -10,15 +16,17 @@ test.describe("application shell", () => {
     await page.keyboard.press("Tab");
     await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
 
-    for (const destination of DESTINATIONS) {
+    const destinations = isPhone(page) ? BAR : SIDEBAR;
+    for (const destination of destinations) {
       await page.keyboard.press("Tab");
       await expect(page.getByRole("link", { name: destination, exact: true })).toBeFocused();
     }
 
     // The focused link navigates and the destination becomes current.
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/\/more$/);
-    await expect(page.getByRole("link", { name: "More", exact: true })).toHaveAttribute(
+    const last = destinations.at(-1) ?? "";
+    await expect(page).toHaveURL(new RegExp(`/${last.toLowerCase()}$`));
+    await expect(page.getByRole("link", { name: last, exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -73,7 +81,8 @@ test.describe("application shell", () => {
       ["/files", "Files"],
       ["/photos", "Photos"],
       ["/search", "Search"],
-      ["/more", "More"],
+      isPhone(page) ? ["/more", "More"] : ["/settings", "Settings"],
+      ["/trash", isPhone(page) ? "More" : "Trash"],
     ] as const) {
       await page.goto(path);
 

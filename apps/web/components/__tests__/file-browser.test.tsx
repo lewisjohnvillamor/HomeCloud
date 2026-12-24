@@ -2,6 +2,8 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FileBrowser } from "@/components/files/file-browser";
+import { AskHost } from "@/components/ui/ask";
+import { ToastHost } from "@/components/ui/toast";
 import type { Browse, Item } from "@/lib/api/types";
 
 const endpoints = vi.hoisted(() => ({
@@ -10,7 +12,9 @@ const endpoints = vi.hoisted(() => ({
   moveItem: vi.fn(),
   copyItem: vi.fn(),
   trashItem: vi.fn(),
+  restoreItem: vi.fn(),
   uploadFile: vi.fn(),
+  thumbnailUrl: (id: string) => `/api/v1/items/${id}/thumbnail`,
   contentUrl: (id: string) => `/api/v1/items/${id}/content`,
 }));
 
@@ -47,12 +51,19 @@ function listing(items: Item[], breadcrumb: Browse["breadcrumb"] = []): Browse {
 }
 
 function renderBrowser(onNavigate = vi.fn()) {
-  render(<FileBrowser library="lib-1" path="" onNavigate={onNavigate} />);
+  render(
+    <>
+      <FileBrowser library="lib-1" path="" onNavigate={onNavigate} />
+      <AskHost />
+      <ToastHost />
+    </>,
+  );
 
   return onNavigate;
 }
 
 beforeEach(() => {
+  window.localStorage.clear();
   endpoints.browse.mockResolvedValue({ ok: true, data: listing([]) });
 });
 
@@ -186,23 +197,18 @@ describe("FileBrowser", () => {
     expect(tray).toHaveTextContent("That file is too large.");
   });
 
-  it("confirms before moving an item to the trash", async () => {
+  it("moves an item to the trash at once, and takes it back", async () => {
     endpoints.browse.mockResolvedValue({ ok: true, data: listing([file("notes.txt")]) });
     endpoints.trashItem.mockResolvedValue({ ok: true, data: file("notes.txt", { trashed: true }) });
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    endpoints.restoreItem.mockResolvedValue({ ok: true, data: file("notes.txt") });
     renderBrowser();
 
     const row = (await screen.findAllByRole("row"))[1];
     await chooseFromMenu(row!, "Delete");
 
-    expect(confirm).toHaveBeenCalled();
-    expect(endpoints.trashItem).not.toHaveBeenCalled();
-
-    confirm.mockReturnValue(true);
-    await chooseFromMenu(row!, "Delete");
-
     await waitFor(() => expect(endpoints.trashItem).toHaveBeenCalledWith("id-notes.txt"));
-    confirm.mockRestore();
+    await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(endpoints.restoreItem).toHaveBeenCalledWith("id-notes.txt"));
   });
 
   it("renames within the same folder", async () => {
@@ -211,16 +217,112 @@ describe("FileBrowser", () => {
       data: listing([file("notes.txt", { path: "documents/notes.txt" })]),
     });
     endpoints.moveItem.mockResolvedValue({ ok: true, data: file("renamed.txt") });
-    const prompt = vi.spyOn(window, "prompt").mockReturnValue("renamed.txt");
     renderBrowser();
 
     const row = (await screen.findAllByRole("row"))[1];
     await chooseFromMenu(row!, "Rename");
+    const name = await screen.findByLabelText("New name");
+    await userEvent.clear(name);
+    await userEvent.type(name, "renamed.txt{Enter}");
 
     await waitFor(() =>
       expect(endpoints.moveItem).toHaveBeenCalledWith("id-notes.txt", "documents/renamed.txt"),
     );
-    prompt.mockRestore();
+  });
+
+  it("sorts by the column asked for, folders always first", async () => {
+    endpoints.browse.mockResolvedValue({
+      ok: true,
+      data: listing([
+        file("b10.txt", { sizeBytes: 5 }),
+        file("b9.txt", { sizeBytes: 50 }),
+        file("zoo", { kind: "folder" }),
+      ]),
+    });
+    renderBrowser();
+    const order = () =>
+      screen.getAllByRole("checkbox").slice(1).map((box) => box.getAttribute("aria-label"));
+
+    // Nine before ten, as a person counts.
+    await screen.findByText("b9.txt");
+    expect(order()).toEqual(["Select zoo", "Select b9.txt", "Select b10.txt"]);
+
+    const size = screen.getByRole("columnheader", { name: "Size" });
+    await userEvent.click(within(size).getByRole("button"));
+    expect(size).toHaveAttribute("aria-sort", "descending");
+    await userEvent.click(within(size).getByRole("button"));
+    expect(order()).toEqual(["Select zoo", "Select b10.txt", "Select b9.txt"]);
+  });
+
+  it("moves everything ticked into the folder walked to", async () => {
+    endpoints.browse.mockImplementation(async (_library: string, path: string) => ({
+      ok: true,
+      data: listing(
+        path === ""
+          ? [file("a.txt"), file("b.txt"), file("Trips", { kind: "folder", path: "Trips" })]
+          : [],
+      ),
+    }));
+    endpoints.moveItem.mockResolvedValue({ ok: true, data: file("a.txt") });
+    renderBrowser();
+
+    await userEvent.click(await screen.findByLabelText("Select a.txt"));
+    await userEvent.click(screen.getByLabelText("Select b.txt"));
+    await userEvent.click(screen.getByRole("button", { name: "Move" }));
+
+    const picker = await screen.findByRole("dialog", { name: "Move 2 items to…" });
+    await userEvent.click(await within(picker).findByRole("button", { name: "Trips" }));
+    const here = within(picker).getByRole("button", { name: "Move here" });
+    await waitFor(() => expect(here).toBeEnabled());
+    await userEvent.click(here);
+
+    await waitFor(() => expect(endpoints.moveItem).toHaveBeenCalledTimes(2));
+    expect(endpoints.moveItem).toHaveBeenCalledWith("id-a.txt", "Trips/a.txt");
+    expect(endpoints.moveItem).toHaveBeenCalledWith("id-b.txt", "Trips/b.txt");
+    expect(await screen.findByText("Moved 2 items to “Trips”.")).toBeInTheDocument();
+  });
+
+  it("does not offer to move a folder into itself", async () => {
+    endpoints.browse.mockResolvedValue({
+      ok: true,
+      data: listing([
+        file("Trips", { kind: "folder", path: "Trips" }),
+        file("Work", { kind: "folder", path: "Work" }),
+      ]),
+    });
+    renderBrowser();
+
+    const row = (await screen.findAllByRole("row"))[1];
+    await chooseFromMenu(row!, "Move to…");
+
+    const picker = await screen.findByRole("dialog", { name: "Move “Trips” to…" });
+    expect(await within(picker).findByRole("button", { name: "Work" })).toBeInTheDocument();
+    expect(within(picker).queryByRole("button", { name: "Trips" })).toBeNull();
+  });
+
+  it("opens a file in place and steps to the next with an arrow key", async () => {
+    endpoints.browse.mockResolvedValue({
+      ok: true,
+      data: listing([
+        file("Trips", { kind: "folder" }),
+        file("a.jpg", { isImage: true, contentType: "image/jpeg" }),
+        file("b.bin", { contentType: "application/octet-stream" }),
+      ]),
+    });
+    renderBrowser();
+
+    await userEvent.click(await screen.findByRole("button", { name: /^Open\s*a\.jpg/ }));
+    expect(await screen.findByRole("dialog", { name: "a.jpg" })).toHaveTextContent("1 of 2");
+
+    await userEvent.keyboard("{ArrowRight}");
+    const last = await screen.findByRole("dialog", { name: "b.bin" });
+    expect(last).toHaveTextContent("This kind of file cannot be shown here");
+    // The end is the end; it does not go round again.
+    await userEvent.keyboard("{ArrowRight}");
+    expect(last).toBeInTheDocument();
+
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("offers a retry when the listing cannot be loaded", async () => {

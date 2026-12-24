@@ -36,11 +36,8 @@ function Files() {
 
 export default function FilesPage() {
   return (
-    <>
-      <h1>Files</h1>
-      <Suspense fallback={<PendingState label="Loading files…" />}>
-        <Files />
-      </Suspense>
-    </>
+    <Suspense fallback={<PendingState label="Loading files…" />}>
+      <Files />
+    </Suspense>
   );
 }

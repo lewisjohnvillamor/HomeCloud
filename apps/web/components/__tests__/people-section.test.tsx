@@ -39,9 +39,12 @@ afterEach(() => {
   updateMember.mockClear();
 });
 
+const ask = vi.hoisted(() => ({ askFor: vi.fn(), confirmThat: vi.fn() }));
+vi.mock("@/components/ui/ask", () => ask);
+
 describe("People", () => {
   it("keeps someone's storage limit when only what they may do changes", async () => {
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+    ask.confirmThat.mockResolvedValue(true);
     render(<PeopleSection library="lib" isOwner />);
 
     fireEvent.change(await screen.findByLabelText("What Grace can do"), {
@@ -60,7 +63,7 @@ describe("People", () => {
     ["", null],
     ["0.5", 1024 ** 3 / 2],
   ])("reads a storage limit of %j", async (typed, bytes) => {
-    vi.spyOn(window, "prompt").mockReturnValue(typed);
+    ask.askFor.mockResolvedValue(typed);
     render(<PeopleSection library="lib" isOwner />);
 
     fireEvent.click(await screen.findByRole("button", { name: /^Limit/ }));
@@ -74,7 +77,7 @@ describe("People", () => {
   });
 
   it("refuses a limit that is not a number instead of lifting it", async () => {
-    vi.spyOn(window, "prompt").mockReturnValue("lots");
+    ask.askFor.mockResolvedValue("lots");
     render(<PeopleSection library="lib" isOwner />);
 
     fireEvent.click(await screen.findByRole("button", { name: /^Limit/ }));

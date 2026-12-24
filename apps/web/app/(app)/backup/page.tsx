@@ -2,6 +2,7 @@
 
 import { BackupView } from "@/components/backup/backup-view";
 import { useActiveLibrary, useCanChange } from "@/components/session/session-provider";
+import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/states";
 
 export default function BackupPage() {
@@ -10,7 +11,7 @@ export default function BackupPage() {
 
   return (
     <>
-      <h1>Back up this phone</h1>
+      <PageHeader title="Back up this phone" />
       {library && canChange ? (
         <BackupView library={library.id} />
       ) : library ? (

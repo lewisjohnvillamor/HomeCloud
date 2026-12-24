@@ -1,0 +1,110 @@
+/* Lists of things with something to do to each: people, devices, links,
+   the trash. Hairline rows, words on the left, quiet buttons on the
+   right. */
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding-block: var(--space-3);
+  border-block-end: 1px solid var(--border);
+}
+
+.row:first-child {
+  border-block-start: 1px solid var(--border);
+}
+
+/* A list that is the page rather than part of a panel gets the panel. */
+.standing {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+}
+
+.standing .row {
+  padding-inline: var(--space-4);
+}
+
+.standing .row:first-child {
+  border-block-start: 0;
+}
+
+.standing .row:last-child {
+  border-block-end: 0;
+}
+
+.words {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+
+.name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.meta,
+.none {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.row .meta {
+  font-size: var(--text-sm);
+}
+
+.none {
+  margin: 0;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+/* Quiet buttons end where the row does, not a button's padding short. */
+.row > button:last-child,
+.row > .controls > button:last-child {
+  margin-inline-end: calc(-1 * var(--space-3));
+}
+
+.standing .row > .controls > button:last-child {
+  margin-inline-end: calc(-1 * var(--space-2));
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-block: var(--space-5);
+}
+
+.linkRow {
+  display: flex;
+  gap: var(--space-3);
+  margin-block: var(--space-2) var(--space-4);
+}
+
+.linkRow > input {
+  flex: 1 1 auto;
+}
+
+@media (max-width: 40rem) {
+  .row > .controls {
+    margin-inline-start: calc(-1 * var(--space-3));
+  }
+}

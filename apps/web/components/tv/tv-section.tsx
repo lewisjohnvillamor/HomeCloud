@@ -1,17 +1,16 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import Link from "next/link";
 import { useCanChange } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PendingState } from "@/components/ui/states";
+import { Hidden } from "@/components/ui/visually-hidden";
 import { fetchTvDevices, unpairTvDevice } from "@/lib/api/endpoints";
 import type { ApiProblem } from "@/lib/api/problem";
 import type { TvDevice } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { formatDate } from "@/lib/format";
-import styles from "@/components/people/people-section.module.css";
-import local from "./tv-section.module.css";
+import styles from "@/components/ui/rows.module.css";
 
 /**
  * Televisions paired with this library.
@@ -52,18 +51,15 @@ export function TvSection({ library }: { library: string }) {
       ) : null}
 
       {state.phase === "ready" && state.data.length === 0 ? (
-        <p className={styles.meta}>
-          No televisions connected. Open HomeCloud on a TV and{" "}
-          <Link href="/pair">connect it</Link> with the code it shows.
-        </p>
+        <p className={styles.none}>No televisions connected.</p>
       ) : null}
 
       {state.phase === "ready" && state.data.length > 0 ? (
         <ul className={styles.list}>
           {state.data.map((device) => (
             <li key={device.id} className={styles.row}>
-              <span>
-                <span className={`${styles.name} ${local.name}`}>{device.name}</span>
+              <span className={styles.words}>
+                <span className={styles.name}>{device.name}</span>
                 <span className={styles.meta}>
                   Connected {formatDate(device.createdAt)} ·{" "}
                   {device.lastSeenAt
@@ -73,7 +69,7 @@ export function TvSection({ library }: { library: string }) {
               </span>
               {canChange ? (
                 <Button variant="quiet" onClick={() => void onUnpair(device)} disabled={busy}>
-                  Disconnect<span className={styles.hidden}> {device.name}</span>
+                  Disconnect<Hidden> {device.name}</Hidden>
                 </Button>
               ) : null}
             </li>

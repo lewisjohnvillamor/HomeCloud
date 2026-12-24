@@ -3,12 +3,13 @@
 import { useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PendingState } from "@/components/ui/states";
+import { Hidden } from "@/components/ui/visually-hidden";
 import { fetchUploadRequests, revokeUploadRequest } from "@/lib/api/endpoints";
 import type { ApiProblem } from "@/lib/api/problem";
 import type { UploadRequest } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { formatBytes, formatDate } from "@/lib/format";
-import styles from "@/components/people/people-section.module.css";
+import styles from "@/components/ui/rows.module.css";
 
 /**
  * Live upload links for a library.
@@ -58,17 +59,16 @@ export function RequestSection({ library }: { library: string }) {
         <ul className={styles.list}>
           {state.data.map((link) => (
             <li key={link.id} className={styles.row}>
-              <span>
+              <span className={styles.words}>
                 <span className={styles.name}>{link.title}</span>
                 <span className={styles.meta}>
-                  {" "}
                   into {link.folderName} · {link.receivedFiles} of {link.maxFiles} files ·{" "}
                   {formatBytes(link.receivedBytes)} received ·{" "}
                   {link.expiresAt ? `expires ${formatDate(link.expiresAt)}` : "no expiry"}
                 </span>
               </span>
               <Button variant="quiet" onClick={() => void onRevoke(link)} disabled={busy}>
-                Revoke<span className={styles.hidden}> {link.title}</span>
+                Revoke<Hidden> {link.title}</Hidden>
               </Button>
             </li>
           ))}

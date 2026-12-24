@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
-import { useSession } from "./session-provider";
+import { useActiveLibrary, useSession } from "./session-provider";
 
 /**
  * The app frame, without navigation for someone the server says is not
@@ -15,7 +15,12 @@ import { useSession } from "./session-provider";
  */
 export function SessionShell({ children }: { children: ReactNode }) {
   const { state } = useSession();
+  const library = useActiveLibrary();
   const nav = state.phase !== "anonymous";
 
-  return <AppShell nav={nav}>{children}</AppShell>;
+  return (
+    <AppShell nav={nav} library={library?.name}>
+      {children}
+    </AppShell>
+  );
 }

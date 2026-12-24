@@ -1,0 +1,184 @@
+/* Dark in both themes: the picture is the only thing meant to be seen,
+   and a bright frame changes how its colours look. */
+.viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  background: var(--viewer);
+  color: var(--on-photo);
+}
+
+.viewer:focus {
+  outline: none;
+}
+
+.bar {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-3) var(--space-4);
+}
+
+.title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.count {
+  margin-inline: var(--space-3);
+  color: var(--on-photo);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+  white-space: nowrap;
+}
+
+.bar .tool {
+  flex: none;
+  inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  padding: 0;
+  color: inherit;
+  font-size: var(--text-lg);
+}
+
+.bar .tool:hover,
+.bar .tool[aria-expanded="true"] {
+  background: rgb(255 255 255 / 14%);
+}
+
+.viewer :focus-visible {
+  outline: 2px solid var(--on-photo);
+  outline-offset: 2px;
+}
+
+.stage {
+  position: relative;
+  display: grid;
+  flex: 1 1 auto;
+  place-items: center;
+  min-block-size: 0;
+  padding: 0 var(--space-5) var(--space-5);
+}
+
+.image {
+  max-block-size: 100%;
+  max-inline-size: 100%;
+  min-block-size: 0;
+  object-fit: contain;
+}
+
+/* The row the picture sits in must not grow to the picture's own size. */
+.stage {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.step {
+  position: absolute;
+  inset-block-start: calc(50% - 1.5rem);
+  display: grid;
+  place-items: center;
+  inline-size: 3rem;
+  block-size: 3rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: var(--scrim);
+  color: var(--on-photo);
+  font-size: var(--text-xl);
+  cursor: pointer;
+}
+
+.step:hover {
+  background: rgb(255 255 255 / 24%);
+}
+
+.previous {
+  inset-inline-start: var(--space-5);
+}
+
+.next {
+  inset-inline-end: var(--space-5);
+}
+
+.text {
+  inline-size: min(100%, 56rem);
+  block-size: 100%;
+  margin: 0;
+  overflow: auto;
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-md);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.none {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  align-items: center;
+  max-inline-size: 24rem;
+  text-align: center;
+}
+
+.none p {
+  margin: 0;
+}
+
+.noneIcon {
+  font-size: 3rem;
+  opacity: 0.6;
+}
+
+.details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-7);
+  margin: 0;
+  padding: var(--space-4) var(--space-6)
+    calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+  border-block-start: 1px solid rgb(255 255 255 / 16%);
+}
+
+.details dt {
+  font-size: var(--text-xs);
+  opacity: 0.7;
+}
+
+.details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A finger swipes; the buttons would sit on the picture's subject. They
+   stay for the keyboard and a screen reader. */
+@media (max-width: 40rem) {
+  .stage {
+    padding-inline: 0;
+  }
+
+  .step:not(:focus-visible) {
+    opacity: 0;
+  }
+
+  .step {
+    pointer-events: none;
+  }
+
+  .text {
+    border-radius: 0;
+    padding: var(--space-5);
+  }
+}

@@ -1,17 +1,21 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { ItemPicture } from "@/components/ui/item-picture";
+import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
+import { Hidden } from "@/components/ui/visually-hidden";
+import { Viewer } from "@/components/viewer/viewer";
 import { useActiveLibrary } from "@/components/session/session-provider";
 import {
   askLibrary,
   contentUrl,
   fetchAiSettings,
   searchLibrary,
-  thumbnailUrl,
 } from "@/lib/api/endpoints";
 import type { ApiProblem } from "@/lib/api/problem";
 import type { AiSettings, SearchResult, Understood } from "@/lib/api/types";
@@ -69,9 +73,34 @@ function describe(understood: Understood): string {
 }
 
 export default function SearchPage() {
+  return (
+    <>
+      <PageHeader title="Search" />
+      <Suspense fallback={<PendingState label="Loading search…" />}>
+        <SearchFromAddress />
+      </Suspense>
+    </>
+  );
+}
+
+/**
+ * What was searched for lives in the address, so Back returns to the
+ * results, a search can be bookmarked, and the box at the top of every
+ * page only has to come here.
+ */
+function SearchFromAddress() {
+  const params = useSearchParams();
+  const words = params.get("q") ?? "";
+
+  // A new address is a new search, box and all.
+  return <Search key={words} words={words} />;
+}
+
+function Search({ words }: { words: string }) {
   const library = useActiveLibrary();
-  const inputId = useId();
-  const [term, setTerm] = useState("");
+  const router = useRouter();
+  const [viewing, setViewing] = useState<string | null>(null);
+  const [term, setTerm] = useState(words);
   const [mode, setMode] = useState<Mode>("search");
   const [results, setResults] = useState<Results>({ phase: "idle" });
 
@@ -96,15 +125,15 @@ export default function SearchPage() {
   const inFlight = useRef<AbortController | null>(null);
   useEffect(() => () => inFlight.current?.abort(), []);
 
-  async function run(query: string, how: Mode) {
-    if (!library) return;
+  const run = useCallback(async (query: string, how: Mode) => {
+    if (!libraryId) return;
     inFlight.current?.abort();
     const controller = new AbortController();
     inFlight.current = controller;
     setResults({ phase: "searching" });
 
     const next: Results = await (how === "ask"
-      ? askLibrary(library.id, query, { signal: controller.signal }).then(
+      ? askLibrary(libraryId, query, { signal: controller.signal }).then(
           (result): Results =>
             result.ok
               ? {
@@ -115,7 +144,7 @@ export default function SearchPage() {
                 }
               : { phase: "failed", term: query, mode: how, problem: result.problem },
         )
-      : searchLibrary(library.id, query, { signal: controller.signal }).then(
+      : searchLibrary(libraryId, query, { signal: controller.signal }).then(
           (result): Results =>
             result.ok
               ? { phase: "done", term: query, items: result.data }
@@ -124,19 +153,30 @@ export default function SearchPage() {
 
     if (controller.signal.aborted) return;
     setResults(next);
-  }
+  }, [libraryId]);
+
+  useEffect(() => {
+    if (!words) return;
+    // After this render rather than during it: starting a search is a
+    // change of state of its own.
+    const timer = setTimeout(() => void run(words, "search"), 0);
+    return () => clearTimeout(timer);
+  }, [words, run]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const query = term.trim();
     if (!query) return;
-    await run(query, asking ? "ask" : "search");
+    // A question stays out of the address and so out of the history.
+    if (asking || query === words) await run(query, asking ? "ask" : "search");
+    else router.replace(`/search?q=${encodeURIComponent(query)}`);
   }
+
+  const files =
+    results.phase === "done" ? results.items.filter((item) => item.kind === "file") : [];
 
   return (
     <>
-      <h1>Search</h1>
-
       <form className={styles.form} onSubmit={submit} role="search">
         {canAsk ? (
           <div className={segmented.group} role="group" aria-label="How to search">
@@ -158,21 +198,21 @@ export default function SearchPage() {
             </button>
           </div>
         ) : null}
-        <label className={formStyles.label} htmlFor={inputId}>
-          {asking ? "Ask your library" : "Search your library"}
-        </label>
         <div className={styles.row}>
           <input
-            id={inputId}
             className={formStyles.input}
+            aria-label={asking ? "Ask your library" : "Search your library"}
+            // The page is this box; anyone who came here came to type.
+            autoFocus={words === ""}
             type="search"
             value={term}
             maxLength={asking ? 300 : undefined}
             onChange={(event) => setTerm(event.target.value)}
-            placeholder={asking ? "Photos of the dog last summer" : "File or folder name"}
+            placeholder={asking ? "Photos of the dog last summer" : "Search files and photos"}
             autoComplete="off"
           />
           <Button type="submit" variant="primary" disabled={!library || term.trim() === ""}>
+            <Icon name={asking ? "ai" : "search"} />
             {asking ? "Ask" : "Search"}
           </Button>
         </div>
@@ -182,12 +222,12 @@ export default function SearchPage() {
             {settings.remoteProvider ?? "the provider"} at {settings.remoteHost ?? "its address"}{" "}
             to be read. Nothing from your library is sent; the search runs here.
           </p>
-        ) : (
+        ) : results.phase === "idle" ? (
           <p className={formStyles.hint}>
-            Searches file names, the text inside documents and, when photo understanding is
-            on, what is in your photos. Run a scan from More after adding files.
+            Looks through file names, the words inside documents and, if you turned it on under
+            Private AI, what is in your photos.
           </p>
-        )}
+        ) : null}
       </form>
 
       {results.phase === "searching" ? (
@@ -219,6 +259,7 @@ export default function SearchPage() {
 
       {results.phase === "done" && results.items.length === 0 ? (
         <EmptyState
+          icon="search"
           title="No matches"
           description={
             results.understood
@@ -232,26 +273,24 @@ export default function SearchPage() {
         <ul className={styles.results}>
           {results.items.map((item) => (
             <li key={item.id} className={styles.result}>
-              {item.isImage || item.isVideo ? (
-                // A photo found by what is in it is easiest to confirm by
-                // looking at it. Decorative: the name beside it is the label.
-                // The optimizer cannot reach a private, session-protected
-                // origin.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  className={styles.thumbnail}
-                  src={thumbnailUrl(item.id, "small")}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                />
-              ) : (
-                <span className={styles.kindIcon}>
-                  <Icon name={item.kind === "folder" ? "folder" : "file"} />
-                </span>
-              )}
+              <ItemPicture item={item} />
               <div className={styles.resultBody}>
-                <span className={styles.resultName}>{item.name}</span>
+                {item.kind === "folder" ? (
+                  <Link
+                    className={styles.resultName}
+                    href={`/files?path=${encodeURIComponent(item.path)}`}
+                  >
+                    {item.name}
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    className={styles.resultName}
+                    onClick={() => setViewing(item.id)}
+                  >
+                    {item.name}
+                  </button>
+                )}
                 <span className={styles.resultMeta}>
                   {item.kind === "folder" ? "Folder" : formatBytes(item.sizeBytes)}
                   {parentOf(item.path) ? ` · in ${parentOf(item.path)}` : null}
@@ -279,35 +318,44 @@ export default function SearchPage() {
                     )}
                   </span>
                 ) : null}
-                <span className={styles.resultActions}>
-                  <Link
-                    className={`${buttonStyles.button} ${buttonStyles.quiet}`}
-                    href={
-                      item.kind === "folder"
-                        ? `/files?path=${encodeURIComponent(item.path)}`
-                        : `/files?path=${encodeURIComponent(parentOf(item.path))}`
-                    }
-                  >
-                    <Icon name="files" />
-                    Show in Files
-                    <span className={styles.visuallyHidden}> {item.name}</span>
-                  </Link>
-                  {item.kind === "file" ? (
-                    <a
-                      className={`${buttonStyles.button} ${buttonStyles.quiet}`}
-                      href={contentUrl(item.id)}
-                      download={item.name}
-                    >
-                      <Icon name="download" />
-                      Download
-                      <span className={styles.visuallyHidden}> {item.name}</span>
-                    </a>
-                  ) : null}
-                </span>
               </div>
+              <span className={styles.resultActions}>
+                <Link
+                  className={`${buttonStyles.button} ${buttonStyles.quiet} ${styles.tool}`}
+                  href={
+                    parentOf(item.path)
+                      ? `/files?path=${encodeURIComponent(parentOf(item.path))}`
+                      : "/files"
+                  }
+                  title="Show in Files"
+                >
+                  <Icon name="files" />
+                  <Hidden>Show in Files {item.name}</Hidden>
+                </Link>
+                {item.kind === "file" ? (
+                  <a
+                    className={`${buttonStyles.button} ${buttonStyles.quiet} ${styles.tool}`}
+                    href={contentUrl(item.id)}
+                    download={item.name}
+                    title="Download"
+                  >
+                    <Icon name="download" />
+                    <Hidden>Download {item.name}</Hidden>
+                  </a>
+                ) : null}
+              </span>
             </li>
           ))}
         </ul>
+      ) : null}
+
+      {viewing ? (
+        <Viewer
+          items={files}
+          open={viewing}
+          onOpen={setViewing}
+          onClose={() => setViewing(null)}
+        />
       ) : null}
     </>
   );

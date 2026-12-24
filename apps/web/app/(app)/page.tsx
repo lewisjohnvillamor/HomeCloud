@@ -1,24 +1,36 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useActiveLibrary } from "@/components/session/session-provider";
+import { useActiveLibrary, useCanChange } from "@/components/session/session-provider";
 import { MemoriesSection } from "@/components/memories/memories-section";
+import { buttonStyles } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { ItemPicture } from "@/components/ui/item-picture";
+import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/states";
+import { Hidden } from "@/components/ui/visually-hidden";
 import { browse, fetchPhotos, PHOTO_PAGE_SIZE } from "@/lib/api/endpoints";
+import type { Item } from "@/lib/api/types";
 import styles from "./home.module.css";
 
-type Counts = {
-  items: number | null;
+type Glance = {
+  /** The folders at the top of the library. */
+  folders: Item[];
   photos: number | null;
   videos: number | null;
   /** The timeline is longer than the one page read to count it. */
   more: boolean;
 };
 
+/** A way in, not a second file list. */
+const FOLDERS_SHOWN = 12;
+
 export default function HomePage() {
   const library = useActiveLibrary();
-  const [counts, setCounts] = useState<Counts>({
-    items: null,
+  const canChange = useCanChange();
+  const [glance, setGlance] = useState<Glance>({
+    folders: [],
     photos: null,
     videos: null,
     more: false,
@@ -41,8 +53,8 @@ export default function HomePage() {
         return;
       }
 
-      setCounts({
-        items: listing.ok ? listing.data.items.length : null,
+      setGlance({
+        folders: listing.ok ? listing.data.items.filter((item) => item.kind === "folder") : [],
         photos: photos.ok ? photos.data.filter((item) => !item.isVideo).length : null,
         videos: photos.ok ? photos.data.filter((item) => item.isVideo).length : null,
         more: photos.ok && photos.data.length >= PHOTO_PAGE_SIZE,
@@ -56,19 +68,46 @@ export default function HomePage() {
     <>
       {library ? (
         <>
-          <h1>{library.name}</h1>
-          <p className={styles.lead}>{summary(counts)}</p>
+          <PageHeader title={library.name} lead={summary(glance)}>
+            {canChange ? (
+              <Link className={buttonStyles.button} href="/files">
+                <Icon name="upload" />
+                Add files
+              </Link>
+            ) : null}
+          </PageHeader>
 
           <section aria-labelledby="memories-heading">
-            <h2 id="memories-heading" className={styles.visuallyHidden}>
-              Memories
+            <h2 id="memories-heading">
+              <Hidden>Memories</Hidden>
             </h2>
             <MemoriesSection library={library.id} />
           </section>
+
+          {glance.folders.length > 0 ? (
+            <section aria-labelledby="folders-heading">
+              <h2 id="folders-heading" className={styles.heading}>
+                Folders
+              </h2>
+              <ul className={styles.folders}>
+                {glance.folders.slice(0, FOLDERS_SHOWN).map((folder) => (
+                  <li key={folder.id}>
+                    <Link
+                      className={styles.folder}
+                      href={`/files?path=${encodeURIComponent(folder.path)}`}
+                    >
+                      <ItemPicture item={folder} />
+                      <span className={styles.folderName}>{folder.name}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
         </>
       ) : (
         <>
-          <h1>HomeCloud</h1>
+          <PageHeader title="HomeCloud" />
           <EmptyState
             title="No library yet"
             description="This account is not a member of any library. Ask the person who runs this server to add you to one."
@@ -84,7 +123,7 @@ function plural(count: number, one: string, many: string) {
 }
 
 /** One plain sentence about what is here and where it lives. */
-function summary({ items, photos, videos, more }: Counts) {
+function summary({ photos, videos, more }: Glance) {
   // Counted from one page of the timeline. Past that, the true thing to
   // say is that there are more than a page's worth, not a wrong number.
   const media = more
@@ -93,16 +132,11 @@ function summary({ items, photos, videos, more }: Counts) {
         photos === null ? null : plural(photos, "photo", "photos"),
         videos ? plural(videos, "video", "videos") : null,
       ];
-  const parts = [
-    ...media,
-    items === null ? null : `${plural(items, "item", "items")} at the top level`,
-  ].filter(Boolean);
+  const parts = media.filter(Boolean);
 
-  const where = "Kept on this server; nothing here is uploaded anywhere else.";
+  const where = "Kept on your own server.";
   if (parts.length === 0) {
     return where;
   }
-  const list =
-    parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
-  return `${list}. ${where}`;
+  return `${parts.join(" and ")}. ${where}`;
 }

@@ -31,7 +31,7 @@ with a person's own photos and files.
 3. **Density is a feature, not a failure.** File management is dense work.
    Do not add breathing room that pushes rows off the screen, and do not
    import landing-page scale (huge type, deep padding, hero blocks) into
-   Files, Search, or More.
+   Files, Search, Trash or Settings.
 
 ## Tokens
 
@@ -81,6 +81,10 @@ so they scale with the viewport rather than stepping at a breakpoint. A
 page never sizes its own title — that is how Home, Search and the share
 page ended up with three different ones. Never set a font size in `px`.
 
+The typeface is Inter, bundled with the app (`@fontsource-variable/inter`).
+Nothing is fetched from a font service: that would tell it who opened a
+private library.
+
 **No letter-spaced capitals.** Not for eyebrows ("SHARED FROM…"), not for
 section labels ("PASSKEYS"). A subheading is the heading's voice one step
 down: sentence case, weight 600. The only tracked text is a code a person
@@ -99,7 +103,9 @@ Tokens that are not hues, and so do not break that rule:
 | Token | Use |
 |---|---|
 | `--on-focus` | text and icons on a `--focus` fill (the primary button) — white in light mode, near-black in dark, where `--focus` is pale |
-| `--shadow-overlay` | the one shadow, for menus and dialogs |
+| `--shadow-overlay` | what floats: menus, dialogs, toasts |
+| `--shadow-panel` | the faint lift of a resting panel and of the selected option in a segmented control |
+| `--viewer` | behind an opened photo or file; dark in both themes |
 | `--backdrop` | what a dialog dims behind it |
 | `--on-photo`, `--scrim`, `--scrim-soft`, `--scrim-gradient` | marks over a photo; a photo has no theme, so these are the same in light and dark |
 
@@ -120,12 +126,12 @@ selected tile carries a check, an error carries text.
 
 | Token | Value | Use |
 |---|---|---|
-| `--control-height` | 2.75rem | any control a finger might hit |
-| `--control-height-compact` | 2.25rem | pointer-only secondary actions |
+| `--control-height` | 2.25rem, 2.75rem for a finger | buttons, inputs, selects |
+| `--control-height-compact` | 2rem, 2.75rem for a finger | icon buttons in a row, breadcrumbs |
 
-**A compact control must grow to `--control-height` at `max-width: 40rem`.**
-44px is the floor for a touch target, and pointer type is not reliably
-reported by browsers — key off width, not `pointer: coarse`.
+**The tokens grow by themselves** at phone width or with a coarse pointer
+(`globals.css`), so a control that uses them is 44px wherever a finger is.
+Never write a control height as a literal, and never raise one per component.
 
 ## Layout rules
 
@@ -152,15 +158,35 @@ Use these rather than inventing a variant on the page.
   `overflow-wrap: anywhere`.
 - **Row actions are quiet buttons, not blue text links.** A link that
   does something (Download, Show in Files) takes
-  `buttonStyles.button + buttonStyles.quiet` and an icon. Blue underlined
+  `buttonStyles.button + buttonStyles.quiet` and an icon. In a file row
+  Download, Share and the menu are icons alone, with a hidden name that
+  says what and to which ("Download notes.txt"); the rest is in the menu,
+  in words.
+- **The name opens the thing.** A folder in place, a file in the viewer
+  (`components/viewer/viewer.tsx`), the same one from Files, Photos,
+  albums, Search and Home. Blue underlined
   text is for links inside a sentence.
 - **Choosing a view is a segmented control** —
   `components/ui/segmented.module.css` (`.group`, `button.option`). The
-  selected option uses `--surface-selected`, the same fill as the current
-  page in the navigation; a filled primary button would read as an action.
-  Photos' views and Search/Ask both use it.
-- **Panels only for unrelated subjects side by side** (the More page).
-  Inside a panel, everything is rows and text.
+  selected option is raised out of the track (`--surface` with
+  `--shadow-panel`); a filled primary button would read as an action.
+  Photos' views, Search/Ask and list/grid all use it.
+- **Every page starts with `PageHeader`**: title, at most one sentence,
+  and the page's actions on the right. One primary button per page.
+- **Settings, Shared links and other subjects are `Panel`s**
+  (`components/settings/panel.tsx`): title, one sentence, then rows and
+  controls. Never a panel inside a panel.
+- **Never `window.prompt`, `confirm` or `alert`.** `askFor` for a short
+  text, `confirmThat` for a question (`components/ui/ask.tsx`), `Dialog`
+  for anything larger. They are Radix underneath, which is where the focus
+  trap and Escape come from; do not write another.
+- **Undo beats "are you sure?"** Something that can be taken back happens
+  at once and says so in a `toast` with Undo. Ask first only for what
+  cannot be: deleting forever, removing a person, cutting off a device.
+- **What happened is a toast; what went wrong stays on the page** as an
+  `ErrorState` beside the thing, with a way to try again.
+- **A thing looks the same everywhere.** `ItemPicture` draws a file or
+  folder in Files, Search, Home and Trash.
 - **Home is the person's content, not a dashboard.** No greeting
   ("Welcome back, …") and no cards that repeat the navigation. The title
   is the library's name, one plain sentence says what is there, then
@@ -176,11 +202,13 @@ Use these rather than inventing a variant on the page.
 
 Icons are labels' companions, never their replacement.
 
-- **One family, one weight.** Inline SVG, `1.5` stroke, `currentColor`,
-  24×24 viewBox, sized to `1em` so they scale with their text.
+- **One family, one weight.** Lucide, through `components/ui/icon.tsx`,
+  which gives each a name for what it means here. Never import Lucide in a
+  screen. `1.75` stroke, `currentColor`, sized to the text beside it.
 - **Never icon-only for a destructive or ambiguous action.** "Delete" keeps
   its word. An icon may carry an action alone only when it is universally
-  understood *and* it has an accessible name (the star on a photo tile).
+  understood *and* it has an accessible name and a `title` (the star on a
+  photo tile, Download and Share in a file row, Close).
 - Decorative icons take `aria-hidden="true"`; the adjacent text is the name.
 - Icons sit at `--space-1` from their label, vertically centred.
 - No emoji as interface iconography. Emoji render differently on every

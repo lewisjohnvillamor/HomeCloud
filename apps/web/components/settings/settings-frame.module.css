@@ -1,0 +1,64 @@
+.list {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.link {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-block-size: var(--control-height);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.link:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.link[aria-current="page"] {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.section {
+  min-inline-size: 0;
+}
+
+/* Beside the page where there is room, along its top where there is not. */
+@media (min-width: 64rem) {
+  .frame {
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr);
+    gap: var(--space-7);
+  }
+
+  .list {
+    position: sticky;
+    inset-block-start: 5.5rem;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 63.999rem) {
+  .nav {
+    margin-block-end: var(--space-5);
+    margin-inline: calc(-1 * var(--space-5));
+    padding-inline: var(--space-5);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}

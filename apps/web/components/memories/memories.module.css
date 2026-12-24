@@ -1,11 +1,11 @@
 .memory {
-  margin-block-end: var(--space-6);
+  margin-block-end: var(--space-7);
 }
 
 .header {
   display: flex;
   gap: var(--space-4);
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   margin-block-end: var(--space-3);
 }
@@ -16,8 +16,8 @@
   gap: var(--space-3);
   align-items: baseline;
   margin: 0;
-  font-size: var(--text-lg);
-  letter-spacing: -0.01em;
+  font-size: var(--text-body);
+  font-weight: 600;
 }
 
 .subtitle {
@@ -26,43 +26,33 @@
   font-weight: 400;
 }
 
-/* A strip that scrolls sideways inside itself. The page never does. */
-.strip {
-  display: flex;
+/* The first picture large and two rows beside it. The number of columns
+   is set per width, and what would start a third row is not drawn, so
+   the wall always ends in a straight edge and nothing hidden can be
+   tabbed to. */
+.wall {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--space-2);
   margin: 0;
-  padding: 0 0 var(--space-2);
-  overflow-x: auto;
+  padding: 0;
   list-style: none;
-  scroll-snap-type: x proximity;
 }
 
-.tile {
-  display: block;
-  inline-size: 7rem;
-  aspect-ratio: 1;
-  overflow: hidden;
-  border-radius: var(--radius-lg);
-  background: var(--surface-hover);
-  scroll-snap-align: start;
+.wall > :first-child {
+  grid-area: span 2 / span 2;
 }
 
-.tile:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.image {
-  inline-size: 100%;
+.wall > :first-child > a {
   block-size: 100%;
-  object-fit: cover;
 }
 
-.hidden {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+@media (max-width: 40rem) {
+  .wall {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .wall > :nth-child(n + 6) {
+    display: none;
+  }
 }

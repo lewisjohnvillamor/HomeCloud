@@ -1,8 +1,11 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { confirmThat } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PendingState } from "@/components/ui/states";
+import { toast } from "@/components/ui/toast";
+import { Hidden } from "@/components/ui/visually-hidden";
 import {
   fetchPasskeys,
   finishPasskeyRegistration,
@@ -14,7 +17,7 @@ import type { RegisteredPasskey } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { createPasskey, isPasskeySupported } from "@/lib/webauthn";
 import { formatDate } from "@/lib/format";
-import styles from "@/components/people/people-section.module.css";
+import styles from "@/components/ui/rows.module.css";
 
 /**
  * Passkeys for the signed-in account.
@@ -24,7 +27,6 @@ import styles from "@/components/people/people-section.module.css";
  */
 export function PasskeySection() {
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [problem, setProblem] = useState<ApiProblem | null>(null);
 
   const load = useCallback((signal: AbortSignal) => fetchPasskeys({ signal }), []);
@@ -33,7 +35,6 @@ export function PasskeySection() {
   async function onAdd() {
     setBusy(true);
     setProblem(null);
-    setNotice(null);
 
     const challenge = await startPasskeyRegistration();
     if (!challenge.ok) {
@@ -52,7 +53,7 @@ export function PasskeySection() {
       );
 
       if (registered.ok) {
-        setNotice(`Passkey “${nickname}” added.`);
+        toast(`Passkey “${nickname}” added.`);
         await reload();
       } else {
         setProblem(registered.problem);
@@ -60,16 +61,18 @@ export function PasskeySection() {
     } catch {
       // The person cancelled the browser prompt, or the authenticator
       // refused. Neither is a server error worth alarming them about.
-      setNotice("No passkey was added.");
+      toast("No passkey was added.");
     }
 
     setBusy(false);
   }
 
   async function onRemove(passkey: RegisteredPasskey) {
-    const confirmed = window.confirm(
-      `Remove “${passkey.nickname}”? You can still sign in with your password.`,
-    );
+    const confirmed = await confirmThat({
+      title: `Remove “${passkey.nickname}”?`,
+      detail: "You can still sign in with your password.",
+      action: "Remove",
+    });
     if (!confirmed) {
       return;
     }
@@ -78,7 +81,7 @@ export function PasskeySection() {
     const result = await removePasskey(passkey.id);
 
     if (result.ok) {
-      setNotice(`Passkey “${passkey.nickname}” removed.`);
+      toast(`Passkey “${passkey.nickname}” removed.`);
       await reload();
     } else {
       setProblem(result.problem);
@@ -118,24 +121,21 @@ export function PasskeySection() {
         <ul className={styles.list}>
           {passkeys.map((passkey) => (
             <li key={passkey.id} className={styles.row}>
-              <span>
+              <span className={styles.words}>
                 <span className={styles.name}>{passkey.nickname}</span>
                 <span className={styles.meta}>
-                  {" "}
-                  added {formatDate(passkey.createdAt)}
+                  Added {formatDate(passkey.createdAt)}
                   {passkey.lastUsedAt ? ` · last used ${formatDate(passkey.lastUsedAt)}` : ""}
                 </span>
               </span>
               <Button variant="quiet" onClick={() => void onRemove(passkey)} disabled={busy}>
-                Remove<span className={styles.hidden}> {passkey.nickname}</span>
+                Remove<Hidden> {passkey.nickname}</Hidden>
               </Button>
             </li>
           ))}
         </ul>
       ) : (
-        <p className={styles.meta}>
-          No passkeys yet. A passkey signs you in with your device instead of a password.
-        </p>
+        <p className={styles.none}>No passkeys yet.</p>
       )}
 
       <div className={styles.actions}>
@@ -144,11 +144,6 @@ export function PasskeySection() {
         </Button>
       </div>
 
-      {notice ? (
-        <p className={styles.meta} role="status">
-          {notice}
-        </p>
-      ) : null}
       {problem ? <ErrorState title="That did not work" description={problem.detail} /> : null}
     </>
   );

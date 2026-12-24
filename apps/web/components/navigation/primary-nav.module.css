@@ -1,31 +1,22 @@
-.nav {
-  background: var(--surface);
-  border-color: var(--border);
-}
-
 .list {
   display: flex;
-  gap: var(--space-1);
   margin: 0;
-  padding: var(--space-3);
+  padding: 0;
   list-style: none;
-}
-
-.item {
-  flex: 1 1 auto;
 }
 
 .link {
   display: flex;
   align-items: center;
-  justify-content: center;
-  /* 44px minimum target on touch, per the UI invariants. */
   min-block-size: var(--control-height);
-  padding: 0 var(--space-4);
   border-radius: var(--radius-md);
   color: var(--text-muted);
   font-weight: 500;
   text-decoration: none;
+}
+
+.link svg {
+  flex: none;
 }
 
 .link:hover {
@@ -34,8 +25,7 @@
 }
 
 .link[data-current="true"] {
-  background: var(--surface-selected);
-  color: var(--text);
+  color: var(--focus);
 }
 
 .link:focus-visible {
@@ -43,9 +33,17 @@
   outline-offset: 2px;
 }
 
-/* Mobile: a bottom bar that does not cover the focused element, because
+.brand > svg {
+  flex: none;
+}
+
+/* Phones: a bottom bar that does not cover the focused element, because
    `main` reserves space for it. */
 @media (max-width: 47.999rem) {
+  .brand {
+    display: none;
+  }
+
   .nav {
     position: fixed;
     inset-block-end: 0;
@@ -55,59 +53,115 @@
        below dialogs (20). */
     z-index: 15;
     border-block-start: 1px solid var(--border);
+    background: var(--surface);
     padding-block-end: env(safe-area-inset-bottom, 0);
   }
 
-}
-
-/* Desktop: a sidebar. */
-@media (min-width: 48rem) {
-  .nav {
-    position: sticky;
-    inset-block-start: 0;
-    block-size: 100dvh;
-    /* Fixed, not a flex basis the page can squeeze: a wide photo grid
-       or file table used to shrink the sidebar, so it changed width
-       from page to page. */
-    flex: 0 0 14rem;
-    inline-size: 14rem;
-    border-inline-end: 1px solid var(--border);
-  }
-
   .list {
-    flex-direction: column;
-    gap: 1px;
+    padding: var(--space-2) var(--space-1);
   }
 
-  .link {
-    justify-content: flex-start;
+  .item {
+    flex: 1 1 0;
+    min-inline-size: 0;
   }
-}
 
-/* The narrowest phones still in use are 320 CSS pixels. Five items at
-   the roomier padding overflow that by a few pixels, which is enough to
-   push the last one off the screen. */
-@media (max-width: 22.5rem) {
-  .link {
-    padding: 0 var(--space-2);
-    font-size: var(--text-sm);
+  .item[data-shown="sidebar"] {
+    display: none;
   }
-}
 
-/* An icon sits with its label: alongside it in the sidebar, above it on
-   the bottom bar where the target is square and the space is vertical. */
-.link {
-  gap: var(--space-3);
-}
-
-@media (max-width: 47.999rem) {
   .link {
     flex-direction: column;
     gap: 1px;
+    justify-content: center;
     font-size: var(--text-xs);
   }
 
   .link svg {
-    font-size: var(--text-xl);
+    font-size: var(--text-lg);
+  }
+}
+
+/* Wider: a sidebar that stays put while the page scrolls. */
+@media (min-width: 48rem) {
+  .frame {
+    position: sticky;
+    inset-block-start: 0;
+    display: flex;
+    flex-direction: column;
+    /* Fixed, not a flex basis the page can squeeze: a wide photo grid or
+       file table used to shrink the sidebar, so it changed width from
+       page to page. */
+    flex: 0 0 14.5rem;
+    block-size: 100dvh;
+    inline-size: 14.5rem;
+    border-inline-end: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .brand {
+    display: flex;
+    gap: var(--space-3);
+    align-items: center;
+    /* As tall as the search bar beside it, so the two line up. */
+    min-block-size: 4rem;
+    padding: 0 var(--space-5);
+  }
+
+  .brandWords {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    line-height: 1.3;
+  }
+
+  .brandName {
+    font-size: var(--text-body);
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+
+  .brandLibrary {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nav {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+  }
+
+  .list {
+    flex-direction: column;
+    gap: 2px;
+    min-block-size: 100%;
+    padding: var(--space-3);
+  }
+
+  .item[data-shown="bar"] {
+    display: none;
+  }
+
+  .item[data-group="library"] {
+    margin-block-start: var(--space-3);
+    padding-block-start: var(--space-3);
+    border-block-start: 1px solid var(--border);
+  }
+
+  .item[data-group="end"] {
+    margin-block-start: auto;
+  }
+
+  .link {
+    gap: var(--space-4);
+    padding: 0 var(--space-4);
+  }
+
+  .link[data-current="true"] {
+    background: var(--surface-selected);
   }
 }

@@ -1,84 +1,171 @@
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  align-items: center;
-  margin-block-end: var(--space-5);
-}
-
-.spacer {
-  flex: 1 1 auto;
-}
-
 .breadcrumb {
-  margin-block-end: var(--space-4);
+  margin-block: calc(-1 * var(--space-2)) var(--space-1);
 }
 
 .breadcrumbList {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1);
   align-items: center;
   margin: 0;
   padding: 0;
-  list-style: none;
   color: var(--text-muted);
+  list-style: none;
 }
 
-.breadcrumbSeparator {
-  color: var(--text-muted);
+.breadcrumbList li {
+  display: flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-inline-size: 0;
+}
+
+.breadcrumbList svg {
+  flex: none;
+  margin-inline-start: var(--space-1);
 }
 
 .crumbButton {
-  border: none;
+  min-block-size: var(--control-height-compact);
+  min-inline-size: var(--control-height-compact);
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
   background: none;
-  padding: var(--space-1);
   color: inherit;
   font: inherit;
-  text-decoration: underline;
+  overflow-wrap: anywhere;
+  text-align: start;
   cursor: pointer;
 }
 
-.crumbButton:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+.breadcrumbList li:first-child .crumbButton {
+  margin-inline-start: calc(-1 * var(--space-1));
+}
+
+.crumbButton:hover {
+  background: var(--surface-hover);
+  color: var(--text);
 }
 
 .current {
+  padding: 0 var(--space-1);
   color: var(--text);
-  font-weight: 600;
+  font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
-/* Safety net: a very narrow screen scrolls the table rather than
-   clipping the row actions off the edge of the page. */
-.tableWrap {
-  overflow-x: auto;
+/* What is here, or what is ticked and what to do with it. One bar in one
+   place, so ticking something never moves the list. */
+.bar {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  min-block-size: calc(var(--control-height) + var(--space-2));
+  margin-block-end: var(--space-3);
+}
+
+.bar[data-selecting="true"] {
+  border-radius: var(--radius-md);
+  background: var(--surface-selected);
+}
+
+.selection {
+  display: flex;
+  align-items: center;
+  padding-inline-start: var(--space-1);
+}
+
+.count {
+  margin: 0;
+  color: var(--text-muted);
 }
 
 .table {
   inline-size: 100%;
-  border-collapse: collapse;
-}
-
-.table caption {
-  text-align: start;
-  padding-block-end: var(--space-3);
-  color: var(--text-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  border-spacing: 0;
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
 }
 
 .table th {
-  text-align: start;
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border-block-end: 1px solid var(--border);
   color: var(--text-muted);
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   font-weight: 500;
+  text-align: start;
+  white-space: nowrap;
 }
 
 .table td {
   padding: var(--space-2) var(--space-3);
   border-block-end: 1px solid var(--border);
-  vertical-align: middle;
+}
+
+.table tbody tr:last-child td {
+  border-block-end: 0;
+}
+
+.table tbody tr:hover td {
+  background: color-mix(in srgb, var(--surface-hover) 55%, transparent);
+}
+
+.table tbody tr[data-ticked="true"] td {
+  background: var(--surface-selected);
+}
+
+.table tbody tr:last-child td:first-child {
+  border-end-start-radius: var(--radius-lg);
+}
+
+.table tbody tr:last-child td:last-child {
+  border-end-end-radius: var(--radius-lg);
+}
+
+.sort {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-block-size: var(--control-height-compact);
+  margin-inline-start: calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sort:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.table td.tickCell,
+.table th.tickCell {
+  inline-size: 1%;
+  padding-inline: var(--space-4) var(--space-1);
+}
+
+/* The box is drawn small and takes presses all around it. */
+.tick {
+  position: relative;
+  display: block;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin: 0;
+  accent-color: var(--focus);
+  cursor: pointer;
+}
+
+.tick::after {
+  content: "";
+  position: absolute;
+  inset: -0.8rem;
 }
 
 .nameCell {
@@ -92,19 +179,18 @@
 
 .name {
   display: flex;
+  gap: var(--space-4);
   align-items: center;
-  gap: var(--space-3);
+  inline-size: 100%;
   min-inline-size: 0;
-  max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-block-size: var(--control-height-compact);
-  border: none;
-  background: none;
+  min-block-size: 2.5rem;
   padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
   color: inherit;
   font: inherit;
+  font-weight: 500;
   text-align: start;
   cursor: pointer;
 }
@@ -113,58 +199,132 @@
    container, and `text-overflow` does nothing on one, so a clipped name
    was losing its last characters silently — "receipt (2).txt" read back
    as "receipt (2).tx", which is a different file name. */
+.nameWords {
+  display: grid;
+  min-inline-size: 0;
+}
+
 .nameLabel {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.name:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+.name:hover .nameLabel {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 
-.kindIcon {
-  flex: none;
-  inline-size: 1.25rem;
-  text-align: center;
-}
-
-/* A picture is easier to recognise than its file name; the alt text is
-   empty because the name is right beside it. */
-.preview {
-  flex: none;
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
-  border-radius: var(--radius-sm);
-  object-fit: cover;
-  background: var(--surface-hover);
+/* Size and date, under the name where there is no room for columns. */
+.under {
+  display: none;
 }
 
 .numeric {
-  white-space: nowrap;
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.table td.numeric {
+  padding-inline-end: var(--space-6);
 }
 
 .rowActions {
   display: flex;
-  gap: var(--space-1);
   justify-content: flex-end;
-  align-items: center;
 }
 
-/* Download, Share and More: short enough for one line at any width, so
-   the actions column sizes to its content and the name takes the rest.
-   Six inline verbs used to wrap here — on a phone into a block taller
-   than the screen for every file. */
+.rowActions .tool {
+  inline-size: var(--control-height-compact);
+  padding: 0;
+  color: var(--text-muted);
+}
+
+.rowActions .tool:hover {
+  color: var(--text);
+}
+
 .table td:last-child,
 .table th:last-child {
   inline-size: 1%;
   white-space: nowrap;
 }
 
-/* Narrow screens: size and date are secondary to the name, Share moves
-   into More, and a long name wraps rather than being cut. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  position: relative;
+  min-inline-size: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+}
+
+.card:hover {
+  background: var(--surface-hover);
+}
+
+.card[data-ticked="true"] {
+  border-color: var(--focus);
+  background: var(--surface-selected);
+}
+
+.card .name {
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: stretch;
+}
+
+.card .nameLabel {
+  padding-inline: var(--space-1) var(--control-height-compact);
+}
+
+.cardTools {
+  display: contents;
+}
+
+.cardTools > button {
+  position: absolute;
+  inset-block-end: var(--space-1);
+  inset-inline-end: var(--space-1);
+}
+
+.cardTools > .tick {
+  position: absolute;
+  inset-block-start: var(--space-5);
+  inset-inline-start: var(--space-5);
+}
+
+@media (hover: hover) {
+  .cardTools > .tick:not(:checked, :focus-visible) {
+    opacity: 0;
+  }
+
+  .card:hover .cardTools > .tick {
+    opacity: 1;
+  }
+}
+
+.sort:focus-visible,
+.crumbButton:focus-visible,
+.name:focus-visible,
+.tick:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Narrow screens: size and date go under the name, Share moves into
+   More, and a long name wraps rather than being cut. */
 @media (max-width: 40rem) {
   /* `.rowActions` raises these above the shared button rule. With equal
      weight the winner was whichever stylesheet loaded last, which the
@@ -175,98 +335,83 @@
     display: none;
   }
 
-  .table td {
-    padding: var(--space-2) var(--space-1);
+  /* Edge to edge: the panel's own border and padding cost the name two
+     words on a phone. */
+  .table {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
   }
 
-  .rowActions > :is(a, button) {
-    padding-inline: var(--space-3);
-    font-size: var(--text-sm);
+  .table td,
+  .table th {
+    padding-inline: var(--space-1);
   }
 
-  .name {
-    white-space: normal;
-    /* A finger target, like every other control on a phone. */
-    min-block-size: var(--control-height);
+  .table td.tickCell,
+  .table th.tickCell {
+    padding-inline: var(--space-1) var(--space-3);
   }
 
   .nameLabel {
-    overflow: visible;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.3;
     white-space: normal;
     overflow-wrap: anywhere;
   }
 
-  .crumbButton {
+  .nameCell .name {
     min-block-size: var(--control-height);
   }
-}
 
-/* The narrowest phones: Download keeps its arrow and loses its word, as
-   More does, so a file name has room to read as one word. Its spoken
-   name is unchanged ("Download IMG_101.jpg"). */
-@media (max-width: 22.5rem) {
-  .downloadLink {
-    justify-content: center;
-    min-inline-size: var(--control-height);
-    padding-inline: 0;
-    font-size: var(--text-body);
+  .under {
+    display: block;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    font-weight: 400;
   }
 
-  .actionLabel {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+  /* What to do with the ticked things needs the whole row. */
+  .bar[data-selecting="true"] > :last-child {
+    display: none;
+  }
+
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
   }
 }
 
-.status {
-  margin-block: var(--space-4);
-  color: var(--text-muted);
-}
-
-.visuallyHidden {
+.fileInput {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
-  margin: -1px;
-  padding: 0;
   overflow: hidden;
   clip-path: inset(50%);
-  white-space: nowrap;
 }
 
-.downloadLink {
-  display: inline-flex;
+.dropping {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  display: grid;
+  place-items: center;
+  border: 3px solid var(--focus);
+  background: color-mix(in srgb, var(--background) 80%, transparent);
+  pointer-events: none;
+}
+
+.dropping p {
+  display: flex;
+  gap: var(--space-3);
   align-items: center;
-  /* The same shape as the quiet buttons beside it, icon gap included:
-     without one the arrow sat against the word. */
-  gap: var(--space-2);
-  min-block-size: var(--control-height-compact);
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-md);
-  color: var(--text);
-  font-weight: 400;
-  text-decoration: none;
-}
-
-/* Same reasoning as the quiet button: on a phone this needs a real
-   target, not a pointer-sized one. */
-@media (max-width: 40rem) {
-  .downloadLink {
-    min-block-size: var(--control-height);
-  }
-}
-
-.downloadLink:hover {
-  background: var(--surface-hover);
-  text-decoration: underline;
-}
-
-.downloadLink:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-lg);
+  background: var(--focus);
+  color: var(--on-focus);
+  font-size: var(--text-lg);
+  font-weight: 600;
 }

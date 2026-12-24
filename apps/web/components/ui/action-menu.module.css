@@ -6,7 +6,7 @@
   margin: 0;
   min-inline-size: 11rem;
   padding: var(--space-1);
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--radius-md);
   background: var(--surface);
   color: var(--text);
@@ -55,45 +55,20 @@
 }
 
 @media (max-width: 40rem) {
-  .item {
-    min-block-size: var(--control-height);
-  }
-
   .item[data-narrow-only="true"] {
     display: flex;
   }
 }
 
-.visuallyHidden {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  margin: -1px;
+/* Three dots, and the same square as the icons beside it. */
+button.trigger {
+  inline-size: var(--control-height-compact);
   padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+  color: var(--text-muted);
 }
 
-/* On the narrowest phones the word goes and the three dots stay: the
-   file name beside it was breaking mid-word for want of forty pixels.
-   The name is still read out in full ("More actions for …"). */
-@media (max-width: 22.5rem) {
-  /* Square, and still a full finger target once it is only an icon. */
-  /* `button.` so this outranks the shared quiet-button rule however the
-     production build orders the stylesheets. */
-  button.trigger {
-    min-inline-size: var(--control-height);
-    font-size: var(--text-body);
-  }
-
-  .triggerLabel {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    margin: -1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+button.trigger:hover,
+button.trigger[aria-expanded="true"] {
+  background: var(--surface-hover);
+  color: var(--text);
 }

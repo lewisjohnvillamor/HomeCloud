@@ -1,0 +1,101 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: var(--backdrop);
+}
+
+.panel {
+  position: fixed;
+  z-index: 21;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  inline-size: min(100% - 2rem, 30rem);
+  max-block-size: min(90dvh, 44rem);
+  overflow-y: auto;
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-overlay);
+  transform: translate(-50%, -50%);
+}
+
+.panel:focus {
+  outline: none;
+}
+
+.header {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-block-end: var(--space-4);
+}
+
+.title {
+  margin: 0;
+  padding-block: var(--space-1);
+  font-size: var(--text-lg);
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* Lined up with the panel's edge rather than its own padding. */
+button.close {
+  flex: none;
+  inline-size: var(--control-height-compact);
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-3)) 0 0;
+  padding: 0;
+  color: var(--text-muted);
+  font-size: var(--text-body);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .overlay {
+    animation: fade 150ms ease;
+  }
+
+  .panel {
+    animation: rise 150ms ease;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 0.5rem));
+  }
+}
+
+/* On a phone a dialog comes from the bottom edge, where the thumb is. */
+@media (max-width: 40rem) {
+  .panel {
+    inset-block: auto 0;
+    inset-inline: 0;
+    inline-size: 100%;
+    max-block-size: 92dvh;
+    padding: var(--space-5);
+    padding-block-end: calc(var(--space-5) + env(safe-area-inset-bottom, 0px));
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    transform: none;
+  }
+
+  button.close {
+    margin-inline-end: calc(-1 * var(--space-4));
+  }
+
+  @keyframes rise {
+    from {
+      transform: translateY(2rem);
+      opacity: 0;
+    }
+  }
+}

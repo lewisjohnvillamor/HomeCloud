@@ -4,10 +4,11 @@ import { useCallback, useState } from "react";
 import { useCanChange } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PendingState } from "@/components/ui/states";
+import { Hidden } from "@/components/ui/visually-hidden";
 import { fetchHiddenMemories, unhideMemory } from "@/lib/api/endpoints";
 import type { ApiProblem } from "@/lib/api/problem";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
-import styles from "@/components/people/people-section.module.css";
+import styles from "@/components/ui/rows.module.css";
 
 /**
  * Memories that were dismissed, and the way back.
@@ -64,7 +65,7 @@ export function HiddenMemoriesSection({ library }: { library: string }) {
             <span className={styles.name}>{describe(key)}</span>
             {canChange ? (
               <Button variant="quiet" disabled={busy} onClick={() => void onRestore(key)}>
-                Show again<span className={styles.hidden}> {describe(key)}</span>
+                Show again<Hidden> {describe(key)}</Hidden>
               </Button>
             ) : null}
           </li>

@@ -314,7 +314,7 @@ recovery is a code rather than a reset link:
 - a fresh code is issued in the same response. An account with no way back in
   is the state this feature exists to prevent.
 
-Replacing a code is one action from **More**, which is what someone does when
+Replacing a code is one action from **Settings, Account**, which is what someone does when
 the paper copy has been seen by somebody else.
 
 ## 20. Video Poster Frames
