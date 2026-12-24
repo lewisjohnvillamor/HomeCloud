@@ -492,6 +492,38 @@ export function snippetSegments(snippet: string): { text: string; matched: boole
   return segments.filter((segment) => segment.text.length > 0);
 }
 
+/** Something other than a browser that can open the library. */
+export type ConnectedDevice = {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  /** Present only in the answer that creates it. */
+  password: string | null;
+};
+
+export function parseDevice(value: unknown): ConnectedDevice | undefined {
+  const raw = record(value);
+  if (!raw || typeof raw.id !== "string" || typeof raw.name !== "string") {
+    return undefined;
+  }
+  return {
+    id: raw.id,
+    name: raw.name,
+    createdAt: text(raw.created_at) ?? "",
+    lastUsedAt: text(raw.last_used_at),
+    password: text(raw.password),
+  };
+}
+
+export function parseDevices(value: unknown): ConnectedDevice[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const devices = value.map(parseDevice);
+  return devices.every((device) => device !== undefined) ? devices : undefined;
+}
+
 export type RegisteredPasskey = {
   id: string;
   nickname: string;

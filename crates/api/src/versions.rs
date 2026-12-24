@@ -20,6 +20,7 @@ use axum::Json;
 use futures::StreamExt;
 use homecloud_catalog::repository;
 use homecloud_domain::identity::{ItemId, UserId};
+use homecloud_storage::MutableStorage;
 use serde::Serialize;
 use time::OffsetDateTime;
 
@@ -74,6 +75,20 @@ pub async fn replace(
 ) -> Result<Json<ItemView>, ApiError> {
     let item = readable(&state, user, &item).await?;
 
+    let refreshed = replace_contents(&state, user, &item, body, MAX_UPLOAD_BYTES).await?;
+
+    Ok(Json(ItemView::from(&refreshed)))
+}
+
+/// Streams a body over an existing file, keeping what it held as a
+/// version. The caller has established that `user` may change it.
+pub(crate) async fn replace_contents(
+    state: &AppState,
+    user: UserId,
+    item: &homecloud_catalog::Item,
+    body: Body,
+    limit: u64,
+) -> Result<homecloud_catalog::Item, ApiError> {
     if item.is_folder() {
         return Err(ApiError::bad_request(
             "A folder has no contents to replace.",
@@ -85,14 +100,11 @@ pub async fn replace(
         ));
     }
 
-    let storage = storage_for(&state, item.library).await?;
+    let storage = storage_for(state, item.library).await?;
 
     // The new contents are staged first: if the upload fails there must
     // still be a file where the old one was.
-    let mut staged = storage
-        .begin_upload(MAX_UPLOAD_BYTES)
-        .await
-        .map_err(storage_error)?;
+    let mut staged = storage.begin_upload(limit).await.map_err(storage_error)?;
 
     let mut stream = body.into_data_stream();
     while let Some(chunk) = stream.next().await {
@@ -126,14 +138,67 @@ pub async fn replace(
         return Err(storage_error(error));
     }
 
-    record(&state, item.id, &item, &kept, user).await?;
-    prune(&state, item.id, &storage).await;
-
-    let refreshed = refresh(&state, &item).await?;
+    keep(state, item, &kept, user, &storage).await?;
+    let refreshed = refresh(state, item).await?;
 
     tracing::info!("a file's contents were replaced");
 
-    Ok(Json(ItemView::from(&refreshed)))
+    Ok(refreshed)
+}
+
+/// Puts one file's contents in place of another's, for a program that
+/// saves by writing a new file and moving it over the old.
+///
+/// `target` stays the same item, with its links and albums, and gains a
+/// version; `source` is gone, having become the contents of `target`.
+pub(crate) async fn replace_by_moving(
+    state: &AppState,
+    user: UserId,
+    target: &homecloud_catalog::Item,
+    source: &homecloud_catalog::Item,
+) -> Result<(), ApiError> {
+    let storage = storage_for(state, target.library).await?;
+    let kept = storage
+        .keep_version(&target.path)
+        .await
+        .map_err(storage_error)?;
+
+    if let Err(error) = storage.move_entry(&source.path, &target.path).await {
+        let _ = storage.restore_version(&kept, &target.path).await;
+        return Err(storage_error(error));
+    }
+
+    sqlx::query("DELETE FROM items WHERE id = $1 AND library_id = $2")
+        .bind(source.id.as_uuid())
+        .bind(source.library.as_uuid())
+        .execute(state.db())
+        .await
+        .map_err(|error| {
+            tracing::warn!(error = %error, "could not close a file that was moved over another");
+            ApiError::dependency_unavailable("database")
+        })?;
+    keep(state, target, &kept, user, &storage).await?;
+    refresh(state, target).await.map(|_| ())
+}
+
+/// Records what a file held before, unless it held nothing. macOS begins
+/// every copy with an empty file, and an empty version is only clutter.
+async fn keep(
+    state: &AppState,
+    item: &homecloud_catalog::Item,
+    kept: &str,
+    user: UserId,
+    storage: &homecloud_storage::FilesystemStorage,
+) -> Result<(), ApiError> {
+    // The bytes themselves are asked, not the catalog, which may not know
+    // yet that something outside HomeCloud filled the file.
+    if matches!(storage.open_version(kept).await, Ok((_, 0))) {
+        storage.discard_version(kept).await;
+        return Ok(());
+    }
+    record(state, item.id, item, kept, user).await?;
+    prune(state, item.id, storage).await;
+    Ok(())
 }
 
 /// `GET /api/v1/items/{item}/versions`

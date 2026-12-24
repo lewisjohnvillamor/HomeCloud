@@ -30,6 +30,7 @@ homecloud-ai = { path = "crates/ai" }
 anyhow = "1"
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
 base64 = "0.23"
+roxmltree = "0.21"
 blake3 = "1"
 mime_guess = "2"
 percent-encoding = "2.3"
@@ -67,7 +68,7 @@ webauthn-rs = { version = "0.5", features = ["danger-allow-state-serialisation"]
 url = "2"
 # Only for the optional remote question reader (ADR 0008). No bundled crypto
 # backend: it shares ring with the database driver.
-reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "http2"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "http2", "stream"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 # ONNX Runtime, loaded from a shared library at runtime rather than linked:
 # a deployment without it builds, starts, and reports the capability absent.

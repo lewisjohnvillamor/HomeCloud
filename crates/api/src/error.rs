@@ -19,6 +19,8 @@ pub enum ErrorCode {
     PasswordRequired,
     Forbidden,
     Conflict,
+    /// Another program holds a WebDAV lock on it.
+    Locked,
     TooManyRequests,
     NotFound,
     PayloadTooLarge,
@@ -34,6 +36,7 @@ impl ErrorCode {
             ErrorCode::PasswordRequired => StatusCode::UNAUTHORIZED,
             ErrorCode::Forbidden => StatusCode::FORBIDDEN,
             ErrorCode::Conflict => StatusCode::CONFLICT,
+            ErrorCode::Locked => StatusCode::LOCKED,
             ErrorCode::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::NotFound => StatusCode::NOT_FOUND,
             ErrorCode::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
@@ -93,6 +96,10 @@ impl ApiError {
 
     pub fn conflict(detail: impl Into<String>) -> Self {
         Self::new(ErrorCode::Conflict, detail)
+    }
+
+    pub fn locked(detail: impl Into<String>) -> Self {
+        Self::new(ErrorCode::Locked, detail)
     }
 
     pub fn too_many_requests(retry_after: std::time::Duration) -> Self {

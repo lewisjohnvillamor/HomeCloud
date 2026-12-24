@@ -13,13 +13,6 @@ services:
   web:
     image: ghcr.io/lewisjohnvillamor/homecloud-web:${HOMECLOUD_VERSION:-latest}
     restart: unless-stopped
-    ports:
-      # The only port published. Put HTTPS in front of it (Caddy,
-      # Tailscale, a reverse proxy) before exposing it beyond your network.
-      - "${HOMECLOUD_PORT:-3000}:3000"
-    depends_on:
-      api:
-        condition: service_healthy
 
   api:
     image: ghcr.io/lewisjohnvillamor/homecloud-api:${HOMECLOUD_VERSION:-latest}
@@ -27,7 +20,13 @@ services:
     # As the person who owns the library folder, so files HomeCloud
     # writes there (uploads, thumbnails, trash) are theirs.
     user: "${HOMECLOUD_UID:-1000}:${HOMECLOUD_GID:-1000}"
+    ports:
+      # The only port published. Put HTTPS in front of it (Caddy,
+      # Tailscale, a reverse proxy) before exposing it beyond your network.
+      - "${HOMECLOUD_PORT:-3000}:8080"
     environment:
+      # The pages. Files and network drives are served from here directly.
+      HOMECLOUD_WEB_ORIGIN: http://web:3000
       HOMECLOUD_DATABASE_URL: postgres://homecloud:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/homecloud
       HOMECLOUD_PUBLIC_ORIGIN: ${HOMECLOUD_PUBLIC_ORIGIN:?set HOMECLOUD_PUBLIC_ORIGIN in .env, e.g. http://192.168.1.10:3000}
       HOMECLOUD_TRUSTED_ORIGINS: ${HOMECLOUD_TRUSTED_ORIGINS:-}
@@ -46,6 +45,8 @@ services:
       - ${HOMECLOUD_MODELS:-./models}:/models:ro
     depends_on:
       postgres:
+        condition: service_healthy
+      web:
         condition: service_healthy
 
   postgres:

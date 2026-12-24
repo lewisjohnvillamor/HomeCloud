@@ -27,6 +27,8 @@ import {
   parsePublicShare,
   parseChallenge,
   parseMemories,
+  parseDevice,
+  parseDevices,
   parsePasskeys,
   parseScanStatus,
   parseSearchResults,
@@ -62,6 +64,7 @@ import {
   type Member,
   type Challenge,
   type MemoryGroup,
+  type ConnectedDevice,
   type RegisteredPasskey,
   type ScanStatus,
   type SearchResult,
@@ -448,6 +451,24 @@ export function acceptInvitation(
 }
 
 // --- Passkeys ---
+
+export function fetchDevices(options?: RequestOptions): Promise<ApiResult<ConnectedDevice[]>> {
+  return getJson("/api/v1/auth/devices", parseDevices, options);
+}
+
+export function connectDevice(
+  name: string,
+  options?: RequestOptions,
+): Promise<ApiResult<ConnectedDevice>> {
+  return postJson("/api/v1/auth/devices", { name }, parseDevice, options);
+}
+
+export function disconnectDevice(
+  device: string,
+  options?: RequestOptions,
+): Promise<ApiResult<null>> {
+  return deleteJson(`/api/v1/auth/devices/${encodeURIComponent(device)}`, () => null, options);
+}
 
 export function fetchPasskeys(options?: RequestOptions): Promise<ApiResult<RegisteredPasskey[]>> {
   return getJson("/api/v1/auth/passkeys", parsePasskeys, options);

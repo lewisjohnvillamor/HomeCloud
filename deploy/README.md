@@ -64,9 +64,30 @@ instead of `latest`.
 Search text, thumbnails and AI labels are rebuilt by a rescan, so they don't
 need backing up.
 
+## Opening it as a network drive
+
+In More → Network drive, choose **Connect a device**. It gives you an address,
+your name and a password made for that device. Enter them in:
+
+- **macOS:** Finder → Go → Connect to Server.
+- **Windows:** This PC → Map network drive → Connect to a website. Windows only
+  accepts an `https://` address (see the next section), and refuses files over
+  50 MB until its `FileSizeLimitInBytes` setting is raised.
+- **Phones:** a file manager that supports WebDAV.
+- **rclone:** type `webdav`, vendor `owncloud`, which also keeps file dates.
+
+Deleting on the drive moves files to HomeCloud's trash, and saving over a file
+keeps the earlier version. A connection stops working as soon as you disconnect
+the device. Copying a whole folder *within* the drive is not supported; copy the
+files in it, or copy from your computer.
+
+If you installed HomeCloud before this existed, take the new `compose.yml` too.
+The API is now the published service and serves pages from the web one; with the
+old file, anything over 10 MB sent in one request is still cut short.
+
 ## Reaching it from outside your home
 
-Only the web app's port is published, and it serves plain HTTP. Before you make
+Only one port is published, and it serves plain HTTP. Before you make
 it reachable from the internet, put HTTPS in front of it. For example:
 
 - **Tailscale:** reach the server privately from your phone. Add its Tailscale

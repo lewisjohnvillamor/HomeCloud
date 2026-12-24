@@ -70,12 +70,24 @@ pub async fn upload(
     authorize(&state, user, library).await?;
 
     let requested = parse_path(&query.path)?;
-    let storage = storage_for(&state, library).await?;
+    let item = store(&state, library, &requested, body, MAX_UPLOAD_BYTES).await?;
 
-    let mut staged = storage
-        .begin_upload(MAX_UPLOAD_BYTES)
-        .await
-        .map_err(storage_error)?;
+    Ok(Json(ItemView::from(&item)))
+}
+
+/// Streams a body into the library as a new file, under the name asked
+/// for or the next free one beside it. The caller has established that
+/// whoever sent it may write here.
+pub(crate) async fn store(
+    state: &AppState,
+    library: homecloud_domain::identity::LibraryId,
+    requested: &homecloud_storage::LibraryPath,
+    body: Body,
+    limit: u64,
+) -> Result<homecloud_catalog::Item, ApiError> {
+    let storage = storage_for(state, library).await?;
+
+    let mut staged = storage.begin_upload(limit).await.map_err(storage_error)?;
 
     let mut stream = body.into_data_stream();
     while let Some(chunk) = stream.next().await {
@@ -98,13 +110,11 @@ pub async fn upload(
     // same as a desktop file manager. The name is chosen as the file is
     // linked into place, not before it is streamed.
     let destination = storage
-        .finish_upload_as_new(staged, &requested, false)
+        .finish_upload_as_new(staged, requested, false)
         .await
         .map_err(storage_error)?;
 
-    let item = record_uploaded_file(&state, library, &destination).await?;
-
-    Ok(Json(ItemView::from(&item)))
+    record_uploaded_file(state, library, &destination).await
 }
 
 /// `GET /api/v1/items/{item}/content`

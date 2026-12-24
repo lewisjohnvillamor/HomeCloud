@@ -81,7 +81,15 @@ async fn run() -> anyhow::Result<()> {
     spawn_maintenance(pool, state.clone());
     spawn_library_care(state.clone(), config.scan_interval);
 
-    axum::serve(listener, router(state))
+    let app = match config.web_origin.clone() {
+        Some(web) => {
+            tracing::info!(web = %web, "serving pages from the web server");
+            homecloud_api::front::with_pages(router(state), web)?
+        }
+        None => router(state),
+    };
+
+    axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
 

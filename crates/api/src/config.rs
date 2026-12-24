@@ -24,6 +24,7 @@ pub mod vars {
     pub const TRUSTED_ORIGINS: &str = "HOMECLOUD_TRUSTED_ORIGINS";
     pub const PUBLIC_ORIGIN: &str = "HOMECLOUD_PUBLIC_ORIGIN";
     pub const OBJECT_MODEL: &str = "HOMECLOUD_OBJECT_MODEL";
+    pub const WEB_ORIGIN: &str = "HOMECLOUD_WEB_ORIGIN";
     pub const ONNXRUNTIME: &str = "HOMECLOUD_ONNXRUNTIME";
     pub const REMOTE_AI_PROVIDER: &str = "HOMECLOUD_REMOTE_AI_PROVIDER";
     pub const REMOTE_AI_KEY: &str = "HOMECLOUD_REMOTE_AI_KEY";
@@ -126,6 +127,10 @@ pub struct ServerConfig {
     /// Where the ONNX Runtime shared library is, when it is not where the
     /// platform's loader looks.
     pub onnxruntime: Option<PathBuf>,
+    /// The web server to fetch pages from, when this server is the one
+    /// people reach (ADR 0009). Absent in development, where the web
+    /// server is in front.
+    pub web_origin: Option<reqwest::Url>,
     /// A remote model the owner's own key pays for, used only to read a
     /// question into search filters (ADR 0008). Absent is the default.
     pub remote_ai: Option<homecloud_ai::remote::RemoteConfig>,
@@ -235,6 +240,15 @@ impl ServerConfig {
 
         let object_model = optional(source, vars::OBJECT_MODEL).map(PathBuf::from);
         let onnxruntime = optional(source, vars::ONNXRUNTIME).map(PathBuf::from);
+        let web_origin = optional(source, vars::WEB_ORIGIN)
+            .map(|raw| match reqwest::Url::parse(&raw) {
+                Ok(url) if url.scheme() == "http" && url.has_host() => Ok(url),
+                _ => Err(ConfigError::Invalid {
+                    name: vars::WEB_ORIGIN,
+                    reason: "expected an address such as http://web:3000".to_owned(),
+                }),
+            })
+            .transpose()?;
         let remote_ai = remote_ai(source)?;
 
         Ok(Self {
@@ -244,6 +258,7 @@ impl ServerConfig {
             public_origin,
             object_model,
             onnxruntime,
+            web_origin,
             remote_ai,
             scan_interval,
             database: DatabaseConfig {
