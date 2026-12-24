@@ -38,16 +38,24 @@ type PendingRow = (
 /// Stale means the size or timestamp changed since extraction — the same
 /// cheap comparison the scan uses, so re-indexing a library costs a query
 /// rather than a re-read of every document.
+///
+/// `after` continues a walk through the whole library in id order, from
+/// the item it names. Without it, the order is the one that is useful
+/// first. Walking on from the last one tried, rather than asking again
+/// for whatever is pending, is what lets a pass finish: a file that keeps
+/// failing stays pending, and enough of them were a whole pass.
 pub async fn pending(
     pool: &PgPool,
     library: LibraryId,
     limit: i64,
+    after: Option<uuid::Uuid>,
 ) -> Result<Vec<Pending>, IndexError> {
-    let rows: Vec<PendingRow> = sqlx::query_as(
+    let rows: Vec<PendingRow> = sqlx::query_as(&format!(
         "SELECT i.id, i.relative_path, i.name, i.content_type, i.size_bytes, i.modified_at
              FROM items i
              LEFT JOIN item_text t ON t.item_id = i.id
              WHERE i.library_id = $1
+               AND ($3::uuid IS NULL OR i.id > $3)
                AND i.kind = 'file'
                AND i.trashed_at IS NULL
                AND i.missing_since IS NULL
@@ -56,11 +64,18 @@ pub async fn pending(
                  OR t.source_size <> i.size_bytes
                  OR t.source_modified_at IS DISTINCT FROM i.modified_at
                )
-             ORDER BY i.indexed_at DESC
+             ORDER BY {}
              LIMIT $2",
-    )
+        if after.is_some() {
+            "i.id"
+        } else {
+            "i.indexed_at DESC"
+        }
+    ))
     .bind(library.as_uuid())
     .bind(limit)
+    .bind(after)
+    .persistent(false)
     .fetch_all(pool)
     .await?;
 

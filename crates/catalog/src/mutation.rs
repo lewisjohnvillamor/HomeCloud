@@ -75,7 +75,10 @@ pub async fn record_move(
 
     sqlx::query(
         "UPDATE items
-         SET relative_path = $3, name = $4, parent_id = $5
+         SET relative_path = $3, name = $4, parent_id = $5,
+             -- Recorded now: a scan that listed the folder before this
+             -- arrived in it must not take it for missing.
+             indexed_at = now()
          WHERE library_id = $1 AND id = $2",
     )
     .bind(library.as_uuid())
@@ -92,7 +95,8 @@ pub async fn record_move(
     let prefix = format!("{from}/");
     sqlx::query(
         "UPDATE items
-         SET relative_path = $4 || substring(relative_path from (length($3) + 1))
+         SET relative_path = $4 || substring(relative_path from (length($3) + 1)),
+             indexed_at = now()
          WHERE library_id = $1
            AND id <> $2
            AND left(relative_path, length($3)) = $3",

@@ -17,21 +17,33 @@ use sqlx::PgPool;
 /// next one.
 const MAX_DOCUMENTS_PER_PASS: i64 = 500;
 
-/// Extracts text for documents whose text is missing or stale.
+/// Extracts text for documents whose text is missing or stale, newest
+/// first.
 pub async fn index_library(
     pool: &PgPool,
     library: LibraryId,
     storage: &FilesystemStorage,
 ) -> IndexSummary {
+    index_after(pool, library, storage, None).await.0
+}
+
+/// One pass, and the last document it tried, to carry on from.
+pub async fn index_after(
+    pool: &PgPool,
+    library: LibraryId,
+    storage: &FilesystemStorage,
+    after: Option<uuid::Uuid>,
+) -> (IndexSummary, Option<uuid::Uuid>) {
     let mut summary = IndexSummary::default();
 
-    let pending = match index::pending(pool, library, MAX_DOCUMENTS_PER_PASS).await {
+    let pending = match index::pending(pool, library, MAX_DOCUMENTS_PER_PASS, after).await {
         Ok(pending) => pending,
         Err(error) => {
             tracing::warn!(error = %error, "could not list documents to index");
-            return summary;
+            return (summary, None);
         }
     };
+    let last = pending.last().map(|document| document.item.as_uuid());
 
     for document in pending {
         // Files this server cannot read are recorded once, so the next
@@ -96,7 +108,7 @@ pub async fn index_library(
         );
     }
 
-    summary
+    (summary, last)
 }
 
 fn unreadable(status: Status) -> extract::Extraction {

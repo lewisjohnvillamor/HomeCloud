@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use homecloud_ai::objects::ObjectDetector;
+use homecloud_ai::Profile;
 use homecloud_catalog::scan::{self, ScanSummary};
 use homecloud_domain::identity::LibraryId;
 use homecloud_search::IndexSummary;
@@ -19,6 +20,9 @@ use time::OffsetDateTime;
 #[derive(Debug, Clone, Serialize)]
 pub struct ScanStatusView {
     pub running: bool,
+    /// The scan is done and new files are listed; their dates, text and
+    /// fingerprints are still being read in the background.
+    pub catching_up: bool,
     /// RFC 3339 timestamp of when the last scan finished.
     pub finished_at: Option<String>,
     pub last_summary: Option<ScanSummary>,
@@ -31,6 +35,10 @@ pub struct ScanStatusView {
 #[derive(Debug, Default, Clone)]
 struct ScanState {
     running: bool,
+    catching_up: bool,
+    /// Set when a scan finishes while one is catching up: what it found
+    /// may sort before the point already reached.
+    catch_up_again: bool,
     /// Set when a scan is asked for while one is already running. The
     /// request is honoured after the current pass rather than dropped:
     /// the caller usually just changed something on disk.
@@ -45,6 +53,7 @@ impl ScanState {
     fn view(&self) -> ScanStatusView {
         ScanStatusView {
             running: self.running,
+            catching_up: self.catching_up,
             finished_at: self.finished_at.and_then(|value| {
                 value
                     .format(&time::format_description::well_known::Rfc3339)
@@ -164,6 +173,8 @@ impl ScanRegistry {
                     // observes a gap between a finished pass and the
                     // requested one starting.
                     state.running = false;
+                    drop(states);
+                    registry.catch_up(library, pool, storage);
                     return;
                 }
 
@@ -173,6 +184,95 @@ impl ScanRegistry {
         });
 
         self.status(library)
+    }
+
+    /// Reads everything still waiting to be read, however much there is,
+    /// after the scan that found it has finished.
+    ///
+    /// A scan reads one helping of each kind so that new files are ready
+    /// at once, and a large library used to get the next helping only at
+    /// the next scan: 500 photographs at a time, three thousand scans for
+    /// a million and a half. This carries on until there is nothing left,
+    /// one file at a time so the machine stays usable.
+    ///
+    /// Safe to call at any time, and to interrupt: what has been read is
+    /// recorded as it goes, so after a restart it picks up what is left.
+    pub fn catch_up(
+        self: &Arc<Self>,
+        library: LibraryId,
+        pool: PgPool,
+        storage: FilesystemStorage,
+    ) {
+        {
+            let mut states = self.lock();
+            let state = states.entry(library.as_uuid()).or_default();
+            if state.catching_up {
+                state.catch_up_again = true;
+                return;
+            }
+            state.catching_up = true;
+        }
+
+        let registry = Arc::clone(self);
+        tokio::spawn(async move {
+            loop {
+                registry.read_everything(library, &pool, &storage).await;
+
+                let mut states = registry.lock();
+                let state = states.entry(library.as_uuid()).or_default();
+                if !std::mem::take(&mut state.catch_up_again) {
+                    state.catching_up = false;
+                    return;
+                }
+            }
+        });
+    }
+
+    /// The same order as a scan, for the same reasons: what people look
+    /// for first comes first, and the most expensive comes last.
+    async fn read_everything(
+        &self,
+        library: LibraryId,
+        pool: &PgPool,
+        storage: &FilesystemStorage,
+    ) {
+        let from_the_start = Some(uuid::Uuid::nil());
+
+        let mut after = from_the_start;
+        while after.is_some() {
+            after = crate::photometa::describe_after(pool, library, storage, after)
+                .await
+                .1;
+        }
+        let mut after = from_the_start;
+        while after.is_some() {
+            after = crate::indexing::index_after(pool, library, storage, after)
+                .await
+                .1;
+        }
+        let mut after = from_the_start;
+        while after.is_some() {
+            after = crate::hashing::hash_after(pool, library, storage, after)
+                .await
+                .1;
+        }
+
+        let mut after = from_the_start;
+        while after.is_some()
+            && crate::ocr::still_wanted(pool, library, Profile::includes_ocr).await
+        {
+            after = crate::ocr::read_after(pool, library, storage, after)
+                .await
+                .1;
+        }
+        if let Some(detector) = &self.objects {
+            while crate::ocr::still_wanted(pool, library, Profile::includes_objects).await {
+                let done = crate::objects::label_library(pool, library, storage, detector).await;
+                if done.labelled + done.unreadable == 0 {
+                    break;
+                }
+            }
+        }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<uuid::Uuid, ScanState>> {

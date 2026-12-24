@@ -79,6 +79,7 @@ async fn run() -> anyhow::Result<()> {
     // After the state exists: sweeping abandoned uploads needs storage,
     // not just the database.
     spawn_maintenance(pool, state.clone());
+    spawn_library_care(state.clone(), config.scan_interval);
 
     axum::serve(listener, router(state))
         .with_graceful_shutdown(shutdown_signal())
@@ -155,6 +156,45 @@ async fn load_object_model(
             None
         }
     }
+}
+
+/// Looks at every library now and then for files that arrived without
+/// HomeCloud, and finishes reading whatever a restart interrupted.
+///
+/// Files are the source of truth and people put them there in other ways:
+/// a network drive, a script, a copied disk. Before this they appeared
+/// only once somebody pressed Scan.
+fn spawn_library_care(state: AppState, interval: Option<std::time::Duration>) {
+    tokio::spawn(async move {
+        loop {
+            let libraries: Vec<uuid::Uuid> = match sqlx::query_scalar("SELECT id FROM libraries")
+                .fetch_all(state.db())
+                .await
+            {
+                Ok(libraries) => libraries,
+                Err(error) => {
+                    tracing::warn!(error = %error, "could not list libraries to look at");
+                    Vec::new()
+                }
+            };
+            for library in libraries {
+                let library = homecloud_domain::identity::LibraryId::from_uuid(library);
+                // Logged where it fails. A library whose disk is away is
+                // skipped, not scanned as empty.
+                let Ok(storage) = homecloud_api::library::storage_for(&state, library).await else {
+                    continue;
+                };
+                if interval.is_some() {
+                    state.scans().start(library, state.db().clone(), storage);
+                } else {
+                    state.scans().catch_up(library, state.db().clone(), storage);
+                }
+            }
+
+            let Some(interval) = interval else { return };
+            tokio::time::sleep(interval).await;
+        }
+    });
 }
 
 /// Periodically removes what has expired: sessions, share links,
