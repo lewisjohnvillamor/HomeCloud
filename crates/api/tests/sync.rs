@@ -472,3 +472,93 @@ async fn delete(world: &World, path: &str) {
     let status = drive(world, "DELETE", path, "").await;
     assert!(matches!(status, 204 | 404), "{path}: {status}");
 }
+
+#[tokio::test]
+async fn an_edit_in_a_folder_deleted_on_the_server_puts_the_folder_back() {
+    let Some(world) = World::create().await else {
+        return;
+    };
+    let desk = world.computer("desk");
+    for name in ["Trip/Day 1/a.txt", "b.txt", "c.txt", "d.txt"] {
+        write(desk.path(), name, "first");
+    }
+    desk.sync().await;
+    delete(&world, "Trip").await;
+    write(desk.path(), "Trip/Day 1/a.txt", "edited since");
+
+    let report = desk.sync().await;
+
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert_eq!(
+        read(&world.server(), "Trip/Day 1/a.txt").as_deref(),
+        Some("edited since")
+    );
+    world.app.cleanup().await;
+}
+
+#[tokio::test]
+async fn one_awkward_thing_does_not_stop_the_rest() {
+    let Some(world) = World::create().await else {
+        return;
+    };
+    // A name Linux allows, and a file Finder left where only HomeCloud's
+    // own folders are expected.
+    write(&world.server(), "a\\b.txt", "odd");
+    write(&world.server(), "plain.txt", "plain");
+    let desk = world.computer("desk");
+    let litter = desk.path().join(".homecloud-sync/set-aside/.DS_Store");
+    write(desk.path(), ".homecloud-sync/set-aside/.DS_Store", "");
+    fs::File::options()
+        .write(true)
+        .open(&litter)
+        .expect("open")
+        .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(40 * 86_400))
+        .expect("age");
+
+    desk.sync().await;
+    assert_eq!(read(desk.path(), "a\\b.txt").as_deref(), Some("odd"));
+    assert!(!litter.exists());
+
+    // Someone who may only look still gets what is new.
+    sqlx::query("UPDATE library_members SET role = 'viewer'")
+        .execute(&world.app.db.pool)
+        .await
+        .expect("viewer");
+    fs::create_dir(desk.path().join("mine")).expect("folder");
+    write(&world.server(), "later.txt", "later");
+    let report = Sync::open(desk.options())
+        .expect("opens")
+        .run()
+        .await
+        .expect("runs");
+    assert_eq!(read(desk.path(), "later.txt").as_deref(), Some("later"));
+    assert_eq!(report.failed.len(), 1, "{:?}", report.failed);
+    assert_eq!(report.failed[0].0, "mine");
+
+    world.app.cleanup().await;
+}
+
+#[tokio::test]
+async fn ordinary_punctuation_in_a_folder_name_is_fine() {
+    let Some(world) = World::create().await else {
+        return;
+    };
+    let library = world.address.trim_end_matches("/Docs").to_owned();
+    for name in ["Ada's", "Old (2)", "R&D", "a, b + c!", "é"] {
+        let there = world.app.root_path().join(name);
+        fs::create_dir(&there).expect("folder");
+        write(&there, "x.txt", name);
+        let desk = world.computer("desk");
+        let options = Options {
+            address: format!("{library}/{name}"),
+            ..desk.options()
+        };
+        Sync::open(options)
+            .expect("opens")
+            .run()
+            .await
+            .unwrap_or_else(|error| panic!("{name}: {error:#}"));
+        assert_eq!(read(desk.path(), "x.txt").as_deref(), Some(name));
+    }
+    world.app.cleanup().await;
+}

@@ -141,7 +141,7 @@ fn windows_can_hold(path: &str) -> bool {
             stem.strip_prefix(prefix)
                 .is_some_and(|rest| rest.len() == 1 && rest.bytes().all(|b| b.is_ascii_digit()))
         };
-        !name.contains(['<', '>', ':', '"', '|', '?', '*'])
+        !name.contains(['<', '>', ':', '"', '|', '?', '*', '\\'])
             && !name.chars().any(char::is_control)
             && !name.ends_with(['.', ' '])
             && !matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
@@ -210,7 +210,13 @@ pub fn forget_old(root: &Path) -> io::Result<()> {
             .duration_since(since)
             .is_ok_and(|age| age > KEEP_SET_ASIDE)
         {
-            fs::remove_dir_all(entry.path())?;
+            // Finder leaves a file of its own in any folder it opens. One
+            // that will not go is no reason not to sync.
+            let _ = if entry.file_type()?.is_dir() {
+                fs::remove_dir_all(entry.path())
+            } else {
+                fs::remove_file(entry.path())
+            };
         }
     }
     Ok(())
@@ -252,6 +258,7 @@ mod tests {
         }
         for bad in [
             "a:b",
+            "a\\b",
             "what?.txt",
             "a./b",
             "end ",
