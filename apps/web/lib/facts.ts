@@ -1,10 +1,10 @@
 import type { Item } from "@/lib/api/types";
-import { formatBytes, formatDate } from "@/lib/format";
+import { formatBytes, formatDate, formatTaken } from "@/lib/format";
 
 /** What is known about a file, in words, leaving out what is not. */
 export function factsOf(item: Item): [name: string, value: string][] {
   const facts: [string, string | null][] = [
-    ["Taken", item.takenAt ? formatDate(item.takenAt) : null],
+    ["Taken", item.takenAt ? formatTaken(item.takenAt) : null],
     ["Camera", item.camera],
     [
       "Place",

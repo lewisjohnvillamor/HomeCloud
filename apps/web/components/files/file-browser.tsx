@@ -75,6 +75,18 @@ function sorted(items: readonly Item[], { key, descending }: Sort): Item[] {
   });
 }
 
+/**
+ * Whether a typed name is a name and not a path. "2024/May" would put the
+ * item in another folder, or fail over one that does not exist.
+ */
+function isOneName(name: string): boolean {
+  if (!name.includes("/")) return true;
+  toast("A name cannot contain “/”. To put it in another folder, use Move to…", {
+    failed: true,
+  });
+  return false;
+}
+
 function count(items: readonly Item[]): string {
   return items.length === 1 ? `“${items[0]?.name}”` : `${items.length} items`;
 }
@@ -253,19 +265,25 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
 
   // Files dragged anywhere over the page, not only over a target the size
   // of the list, which in an empty folder is nearly nothing.
-  const accepting = canChange && !uploading;
   const drop = useRef<(files: File[]) => void>(() => {});
+  const refusal = !canChange
+    ? "You can look at this library but not add to it."
+    : uploading
+      ? "Wait for the current upload to finish, then drop these."
+      : null;
   useEffect(() => {
     drop.current = (dropped) => void onUpload(dropped);
   });
   useEffect(() => {
-    if (!accepting) return;
+    // Listening even when nothing can be taken: left alone, the browser
+    // opens the dropped file in place of this page, which also ends the
+    // upload that was running.
     const carriesFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files");
 
     function onDragOver(event: DragEvent) {
       if (!carriesFiles(event)) return;
       event.preventDefault();
-      setDropping(true);
+      setDropping(refusal === null);
     }
     function onDragLeave(event: DragEvent) {
       // Leaving the window, rather than crossing between two elements.
@@ -275,6 +293,10 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
       if (!carriesFiles(event)) return;
       event.preventDefault();
       setDropping(false);
+      if (refusal) {
+        toast(refusal, { failed: true });
+        return;
+      }
       const entries = [...(event.dataTransfer?.items ?? [])];
       const given = [...(event.dataTransfer?.files ?? [])];
       // A folder arrives looking like a file nobody can read.
@@ -295,7 +317,7 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
       document.removeEventListener("dragleave", onDragLeave);
       document.removeEventListener("drop", onDrop);
     };
-  }, [accepting]);
+  }, [refusal]);
 
   /**
    * Does the same thing to several items, one after another, and says
@@ -335,7 +357,7 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
 
   async function onNewFolder() {
     const name = await askFor({ title: "New folder", label: "Name", action: "Create folder" });
-    if (!name) {
+    if (!name || !isOneName(name)) {
       return;
     }
 
@@ -352,7 +374,7 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
       initial: item.name,
       action: "Rename",
     });
-    if (!name || name === item.name) {
+    if (!name || name === item.name || !isOneName(name)) {
       return;
     }
 

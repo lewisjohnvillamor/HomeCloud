@@ -54,7 +54,7 @@ describe("backing up a phone", () => {
     endpoints.checkBackup.mockResolvedValue({
       ok: true,
       data: {
-        missing: ["new.jpg"],
+        missingAt: [1],
         alreadyHere: 1,
         folder: PHONE.folder,
       },
@@ -79,7 +79,7 @@ describe("backing up a phone", () => {
   it("sends nothing at all when the whole roll is already here", async () => {
     endpoints.checkBackup.mockResolvedValue({
       ok: true,
-      data: { missing: [], alreadyHere: 2, folder: PHONE.folder },
+      data: { missingAt: [], alreadyHere: 2, folder: PHONE.folder },
     });
 
     render(<BackupView library="lib-1" />);
@@ -94,7 +94,7 @@ describe("backing up a phone", () => {
   it("names a photograph that did not send", async () => {
     endpoints.checkBackup.mockResolvedValue({
       ok: true,
-      data: { missing: ["broken.jpg"], alreadyHere: 0, folder: PHONE.folder },
+      data: { missingAt: [0], alreadyHere: 0, folder: PHONE.folder },
     });
     transfer.sendFile.mockResolvedValue({
       ok: false,
@@ -130,5 +130,35 @@ describe("backing up a phone", () => {
     render(<BackupView library="lib-1" />);
 
     expect(await screen.findByText("Never")).toBeInTheDocument();
+  });
+
+  it("sends the one of two photos with the same name that is missing", async () => {
+    endpoints.checkBackup.mockResolvedValue({
+      ok: true,
+      data: { missingAt: [1], alreadyHere: 1, folder: PHONE.folder },
+    });
+
+    render(<BackupView library="lib-1" />);
+    const chooser = await screen.findByLabelText("Choose photos to back up");
+    await userEvent.upload(chooser, [photo("IMG_1.jpg", 10), photo("IMG_1.jpg", 20)]);
+
+    await screen.findByText(/1 sent\./);
+    expect(transfer.sendFile).toHaveBeenCalledTimes(1);
+    expect(transfer.sendFile.mock.calls[0]?.[0].file.size).toBe(20);
+  });
+
+  it("does not call a backup done when photos did not send", async () => {
+    endpoints.checkBackup.mockResolvedValue({
+      ok: true,
+      data: { missingAt: [0], alreadyHere: 0, folder: PHONE.folder },
+    });
+    transfer.sendFile.mockResolvedValue({ ok: false, problem: { detail: "No connection." } });
+
+    render(<BackupView library="lib-1" />);
+    const chooser = await screen.findByLabelText("Choose photos to back up");
+    await userEvent.upload(chooser, [photo("one.jpg")]);
+
+    expect(await screen.findByText(/Choose your photos again/)).toBeInTheDocument();
+    expect(endpoints.finishBackup).not.toHaveBeenCalled();
   });
 });
