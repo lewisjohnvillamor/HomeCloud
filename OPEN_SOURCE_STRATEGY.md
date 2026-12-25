@@ -6,7 +6,7 @@ Build a project that users can genuinely self-host, inspect, fork, migrate away 
 
 ## License Direction
 
-**Recommended starting position:** AGPL-3.0 for the core server/web application, subject to maintainer review before the first public release.
+HomeCloud is licensed under **AGPL-3.0-or-later**; the text is in [`LICENSE`](LICENSE).
 
 Why it fits:
 - the product is primarily network software;
@@ -16,9 +16,9 @@ Why it fits:
 Trade-off:
 - some companies avoid AGPL dependencies, which can reduce commercial embedding/adoption.
 
-If maximum permissive adoption is the priority instead, Apache-2.0 is the strongest alternative to evaluate because it is permissive and includes an explicit patent license. Do not mix licenses casually; choose deliberately before accepting substantial external contributions.
+Do not mix licenses casually. Relicensing later needs the agreement of everyone who has contributed.
 
-This document is project strategy, not legal advice. Publish the actual `LICENSE` file only after the maintainers make the final choice.
+This document is project strategy, not legal advice.
 
 ## What “Open” Means Here
 

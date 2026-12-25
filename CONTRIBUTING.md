@@ -52,7 +52,7 @@ Changes to a binding invariant require an ADR in `docs/adr/` describing context,
 
 ## Licensing
 
-`Cargo.toml` declares AGPL-3.0-or-later, and the maintainers have yet to publish the
-licence text (see `OPEN_SOURCE_STRATEGY.md`). Do not assume code copied from
+HomeCloud is licensed under [AGPL-3.0-or-later](LICENSE), and what you contribute is
+too. Do not assume code copied from
 dependencies or skill repositories can be redistributed here; follow each upstream
 licence.

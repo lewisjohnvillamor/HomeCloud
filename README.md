@@ -333,5 +333,5 @@ docs/adr/            architecture decisions
 
 ## Licence
 
-`Cargo.toml` declares AGPL-3.0-or-later. The licence text has not been published in
-this repository yet; see [`OPEN_SOURCE_STRATEGY.md`](OPEN_SOURCE_STRATEGY.md).
+[AGPL-3.0-or-later](LICENSE). You may use, change and share HomeCloud; if you let
+other people use a changed version over a network, offer them its source.
