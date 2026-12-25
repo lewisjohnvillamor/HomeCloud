@@ -34,4 +34,3 @@ not exist yet.
 - A security review, and no known serious problem left open.
 - Accessibility checked on the main tasks, including with a screen reader.
 - Checked on real iPhones, Android phones, Safari and Firefox.
-- A published licence.

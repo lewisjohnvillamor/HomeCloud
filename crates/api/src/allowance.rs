@@ -86,7 +86,26 @@ pub fn full() -> ApiError {
     )
 }
 
-/// Counts an item's contents against whoever has just written them.
+/// Counts a file against whoever has just added it, and records that it is
+/// theirs. A name whose earlier file went missing may still have that
+/// file's history, which is not.
+pub async fn credit_new(state: &AppState, item: ItemId, user: UserId) -> Result<(), ApiError> {
+    sqlx::query(
+        "UPDATE items SET added_by = $2, first_added_by = CASE
+             WHEN EXISTS (SELECT 1 FROM content_versions WHERE item_id = $1)
+             THEN first_added_by ELSE $2 END
+         WHERE id = $1",
+    )
+    .bind(item.as_uuid())
+    .bind(user.as_uuid())
+    .execute(state.db())
+    .await
+    .map_err(database)?;
+    Ok(())
+}
+
+/// Counts an item's contents against whoever has just written them. Whose
+/// file it is does not change.
 pub async fn credit(state: &AppState, item: ItemId, user: UserId) -> Result<(), ApiError> {
     sqlx::query("UPDATE items SET added_by = $2 WHERE id = $1 AND added_by IS DISTINCT FROM $2")
         .bind(item.as_uuid())

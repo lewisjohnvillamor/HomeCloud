@@ -5,7 +5,7 @@ import { Ring } from "@/components/film/ring";
 import { Icon } from "@/components/ui/icon";
 import type { Item } from "@/lib/api/types";
 import { contentUrl, thumbnailUrl } from "@/lib/api/endpoints";
-import { formatDate } from "@/lib/format";
+import { formatTaken } from "@/lib/format";
 import hidden from "@/components/ui/visually-hidden.module.css";
 import styles from "./photo-grid.module.css";
 
@@ -17,7 +17,7 @@ function details(photo: Item): string {
   const parts = [photo.name];
 
   if (photo.takenAt) {
-    parts.push(formatDate(photo.takenAt));
+    parts.push(formatTaken(photo.takenAt));
   }
   if (photo.camera) {
     parts.push(photo.camera);
@@ -31,7 +31,11 @@ function shortDay(photo: Item): string | null {
   const date = new Date(photo.takenAt ?? photo.modifiedAt ?? Number.NaN);
   return Number.isNaN(date.getTime())
     ? null
-    : date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+    : date.toLocaleDateString(undefined, {
+        day: "numeric",
+        month: "short",
+        timeZone: photo.takenAt ? "UTC" : undefined,
+      });
 }
 
 /**

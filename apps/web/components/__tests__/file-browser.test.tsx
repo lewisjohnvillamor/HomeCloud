@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FileBrowser } from "@/components/files/file-browser";
@@ -340,5 +340,36 @@ describe("FileBrowser", () => {
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByRole("heading", { name: "This folder is empty" })).toBeInTheDocument();
+  });
+
+  it("does not take a path for a new name", async () => {
+    endpoints.browse.mockResolvedValue({ ok: true, data: listing([file("notes.txt")]) });
+    renderBrowser();
+
+    await chooseFromMenu(await screen.findByRole("row", { name: /notes\.txt/ }), "Rename");
+    const box = await screen.findByRole("textbox", { name: "New name" });
+    await userEvent.clear(box);
+    await userEvent.type(box, "2024/notes.txt{Enter}");
+
+    expect(await screen.findByText(/cannot contain/)).toBeInTheDocument();
+    expect(endpoints.moveItem).not.toHaveBeenCalled();
+  });
+
+  it("keeps the browser from opening files dropped during an upload", async () => {
+    // Never answers, so the first one is still being sent.
+    endpoints.uploadFile.mockReturnValue(new Promise(() => {}));
+    renderBrowser();
+    await screen.findByRole("heading", { name: "This folder is empty" });
+    const dropped = (name: string) => ({
+      dataTransfer: { types: ["Files"], items: [], files: [new File(["x"], name)] },
+    });
+
+    fireEvent.drop(document, dropped("one.txt"));
+    await waitFor(() => expect(endpoints.uploadFile).toHaveBeenCalledTimes(1));
+
+    // `false` is that the browser's own handling was stopped.
+    expect(fireEvent.drop(document, dropped("two.txt"))).toBe(false);
+    expect(await screen.findByText(/Wait for the current upload/)).toBeInTheDocument();
+    expect(endpoints.uploadFile).toHaveBeenCalledTimes(1);
   });
 });

@@ -55,9 +55,17 @@ function groupByMonth(photos: Item[]): Month[] {
     const date = taken ? new Date(taken) : null;
     const valid = date && !Number.isNaN(date.getTime());
 
-    const key = valid ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}` : "undated";
+    // The camera's own date, or the file's in this person's time.
+    const utc = photo.takenAt !== null;
+    const year = utc ? date?.getUTCFullYear() : date?.getFullYear();
+    const at = (utc ? date?.getUTCMonth() : date?.getMonth()) ?? 0;
+    const key = valid ? `${year}-${String(at + 1).padStart(2, "0")}` : "undated";
     const label = valid
-      ? date.toLocaleDateString(undefined, { month: "long", year: "numeric" })
+      ? date.toLocaleDateString(undefined, {
+          month: "long",
+          year: "numeric",
+          timeZone: utc ? "UTC" : undefined,
+        })
       : "No date";
 
     const month = months.get(key) ?? { key, label, photos: [] };
@@ -146,6 +154,16 @@ export function PhotoGrid({
     });
   }, [library, firstPage, laterItems, lastPageFull, loadingMore]);
 
+  // Read from here by the observer, which would otherwise be made again
+  // for every change of `loadMore`, and report at once that the end is in
+  // sight: after a failure that asked again without a pause.
+  const nearEnd = useRef<() => void>(() => {});
+  useEffect(() => {
+    nearEnd.current = () => {
+      if (moreFailed === null) void loadMore();
+    };
+  }, [loadMore, moreFailed]);
+
   // The next page is asked for as the end of the grid comes near, so
   // scrolling simply carries on. The button does the same from a
   // keyboard, or where there is no observer.
@@ -155,13 +173,15 @@ export function PhotoGrid({
     if (!target || !lastPageFull || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) void loadMore();
+        if (entries.some((entry) => entry.isIntersecting)) nearEnd.current();
       },
       { rootMargin: "800px 0px" },
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, [lastPageFull, loadMore]);
+    // `photos.length`: a page too short to push the end out of sight
+    // changes nothing the observer would report.
+  }, [lastPageFull, photos.length]);
 
   if (state.phase === "loading") {
     return <PendingState label="Loading photos…" />;

@@ -75,7 +75,8 @@ async fn someone_without_an_account_can_send_a_file_to_one_folder() {
     let sent = send(&app, &token, "confetti.jpg", b"jpeg bytes").await;
     assert_eq!(sent.status, StatusCode::OK, "{}", sent.text());
     assert_eq!(sent.json()["name"], "confetti.jpg");
-    assert_eq!(sent.json()["path"], "Wedding photos/confetti.jpg");
+    assert_eq!(sent.json()["path"], "confetti.jpg");
+    assert!(app.root_path().join("Wedding photos/confetti.jpg").exists());
 }
 
 #[tokio::test]
@@ -117,10 +118,12 @@ async fn a_name_from_a_stranger_is_a_name_and_never_a_path() {
     // Whatever the sender calls it, the file lands in the link's folder.
     let escape = send(&app, &token, "../../etc/passwd", b"root:x:0:0").await;
     assert_eq!(escape.status, StatusCode::OK, "{}", escape.text());
-    assert_eq!(escape.json()["path"], "inbox/passwd");
+    assert_eq!(escape.json()["path"], "passwd");
+    assert!(app.root_path().join("inbox/passwd").exists());
 
     let windows = send(&app, &token, "C:\\Users\\me\\photo.jpg", b"bytes").await;
-    assert_eq!(windows.json()["path"], "inbox/photo.jpg");
+    assert_eq!(windows.json()["path"], "photo.jpg");
+    assert!(app.root_path().join("inbox/photo.jpg").exists());
 }
 
 #[tokio::test]

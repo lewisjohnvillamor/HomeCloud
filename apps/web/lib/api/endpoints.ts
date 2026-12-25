@@ -3,6 +3,7 @@
  * the UI can ask for is reviewable at a glance.
  */
 
+import { localToday } from "@/lib/format";
 import {
   asUnknown,
   contentUrl,
@@ -181,7 +182,7 @@ export function fetchMemories(
   options?: RequestOptions,
 ): Promise<ApiResult<MemoryGroup[]>> {
   return getJson(
-    `/api/v1/libraries/${encodeURIComponent(library)}/memories`,
+    `/api/v1/libraries/${encodeURIComponent(library)}/memories?today=${localToday()}`,
     parseMemories,
     options,
   );
@@ -210,7 +211,7 @@ export function askLibrary(
 ): Promise<ApiResult<AskAnswer>> {
   return postJson(
     `/api/v1/libraries/${encodeURIComponent(library)}/ask`,
-    { question },
+    { question, today: localToday() },
     parseAskAnswer,
     options,
   );
@@ -1059,7 +1060,7 @@ export function fetchTvMemories(
   token: string,
   options?: RequestOptions,
 ): Promise<ApiResult<MemoryGroup[]>> {
-  return getJson(`/api/v1/tv/memories?token=${encodeURIComponent(token)}`, parseMemories, options);
+  return getJson(`/api/v1/tv/memories?token=${encodeURIComponent(token)}&today=${localToday()}`, parseMemories, options);
 }
 
 /**
@@ -1078,8 +1079,11 @@ export { contentUrl, thumbnailUrl };
 // upload. These endpoints only answer "which of these have you not
 // got?", which is what makes the second backup quick.
 
-/** How many files one check may ask about; the server refuses more. */
-export const BACKUP_BATCH = 2000;
+/**
+ * How many files one check asks about. The server takes 64 kB of
+ * question, and a file name can be 255 bytes.
+ */
+export const BACKUP_BATCH = 200;
 
 export function fetchBackupDevices(
   library: string,

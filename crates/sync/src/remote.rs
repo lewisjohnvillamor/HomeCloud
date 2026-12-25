@@ -37,6 +37,18 @@ pub enum Outcome {
     Changed,
 }
 
+fn names(url: &Url) -> Result<Vec<String>> {
+    url.path()
+        .split('/')
+        .filter(|name| !name.is_empty())
+        .map(|name| {
+            Ok(percent_encoding::percent_decode_str(name)
+                .decode_utf8()?
+                .into_owned())
+        })
+        .collect()
+}
+
 impl Server {
     pub fn new(address: &str, name: String, password: String) -> Result<Self> {
         let _ = rustls::crypto::ring::default_provider().install_default();
@@ -174,27 +186,21 @@ impl Server {
     /// An address the server gave, as a path within the synced folder.
     fn relative(&self, href: &str) -> Result<String> {
         let url = self.root.join(href)?;
-        let inside = url
-            .path()
-            .strip_prefix(self.root.path())
-            .or_else(|| (format!("{}/", url.path()) == self.root.path()).then_some(""))
+        // Compared as names: this address and the server's may write one
+        // name differently, `Ada's` and `Ada%27s`.
+        let (names, root) = (names(&url)?, names(&self.root)?);
+        let names = names
+            .strip_prefix(root.as_slice())
             .with_context(|| format!("the server named something outside the folder: {href}"))?;
-        let names = inside
-            .split('/')
-            .filter(|name| !name.is_empty())
-            .map(|name| {
-                let name = percent_encoding::percent_decode_str(name)
-                    .decode_utf8()?
-                    .into_owned();
-                // It becomes a path on this computer, so it is not trusted
-                // to be only a name.
-                ensure!(
-                    name != "." && name != ".." && !name.contains(['/', '\\', '\0']),
-                    "the server named a file this computer cannot have: {name:?}"
-                );
-                Ok(name)
-            })
-            .collect::<Result<Vec<_>>>()?;
+        for name in names {
+            // It becomes a path on this computer, so it is not trusted to
+            // be only a name. A backslash is only a letter, except on
+            // Windows, where such a file is left alone.
+            ensure!(
+                name != "." && name != ".." && !name.contains(['/', '\0']),
+                "the server named a file this computer cannot have: {name:?}"
+            );
+        }
         Ok(names.join("/"))
     }
 
@@ -327,12 +333,16 @@ mod tests {
             "/dav/Home/Docs/../../../etc/passwd",
             "/dav/Home/Docs/%2e%2e/x",
             "/dav/Home/Docs/..%2f..%2fx",
-            "/dav/Home/Docs/a%5c..%5cx",
             "/dav/Home/Other/x",
             "http://evil/dav/Home/x",
         ] {
             assert!(server.relative(hostile).is_err(), "{hostile}");
         }
+        // One name, and only a letter in it where this is not Windows.
+        assert_eq!(
+            server.relative("/dav/Home/Docs/a%5cb").expect("file"),
+            "a\\b"
+        );
         assert_eq!(
             server.at("a b/100%#?.txt").path(),
             "/dav/Home/Docs/a%20b/100%25%23%3F.txt"

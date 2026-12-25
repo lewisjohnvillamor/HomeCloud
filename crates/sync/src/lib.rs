@@ -201,8 +201,9 @@ impl Sync {
 
         let mut idle = steps.is_empty();
         idle &= !self
-            .make_folders(&here.folders, &there.folders, &ours)
+            .make_folders(&here.folders, &there.folders, &ours, report)
             .await?;
+        self.make_room(&steps, &there.folders, report).await;
 
         // Removals last, and memory written as it goes, so an interruption
         // costs little and never leaves a file gone before its other
@@ -508,28 +509,64 @@ impl Sync {
         here: &BTreeSet<String>,
         there: &BTreeSet<String>,
         ours: &impl Fn(&String) -> bool,
+        report: &mut Report,
     ) -> Result<bool> {
         let mut any = false;
         // In order, so a folder comes before what is in it.
         for folder in here.union(there).filter(|folder| ours(folder)) {
             let known = self.memory.folders.contains(folder);
-            match (here.contains(folder), there.contains(folder)) {
-                (true, true) => {}
+            let made = match (here.contains(folder), there.contains(folder)) {
+                (true, true) => Ok(()),
                 (true, false) if !known => {
-                    self.server.make_folder(folder).await?;
                     any = true;
+                    self.server.make_folder(folder).await
                 }
                 (false, true) if !known => {
-                    fs::create_dir_all(self.root.join(folder))?;
                     any = true;
+                    fs::create_dir_all(self.root.join(folder)).map_err(Into::into)
                 }
                 // Removed on one side. Something may yet need it there;
                 // that is known once the files have been seen to.
                 _ => continue,
+            };
+            // One that is refused, as someone who may only look is, must
+            // not keep everything else from arriving.
+            match made {
+                Ok(()) => {
+                    self.memory.folders.insert(folder.clone());
+                }
+                Err(error) => report.failed.push((folder.clone(), format!("{error:#}"))),
             }
-            self.memory.folders.insert(folder.clone());
         }
         Ok(any)
+    }
+
+    /// Folders deleted on the server that something is about to be sent
+    /// into, because it was changed here since.
+    async fn make_room(
+        &mut self,
+        steps: &BTreeMap<String, Step>,
+        there: &BTreeSet<String>,
+        report: &mut Report,
+    ) {
+        let mut needed = BTreeSet::new();
+        for (path, step) in steps {
+            if !matches!(step, Step::Upload { .. }) {
+                continue;
+            }
+            for (at, _) in path.match_indices('/') {
+                let folder = &path[..at];
+                // The others were made just now, or could not be.
+                if !there.contains(folder) && self.memory.folders.contains(folder) {
+                    needed.insert(folder.to_owned());
+                }
+            }
+        }
+        for folder in needed {
+            if let Err(error) = self.server.make_folder(&folder).await {
+                report.failed.push((folder, format!("{error:#}")));
+            }
+        }
     }
 
     /// Folders gone from one side go from the other, once nothing is left

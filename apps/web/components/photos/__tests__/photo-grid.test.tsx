@@ -140,5 +140,50 @@ describe("PhotoGrid", () => {
     expect(screen.queryByRole("button", { name: "Show more photos" })).not.toBeInTheDocument();
     expect(endpoints.fetchPhotos).toHaveBeenLastCalledWith("lib-1", { limit: 500, offset: 500 });
   });
+
+  it("dates a photo by the camera, wherever it is looked at from", async () => {
+    const zone = process.env.TZ;
+    process.env.TZ = "America/Los_Angeles";
+    try {
+      endpoints.fetchPhotos.mockResolvedValue({
+        ok: true,
+        data: [media("new-year.png", { takenAt: "2026-01-01T00:30:00Z" })],
+      });
+      render(<PhotoGrid library="lib-1" />);
+
+      expect(await screen.findByRole("heading", { name: /January 2026/ })).toBeInTheDocument();
+    } finally {
+      process.env.TZ = zone;
+    }
+  });
+
+  it("does not ask over and over when the next page fails", async () => {
+    // Reports at once on every observe, as a browser does.
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(private readonly tell: (entries: { isIntersecting: boolean }[]) => void) {}
+        observe() {
+          setTimeout(() => this.tell([{ isIntersecting: true }]), 0);
+        }
+        disconnect() {}
+      },
+    );
+    try {
+      endpoints.fetchPhotos
+        .mockResolvedValueOnce({
+          ok: true,
+          data: Array.from({ length: 500 }, (_, at) => media(`${at}.png`)),
+        })
+        .mockResolvedValue({ ok: false, problem: { detail: "No answer." } });
+      render(<PhotoGrid library="lib-1" />);
+
+      expect(await screen.findByText(/No answer\./, {}, { timeout: 10_000 })).toBeInTheDocument();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(endpoints.fetchPhotos).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 

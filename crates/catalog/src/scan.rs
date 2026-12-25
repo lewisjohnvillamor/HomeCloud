@@ -191,7 +191,7 @@ impl From<Entry> for Found {
             path: entry.path,
             name: entry.name,
             size_bytes: entry.size_bytes as i64,
-            modified_at: entry.modified.map(OffsetDateTime::from),
+            modified_at: entry.modified.and_then(crate::timestamp),
         }
     }
 }

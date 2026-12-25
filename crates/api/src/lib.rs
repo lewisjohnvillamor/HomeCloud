@@ -30,6 +30,7 @@ pub mod objects;
 pub mod observability;
 pub mod ocr;
 pub mod passkeys;
+pub mod pdf;
 pub mod photometa;
 pub mod ratelimit;
 pub mod recovery;

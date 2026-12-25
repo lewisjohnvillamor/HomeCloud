@@ -472,3 +472,35 @@ async fn an_upload_that_is_dropped_leaves_nothing_but_a_resumable_one_keeps_its_
     drop(resumable);
     assert_eq!(storage.staged_bytes("session-1").await, 4);
 }
+
+#[tokio::test]
+async fn only_abandoned_single_uploads_are_swept() {
+    let temp = tempfile::TempDir::new().expect("temp dir");
+    let storage = homecloud_storage::FilesystemStorage::open(temp.path())
+        .await
+        .expect("open");
+    let staging = temp.path().join(homecloud_storage::UPLOAD_DIRECTORY);
+    std::fs::create_dir_all(&staging).expect("staging");
+
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3 * 24 * 60 * 60);
+    for (name, aged) in [
+        ("upload-old", true),
+        ("upload-new", false),
+        ("session-old", true),
+    ] {
+        let file = std::fs::File::create(staging.join(name)).expect("create");
+        if aged {
+            file.set_modified(old).expect("age");
+        }
+    }
+
+    let removed = storage
+        .sweep_staging(std::time::Duration::from_secs(2 * 24 * 60 * 60))
+        .await;
+
+    assert_eq!(removed, 1);
+    assert!(!staging.join("upload-old").exists());
+    assert!(staging.join("upload-new").exists());
+    // Resumable ones are swept with their sessions, which know better.
+    assert!(staging.join("session-old").exists());
+}

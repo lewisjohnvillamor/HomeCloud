@@ -100,8 +100,26 @@ pub(crate) async fn store(
         .map_err(storage_error)?;
 
     let item = record_uploaded_file(state, library, &destination).await?;
-    allowance::credit(state, item.id, user).await?;
+    allowance::credit_new(state, item.id, user).await?;
     Ok(item)
+}
+
+/// Puts a file that has arrived where it was asked for and nowhere else.
+/// Refused with a conflict if something is there by now.
+pub(crate) async fn put_new(
+    state: &AppState,
+    storage: &homecloud_storage::FilesystemStorage,
+    user: homecloud_domain::identity::UserId,
+    library: homecloud_domain::identity::LibraryId,
+    path: &homecloud_storage::LibraryPath,
+    staged: homecloud_storage::filesystem::StagedUpload,
+) -> Result<(), ApiError> {
+    storage
+        .finish_upload(staged, path)
+        .await
+        .map_err(storage_error)?;
+    let item = record_uploaded_file(state, library, path).await?;
+    allowance::credit_new(state, item.id, user).await
 }
 
 /// Streams a body to staging, stopping at `limit` or at what `user` may
@@ -148,6 +166,9 @@ pub(crate) async fn receive(
         staged.abort().await;
         return Err(error);
     }
+    // Onto the disk now, which can take seconds, and not once the file it
+    // replaces has been moved out of the way.
+    staged.persist().await.map_err(storage_error)?;
     Ok(staged)
 }
 

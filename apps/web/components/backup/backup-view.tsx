@@ -89,7 +89,7 @@ export function BackupView({ library }: { library: string }) {
     // Ask in batches. A camera roll is bigger than one request should
     // be, and asking in pieces means the answer starts arriving instead
     // of the page sitting silent through one enormous round trip.
-    const wanted = new Set<string>();
+    const sending: File[] = [];
     let alreadyHere = 0;
 
     for (let at = 0; at < chosen.length; at += BACKUP_BATCH) {
@@ -103,16 +103,18 @@ export function BackupView({ library }: { library: string }) {
       if (!answer.ok) {
         setProblem(answer.problem);
         setBusy(false);
+        // Or choosing the same photos again would not count as a change.
+        resetChooser();
         return;
       }
 
       alreadyHere += answer.data.alreadyHere;
-      for (const missing of answer.data.missing) {
-        wanted.add(missing);
+      // By place, not by name: two photos can share a name.
+      for (const missing of answer.data.missingAt) {
+        const file = batch[missing];
+        if (file) sending.push(file);
       }
     }
-
-    const sending = chosen.filter((file) => wanted.has(file.name));
 
     if (sending.length === 0) {
       setSummary(
@@ -156,13 +158,24 @@ export function BackupView({ library }: { library: string }) {
       }
     }
 
-    await finishBackup(library, device.id, sent);
+    // "Last backup" is what somebody checks before wiping a phone, so a
+    // run that left photos behind does not count as one.
+    const failed = sending.length - sent;
+    if (failed === 0) {
+      await finishBackup(library, device.id, sent);
+    }
     await reload();
 
     setSummary(
-      alreadyHere > 0
-        ? `${sent.toLocaleString()} sent. ${alreadyHere.toLocaleString()} were already here.`
-        : `${sent.toLocaleString()} sent.`,
+      [
+        `${sent.toLocaleString()} sent.`,
+        alreadyHere > 0 ? `${alreadyHere.toLocaleString()} were already here.` : "",
+        failed > 0
+          ? `${failed.toLocaleString()} did not send. Choose your photos again to try those.`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
     );
     setBusy(false);
     resetChooser();

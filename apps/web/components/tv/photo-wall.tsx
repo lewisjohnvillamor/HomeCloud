@@ -11,6 +11,12 @@ import styles from "./photo-wall.module.css";
 /** Fallback used before the grid has been measured. */
 const DEFAULT_COLUMNS = 5;
 
+/** How soon to ask again after no answer. */
+const RETRY_MS = 30_000;
+
+/** How often to look for new photos, and for a new day. */
+const REFRESH_MS = 60 * 60 * 1000;
+
 /** How long each photo stays on screen in the slideshow. */
 const SLIDE_MS = 8000;
 
@@ -111,7 +117,24 @@ export function pairedSource(token: string, onRevoked?: () => void): WallSource 
  */
 export function PhotoWall({ source }: { source: WallSource }) {
   const load = useCallback((signal: AbortSignal) => source.memories(signal), [source]);
-  const { state } = useAsyncData<MemoryGroup[]>(load);
+  const { state: latest, reload } = useAsyncData<MemoryGroup[]>(load);
+
+  // A television is left on for weeks with nobody to press "try again":
+  // it asks again by itself, and keeps the pictures it has when an answer
+  // does not come.
+  const [held, setHeld] = useState(latest);
+  if (latest !== held && !(held.phase === "ready" && latest.phase === "failed")) {
+    setHeld(latest);
+  }
+  const state = held;
+  useEffect(() => {
+    if (latest.phase === "loading") return;
+    const timer = window.setTimeout(
+      () => void reload(),
+      latest.phase === "failed" ? RETRY_MS : REFRESH_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [latest, reload]);
 
   const [selected, setSelected] = useState(0);
   const [playing, setPlaying] = useState<number | null>(null);
@@ -137,14 +160,15 @@ export function PhotoWall({ source }: { source: WallSource }) {
     () => groups.flatMap((group) => group.items),
     [groups],
   );
-  // Position of each photo in that list, so a tile does not have to scan
-  // the whole wall to find its own index.
-  const positions = useMemo(() => {
-    const positions = new Map<string, number>();
-    photos.forEach((photo, index) => positions.set(photo.id, index));
-
-    return positions;
-  }, [photos]);
+  // Where each group begins in that list. Not looked up by photo: one
+  // taken on this day is in the recent group as well.
+  const starts = useMemo(
+    () =>
+      groups.map((_, at) =>
+        groups.slice(0, at).reduce((count, group) => count + group.items.length, 0),
+      ),
+    [groups],
+  );
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -284,7 +308,7 @@ export function PhotoWall({ source }: { source: WallSource }) {
   if (state.phase === "failed") {
     return (
       <p className={styles.message} role="alert">
-        {state.problem.detail}
+        {state.problem.detail} Trying again in a moment.
       </p>
     );
   }
@@ -301,7 +325,8 @@ export function PhotoWall({ source }: { source: WallSource }) {
     );
   }
 
-  const current = playing === null ? null : photos[playing];
+  // A refresh can leave fewer photos than there were.
+  const current = playing === null ? null : photos[playing % photos.length];
   const framed = framing ? photos[frame % photos.length] : null;
 
   if (framed) {
@@ -328,7 +353,7 @@ export function PhotoWall({ source }: { source: WallSource }) {
         Arrows to move · Enter to play · Play/pause for the photo frame · Escape to go back
       </p>
 
-      {groups.map((group) => (
+      {groups.map((group, at) => (
         <section key={group.title} className={styles.group}>
           <h2 className={styles.groupTitle}>
             {group.title}
@@ -336,8 +361,8 @@ export function PhotoWall({ source }: { source: WallSource }) {
           </h2>
 
           <ul className={styles.wall} ref={wall}>
-            {group.items.map((photo) => {
-              const index = positions.get(photo.id) ?? 0;
+            {group.items.map((photo, place) => {
+              const index = (starts[at] ?? 0) + place;
               const isSelected = index === selected;
 
               return (

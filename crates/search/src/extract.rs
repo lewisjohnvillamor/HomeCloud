@@ -47,7 +47,8 @@ pub struct Extraction {
 }
 
 impl Extraction {
-    fn empty(status: Status) -> Self {
+    /// A file with no text to index, and why.
+    pub fn unreadable(status: Status) -> Self {
         Self {
             text: String::new(),
             status,
@@ -104,15 +105,17 @@ pub fn is_extractable(content_type: Option<&str>, name: &str) -> bool {
 
 /// Extracts text from a document.
 ///
-/// Blocking and CPU-bound: callers must run it on a blocking pool.
+/// Blocking and CPU-bound: callers must run it on a blocking pool. A PDF
+/// can also end the process it is read in, so the server reads those in
+/// another one.
 /// Never returns an error — a file that cannot be read is a fact about
 /// the file, recorded as a status so the scan does not retry it forever.
 pub fn extract(source: &[u8], content_type: Option<&str>, name: &str) -> Extraction {
     if source.len() as u64 > MAX_SOURCE_BYTES {
-        return Extraction::empty(Status::TooLarge);
+        return Extraction::unreadable(Status::TooLarge);
     }
     if !is_extractable(content_type, name) {
-        return Extraction::empty(Status::Unsupported);
+        return Extraction::unreadable(Status::Unsupported);
     }
 
     // PDF is decided by its signature, not by the name: a file called
@@ -122,7 +125,7 @@ pub fn extract(source: &[u8], content_type: Option<&str>, name: &str) -> Extract
     }
     if matches!(content_type, Some("application/pdf")) {
         // Claimed to be a PDF and is not; nothing else will read it.
-        return Extraction::empty(Status::Failed);
+        return Extraction::unreadable(Status::Failed);
     }
 
     extract_plain_text(source)
@@ -136,7 +139,7 @@ pub fn extract(source: &[u8], content_type: Option<&str>, name: &str) -> Extract
 /// index with noise.
 fn extract_plain_text(source: &[u8]) -> Extraction {
     if looks_binary(source) {
-        return Extraction::empty(Status::Unsupported);
+        return Extraction::unreadable(Status::Unsupported);
     }
 
     let text = String::from_utf8_lossy(source);
@@ -154,11 +157,11 @@ fn extract_pdf(source: &[u8]) -> Extraction {
         Ok(Ok(text)) => finish(normalise(&text)),
         Ok(Err(error)) => {
             tracing::debug!(error = %error, "a pdf could not be read");
-            Extraction::empty(Status::Failed)
+            Extraction::unreadable(Status::Failed)
         }
         Err(_) => {
             tracing::warn!("a pdf caused the extractor to panic; recorded as unreadable");
-            Extraction::empty(Status::Failed)
+            Extraction::unreadable(Status::Failed)
         }
     }
 }

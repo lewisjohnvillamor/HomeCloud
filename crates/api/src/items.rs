@@ -11,7 +11,6 @@ use homecloud_catalog::repository::{self};
 use homecloud_catalog::{mutation, Item};
 use homecloud_storage::{LibraryPath, MutableStorage, ReadOnlyStorage, StorageError};
 use serde::Deserialize;
-use time::OffsetDateTime;
 
 use crate::allowance;
 use crate::app::AppState;
@@ -89,6 +88,25 @@ pub struct MoveRequest {
     pub path: String,
 }
 
+/// Finishes `work` even if whoever asked has gone.
+///
+/// A request is dropped where it stands when its connection closes. In
+/// between moving a file on disk and recording where it went, that left
+/// the file somewhere the library did not know about: a laptop going to
+/// sleep during a save took the document with it.
+pub(crate) async fn unbroken<T: Send + 'static>(
+    work: impl std::future::Future<Output = Result<T, ApiError>> + Send + 'static,
+) -> Result<T, ApiError> {
+    use tracing::Instrument;
+
+    tokio::spawn(work.instrument(tracing::Span::current()))
+        .await
+        .unwrap_or_else(|error| {
+            tracing::error!(error = %error, "a change to a file did not finish");
+            Err(ApiError::internal())
+        })
+}
+
 /// `POST /api/v1/items/{item}/move` — also does renames, which are the
 /// same operation with the same parent.
 pub async fn move_item(
@@ -96,6 +114,15 @@ pub async fn move_item(
     CurrentUser(user): CurrentUser,
     Path(item): Path<String>,
     Json(request): Json<MoveRequest>,
+) -> Result<Json<ItemView>, ApiError> {
+    unbroken(move_now(state, user, item, request)).await
+}
+
+async fn move_now(
+    state: AppState,
+    user: homecloud_domain::identity::UserId,
+    item: String,
+    request: MoveRequest,
 ) -> Result<Json<ItemView>, ApiError> {
     let item = load(&state, user, &item).await?;
     authorize_change(&state, user, item.library).await?;
@@ -170,7 +197,7 @@ pub async fn copy_item(
         .map_err(storage_error)?;
 
     let copied = record_uploaded_file(&state, item.library, &destination).await?;
-    allowance::credit(&state, copied.id, user).await?;
+    allowance::credit_new(&state, copied.id, user).await?;
 
     tracing::info!("a file was copied");
 
@@ -187,6 +214,14 @@ pub async fn trash_item(
     CurrentUser(user): CurrentUser,
     Path(item): Path<String>,
 ) -> Result<Json<ItemView>, ApiError> {
+    unbroken(trash_now(state, user, item)).await
+}
+
+async fn trash_now(
+    state: AppState,
+    user: homecloud_domain::identity::UserId,
+    item: String,
+) -> Result<Json<ItemView>, ApiError> {
     let item = load(&state, user, &item).await?;
     authorize_change(&state, user, item.library).await?;
     if item.trashed_at.is_some() {
@@ -199,7 +234,7 @@ pub async fn trash_item(
         .await
         .map_err(storage_error)?;
 
-    mutation::record_trash(state.db(), item.library, item.id, &item.path, &trash_path)
+    mutation::record_trash(state.db(), item.library, item.id, &trash_path)
         .await
         .map_err(catalog_error)?;
 
@@ -215,6 +250,14 @@ pub async fn restore_item(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
     Path(item): Path<String>,
+) -> Result<Json<ItemView>, ApiError> {
+    unbroken(restore_now(state, user, item)).await
+}
+
+async fn restore_now(
+    state: AppState,
+    user: homecloud_domain::identity::UserId,
+    item: String,
 ) -> Result<Json<ItemView>, ApiError> {
     let item = load(&state, user, &item).await?;
     authorize_change(&state, user, item.library).await?;
@@ -319,7 +362,7 @@ pub async fn record_uploaded_file(
         path,
         ItemKind::File,
         entry.size_bytes as i64,
-        entry.modified.map(OffsetDateTime::from),
+        entry.modified.and_then(homecloud_catalog::timestamp),
     )
     .await
     .map_err(catalog_error)?;

@@ -338,3 +338,75 @@ async fn a_resumed_photo_still_gets_its_capture_date() {
         .await;
     assert_eq!(photos.json()[0]["name"], "chunked.png");
 }
+
+/// A request whose body has begun and not ended, as when a phone loses its
+/// connection: the first bytes arrive, then nothing until told.
+fn stalled(
+    app: &TestApp,
+    session: &str,
+    first: &[u8],
+    rest: &[u8],
+) -> (
+    tokio::task::JoinHandle<StatusCode>,
+    tokio::sync::oneshot::Sender<()>,
+) {
+    use futures::StreamExt;
+    use tower::ServiceExt;
+
+    let (resume, resumed) = tokio::sync::oneshot::channel::<()>();
+    let (first, rest) = (first.to_vec(), rest.to_vec());
+    let body = futures::stream::once(async move { Ok::<_, std::io::Error>(first) }).chain(
+        futures::stream::once(async move {
+            let _ = resumed.await;
+            Ok(rest)
+        }),
+    );
+    let request = axum::http::Request::builder()
+        .method("PATCH")
+        .uri(format!("/api/v1/uploads/{session}?offset=0"))
+        .header(
+            axum::http::header::COOKIE,
+            app.session_cookie().expect("signed in"),
+        )
+        .body(axum::body::Body::from_stream(body))
+        .expect("valid request");
+    let router = app.router();
+    let running =
+        tokio::spawn(async move { router.oneshot(request).await.expect("an answer").status() });
+    (running, resume)
+}
+
+#[tokio::test]
+async fn a_dead_request_cannot_write_into_the_one_that_replaced_it() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let library = signed_in_library(&app).await;
+    let bytes = payload(3000);
+    let session = open(&app, &library, "holiday.bin", bytes.len()).await;
+
+    let (first, resume) = stalled(&app, &session, &bytes[..1000], &bytes[1000..2000]);
+    let path = format!("/api/v1/uploads/{session}");
+    for _ in 0..200 {
+        if app.get(&path).await.json()["offset"] == 1000 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+
+    // The phone tries again while the server still holds the old request.
+    let second = send(&app, &session, 1000, &bytes[1000..2500]).await;
+    assert_eq!(second.json()["offset"], 2500, "{}", second.text());
+
+    let _ = resume.send(());
+    assert_eq!(first.await.expect("finished"), StatusCode::CONFLICT);
+
+    let third = send(&app, &session, 2500, &bytes[2500..]).await;
+    assert_eq!(third.status, StatusCode::OK, "{}", third.text());
+    let finished = app.post_json(&format!("{path}/complete"), json!({})).await;
+    let id = finished.json()["id"].as_str().expect("id").to_owned();
+    let stored = app.get(&format!("/api/v1/items/{id}/content")).await;
+    assert_eq!(stored.body, bytes);
+
+    app.cleanup().await;
+}

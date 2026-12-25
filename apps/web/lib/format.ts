@@ -24,7 +24,7 @@ export function formatBytes(bytes: number): string {
  * ISO string is kept as the accessible title so the exact value is
  * always available.
  */
-export function formatDate(iso: string | null): string {
+export function formatDate(iso: string | null, timeZone?: string): string {
   if (!iso) {
     return "—";
   }
@@ -38,7 +38,25 @@ export function formatDate(iso: string | null): string {
     year: "numeric",
     month: "short",
     day: "numeric",
+    timeZone,
   });
+}
+
+/**
+ * The day a photo was taken, as the camera had it.
+ *
+ * A camera writes the time on its own clock and no zone, so the server
+ * keeps those digits as they are. Shown in the viewer's zone, an evening
+ * in July became the next day, and New Year's Eve the next year.
+ */
+export function formatTaken(iso: string): string {
+  return formatDate(iso, "UTC");
+}
+
+/** Today where this person is, as `YYYY-MM-DD`. */
+export function localToday(now = new Date()): string {
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
 /** Joins a folder path and a name into a library-relative path. */

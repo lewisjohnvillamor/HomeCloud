@@ -42,6 +42,7 @@ struct Inner {
     remote: Option<Arc<homecloud_ai::remote::QuestionReader>>,
     ask_limiter: crate::ask::AskLimiter,
     link_uploads: crate::requests::LinkUploads,
+    writers: crate::uploads::Writers,
     locks: crate::webdav::Locks,
     passkeys: Option<homecloud_auth::PasskeyService>,
     ceremonies: Ceremonies,
@@ -125,6 +126,7 @@ impl AppState {
                 remote: settings.remote,
                 ask_limiter: crate::ask::AskLimiter::new(),
                 link_uploads: crate::requests::LinkUploads::default(),
+                writers: crate::uploads::Writers::default(),
                 locks: crate::webdav::Locks::default(),
                 passkeys,
                 ceremonies: Ceremonies::new(),
@@ -178,6 +180,10 @@ impl AppState {
 
     pub fn locks(&self) -> &crate::webdav::Locks {
         &self.inner.locks
+    }
+
+    pub(crate) fn writers(&self) -> &crate::uploads::Writers {
+        &self.inner.writers
     }
 
     pub fn link_uploads(&self) -> &crate::requests::LinkUploads {

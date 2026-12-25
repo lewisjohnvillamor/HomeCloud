@@ -391,7 +391,12 @@ is treated accordingly:
 - read from EXIF and shown to members of the library, and **stripped from
   everything a share link produces** — both the shared item and its children.
   A link handed to a stranger must not carry someone's address, and the
-  stripping happens in one place that every share response goes through;
+  stripping happens in one place that every share response goes through. A
+  paired television and someone sending files through an upload link are not
+  told either, nor which folders a picture is in;
+- **the original file is the exception.** Downloading a shared photo gives the
+  file as it is, with whatever the camera wrote in it, which can include where
+  it was taken. Pictures shown on the page are made fresh and carry nothing;
 - a photo with only half a coordinate has no location at all. Half a
   coordinate is not a place, and inferring the other half would put a holiday
   in the wrong hemisphere;
@@ -412,6 +417,9 @@ is treated as data rather than as cache:
 - versions are **moved**, never copied. Replacing a file costs no extra space
   and cannot half-succeed on a full disk, and if the replacement fails the
   original is put straight back rather than leaving a gap where a file was;
+- a replacement is on the disk before the old file is moved, and once that
+  move has begun it is finished even if whoever asked has gone. A connection
+  that drops costs the upload, never the file;
 - a restore keeps what was current as a version of its own, so restoring is
   never a way to lose the file you had;
 - a version belongs to its file. Asking for one through a different item is a
@@ -472,10 +480,14 @@ about, so the rules are about not believing it:
 - the destination name is chosen at completion, not when the session opened:
   a long upload can outlive the name being free, and the same never-overwrite
   rule applies as to any other upload;
+- one request writes at a time, and it is the newest. A phone that lost its
+  connection starts again while the server is still waiting on the first
+  request; the first is refused from then on, so the two cannot interleave;
 - staging files live inside the library root, are named by the server, and are
-  swept along with their sessions when one is abandoned.
+  swept along with their sessions when one is abandoned. Those of ordinary
+  uploads the server was stopped in the middle of go after two days.
 
-## 27. Photo Metadata
+## 27. Photo Metadata and Documents
 
 A photo's own header is the least trustworthy part of a photo library —
 arbitrary bytes from arbitrary cameras and arbitrary strangers — so reading it
@@ -495,6 +507,13 @@ is bounded in every direction:
   catalog;
 - a file that says nothing is recorded as having been read, so a library is not
   re-opened in full on every scan.
+
+PDFs are read in a process of their own. The PDF library can be made to run out
+of stack, which ends the process it is in and cannot be caught, or never to
+finish, by a file of a few hundred bytes. The server starts itself again to
+read one file, with no environment, 30 seconds and 1 GB of memory (the memory
+limit on Linux only). If that dies, the file is recorded as unreadable and is
+not tried again until it changes.
 
 ## 28. Television Pairing
 

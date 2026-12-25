@@ -88,6 +88,9 @@ pub struct ManifestEntry {
 pub struct CheckView {
     /// The names still to send, in the order they were offered.
     pub missing: Vec<String>,
+    /// Which of the files asked about those are, counting from zero. Two
+    /// photographs can have one name, and only one of them be missing.
+    pub missing_at: Vec<usize>,
     /// How many of the batch were already here. The number that makes a
     /// repeat backup feel instant rather than broken.
     pub already_here: usize,
@@ -159,13 +162,17 @@ pub async fn register(
     .bind(user.as_uuid())
     .bind(&name)
     .bind(&folder)
-    .fetch_optional(state.db())
+    .fetch_one(state.db())
     .await
-    .map_err(|_| ApiError::internal())?
-    .ok_or_else(|| {
+    .map_err(|error| {
         // The folder index refused it, which means another member of
         // this library already backs a phone of this name up here.
-        ApiError::conflict("Somebody else in this library already backs up a phone with that name.")
+        if crate::auth::is_unique_violation(&error) {
+            return ApiError::conflict(
+                "Somebody else in this library already backs up a phone with that name. Give this one another name.",
+            );
+        }
+        ApiError::internal()
     })?;
 
     let photo_count = count_in(state.db(), library, &row.folder).await?;
@@ -195,19 +202,26 @@ pub async fn check(
     // One query for the whole batch, keyed on the unique path index
     // rather than a scan of the folder: a camera roll is large and this
     // runs every time somebody opens the page.
-    let paths: Vec<String> = body
+    //
+    // A name that was taken is stored beside the first, as "IMG_0001
+    // (2).JPG". Those are asked about too: without them the second
+    // photograph was sent again on every backup, and kept again.
+    let places: Vec<Vec<String>> = body
         .files
         .iter()
-        .map(|file| format!("{}/{}", device.folder, file.name))
+        .map(|file| places(&device.folder, &file.name))
         .collect();
+    let paths: Vec<&String> = places.iter().flatten().collect();
 
     let existing = sqlx::query_as::<_, (String, i64)>(
         // Trashed rows are deliberately included. A photograph somebody
         // deleted must not come back on the next backup, and the trashed
-        // row is the only record that it was ever here.
+        // row is the only record that it was ever here. One that is only
+        // missing is not here any more, and nobody asked for that.
         "SELECT relative_path, size_bytes
            FROM items
-          WHERE library_id = $1 AND kind = 'file' AND relative_path = ANY($2)",
+          WHERE library_id = $1 AND kind = 'file' AND relative_path = ANY($2)
+            AND (missing_since IS NULL OR trashed_at IS NOT NULL)",
     )
     .bind(library.as_uuid())
     .bind(&paths)
@@ -215,24 +229,31 @@ pub async fn check(
     .await
     .map_err(|_| ApiError::internal())?;
 
+    let existing: std::collections::HashSet<(&str, i64)> = existing
+        .iter()
+        .map(|(path, size)| (path.as_str(), *size))
+        .collect();
     let mut missing = Vec::new();
-    for (file, path) in body.files.iter().zip(paths.iter()) {
+    let mut missing_at = Vec::new();
+    for (at, (file, places)) in body.files.iter().zip(&places).enumerate() {
         // Same name and same size is the same photograph. A same name
         // at a different size is a different one, and goes up under a
         // free name — the server never overwrites, so this needs no
         // special handling here.
-        let here = existing
+        let here = places
             .iter()
-            .any(|(existing_path, size)| existing_path == path && *size == file.size_bytes);
+            .any(|path| existing.contains(&(path.as_str(), file.size_bytes)));
 
         if !here {
             missing.push(file.name.clone());
+            missing_at.push(at);
         }
     }
 
     Ok(Json(CheckView {
         already_here: body.files.len() - missing.len(),
         missing,
+        missing_at,
         folder: device.folder,
     }))
 }
@@ -292,6 +313,29 @@ pub async fn forget(
         .map_err(|_| ApiError::internal())?;
 
     Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
+/// How many photographs of one name are told apart. Cameras start their
+/// numbers again every ten thousand, so a few is common and many is not.
+const SAME_NAME: usize = 9;
+
+/// Where a photograph of this name may have been stored: under it, or
+/// under the names an upload is given when that one is taken.
+fn places(folder: &str, name: &str) -> Vec<String> {
+    let path = std::path::Path::new(name);
+    let stem = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or(name);
+    let extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(|extension| format!(".{extension}"))
+        .unwrap_or_default();
+
+    std::iter::once(format!("{folder}/{name}"))
+        .chain((2..=SAME_NAME).map(|copy| format!("{folder}/{stem} ({copy}){extension}")))
+        .collect()
 }
 
 #[derive(sqlx::FromRow)]

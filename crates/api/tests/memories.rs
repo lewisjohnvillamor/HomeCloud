@@ -178,3 +178,43 @@ async fn hidden_memories_are_not_visible_outside_the_library() {
         StatusCode::UNAUTHORIZED
     );
 }
+
+#[tokio::test]
+async fn on_this_day_is_the_day_where_the_person_is() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let library = signed_in_library(&app).await;
+    app.upload(&library, "photo.png", b"\x89PNG\r\n\x1a\n")
+        .await;
+    let tomorrow = time::OffsetDateTime::now_utc() + time::Duration::DAY;
+    sqlx::query("UPDATE items SET taken_at = $1 WHERE name = 'photo.png'")
+        .bind(tomorrow - time::Duration::days(4 * 365 + 1))
+        .execute(&app.db.pool)
+        .await
+        .expect("date the photo");
+
+    let path = format!("/api/v1/libraries/{library}/memories");
+    let on_this_day = |response: support::TestResponse| {
+        keys(&response)
+            .into_iter()
+            .find(|key| key.starts_with("on-this-day"))
+    };
+
+    assert_eq!(on_this_day(app.get(&path).await), None);
+    // East of the server it is tomorrow already.
+    let there = format!(
+        "{path}?today={}-{:02}-{:02}",
+        tomorrow.year(),
+        tomorrow.month() as u8,
+        tomorrow.day()
+    );
+    assert!(on_this_day(app.get(&there).await).is_some());
+    // A date that is today nowhere is not believed.
+    assert_eq!(
+        on_this_day(app.get(&format!("{path}?today=1999-01-01")).await),
+        None
+    );
+
+    app.cleanup().await;
+}

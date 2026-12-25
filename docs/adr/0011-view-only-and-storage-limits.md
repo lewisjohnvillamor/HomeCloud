@@ -29,7 +29,8 @@ that finish in the same instant can together go slightly over.
 disk, which would leave someone at their limit with no way back under it. Items
 in the trash can now be deleted forever, with their earlier versions, one at a
 time and after a confirmation. Only the owner may do it to files someone else
-added. Nothing does it automatically.
+added, or that someone else has written to: saving over a file moves it to the
+saver's storage count, not into their ownership. Nothing does it automatically.
 
 ## Consequences
 

@@ -114,7 +114,7 @@ impl ScanRegistry {
 
         let registry = Arc::clone(self);
         let objects = self.objects.clone();
-        tokio::spawn(async move {
+        let scan = tokio::spawn(async move {
             loop {
                 let outcome = scan::reconcile(&pool, library, &storage).await;
 
@@ -182,8 +182,31 @@ impl ScanRegistry {
                 drop(states);
             }
         });
+        self.watch(library, scan, |state| {
+            state.running = false;
+            state.rescan_requested = false;
+            state.last_error = Some("The scan could not finish.".to_owned());
+        });
 
         self.status(library)
+    }
+
+    /// Puts a library's state right if the work on it panics. Without it
+    /// one file that did that left the library "being scanned" for good,
+    /// and nothing new was found until a restart.
+    fn watch(
+        self: &Arc<Self>,
+        library: LibraryId,
+        work: tokio::task::JoinHandle<()>,
+        reset: fn(&mut ScanState),
+    ) {
+        let registry = Arc::clone(self);
+        tokio::spawn(async move {
+            if let Err(error) = work.await {
+                tracing::error!(error = %error, "work on a library stopped unexpectedly");
+                reset(registry.lock().entry(library.as_uuid()).or_default());
+            }
+        });
     }
 
     /// Reads everything still waiting to be read, however much there is,
@@ -214,7 +237,7 @@ impl ScanRegistry {
         }
 
         let registry = Arc::clone(self);
-        tokio::spawn(async move {
+        let reading = tokio::spawn(async move {
             loop {
                 registry.read_everything(library, &pool, &storage).await;
 
@@ -225,6 +248,10 @@ impl ScanRegistry {
                     return;
                 }
             }
+        });
+        self.watch(library, reading, |state| {
+            state.catching_up = false;
+            state.catch_up_again = false;
         });
     }
 

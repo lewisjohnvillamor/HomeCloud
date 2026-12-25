@@ -509,12 +509,27 @@ pub async fn accept_invitation(
     // to create the account the invitation is for.
     let existing = auth::current_user(&state, &parts).await;
 
+    // Hashed before the transaction opens: it takes a while on purpose.
+    let account = if existing.is_none() {
+        Some(new_account(&request).await?)
+    } else {
+        None
+    };
+
+    // The account, the claim and the membership together. The account used
+    // to be made first, so an invitation withdrawn at that moment left
+    // someone with a name and password and nothing to open.
+    let mut tx = state.db().begin().await.map_err(|error| {
+        tracing::error!(error = %error, "could not begin the acceptance transaction");
+        ApiError::internal()
+    })?;
+
     let (user, display_name) = match existing {
         Some(user) => {
             let display_name: String =
                 sqlx::query_scalar("SELECT display_name FROM users WHERE id = $1")
                     .bind(user.as_uuid())
-                    .fetch_one(state.db())
+                    .fetch_one(&mut *tx)
                     .await
                     .map_err(|error| {
                         tracing::warn!(error = %error, "user lookup failed");
@@ -524,30 +539,14 @@ pub async fn accept_invitation(
             (user, display_name)
         }
         None => {
-            let display_name = request
-                .display_name
-                .as_deref()
-                .map(str::trim)
-                .filter(|name| !name.is_empty() && name.chars().count() <= 64)
-                .ok_or_else(|| ApiError::bad_request("Enter a name of 1 to 64 characters."))?
-                .to_owned();
-            let password = request
-                .password
-                .clone()
-                .ok_or_else(|| ApiError::bad_request("Choose a password."))?;
-
-            homecloud_auth::password::check_policy(&password)
-                .map_err(|error| ApiError::bad_request(error.to_string()))?;
-            let password_hash = homecloud_auth::hash_password(password)
-                .await
-                .map_err(|_| ApiError::internal())?;
+            let (display_name, password_hash) = account.ok_or_else(ApiError::internal)?;
 
             let created: uuid::Uuid = sqlx::query_scalar(
                 "INSERT INTO users (display_name, password_hash) VALUES ($1, $2) RETURNING id",
             )
             .bind(&display_name)
             .bind(&password_hash)
-            .fetch_one(state.db())
+            .fetch_one(&mut *tx)
             .await
             .map_err(|error| {
                 if auth::is_unique_violation(&error) {
@@ -561,13 +560,6 @@ pub async fn accept_invitation(
             (UserId::from_uuid(created), display_name)
         }
     };
-
-    // Claim the invitation and add the membership together: claiming it
-    // first means a second acceptance finds nothing to claim.
-    let mut tx = state.db().begin().await.map_err(|error| {
-        tracing::error!(error = %error, "could not begin the acceptance transaction");
-        ApiError::internal()
-    })?;
 
     let claimed: Option<(uuid::Uuid, String)> = sqlx::query_as(
         "UPDATE invitations
@@ -611,6 +603,29 @@ pub async fn accept_invitation(
     tracing::info!("an invitation was accepted");
 
     auth::issue_session(&state, user, display_name).await
+}
+
+/// The name and password hash of the account someone is asking for.
+async fn new_account(request: &AcceptInvitationRequest) -> Result<(String, String), ApiError> {
+    let display_name = request
+        .display_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty() && name.chars().count() <= 64)
+        .ok_or_else(|| ApiError::bad_request("Enter a name of 1 to 64 characters."))?
+        .to_owned();
+    let password = request
+        .password
+        .clone()
+        .ok_or_else(|| ApiError::bad_request("Choose a password."))?;
+
+    homecloud_auth::password::check_policy(&password)
+        .map_err(|error| ApiError::bad_request(error.to_string()))?;
+    let password_hash = homecloud_auth::hash_password(password)
+        .await
+        .map_err(|_| ApiError::internal())?;
+
+    Ok((display_name, password_hash))
 }
 
 /// Loads an invitation that is still open, or reports "not found".

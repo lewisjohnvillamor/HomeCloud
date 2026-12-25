@@ -990,22 +990,23 @@ export function parseBackupDevices(value: unknown): BackupDevice[] | undefined {
 
 /** What a backup still has to send. */
 export type BackupCheck = {
-  missing: string[];
+  /** Which of the files asked about are missing, counting from zero. */
+  missingAt: number[];
   alreadyHere: number;
   folder: string;
 };
 
 export function parseBackupCheck(value: unknown): BackupCheck | undefined {
   const raw = record(value);
-  if (!raw || !Array.isArray(raw.missing)) {
+  if (!raw || !Array.isArray(raw.missing_at)) {
     return undefined;
   }
-  if (!raw.missing.every((name) => typeof name === "string")) {
+  if (!raw.missing_at.every((at) => typeof at === "number")) {
     return undefined;
   }
 
   return {
-    missing: raw.missing as string[],
+    missingAt: raw.missing_at as number[],
     alreadyHere: typeof raw.already_here === "number" ? raw.already_here : 0,
     folder: typeof raw.folder === "string" ? raw.folder : "",
   };

@@ -432,6 +432,8 @@ pub struct ScreenQuery {
     /// an `<img>` on the photo wall cannot send one; the request log
     /// records paths, never query strings.
     pub token: String,
+    /// The date where the screen is, for the memories route.
+    pub today: Option<String>,
     /// Which item to fetch, for the content and thumbnail routes.
     pub item: Option<String>,
 }
@@ -493,8 +495,18 @@ pub async fn memories(
     Query(query): Query<ScreenQuery>,
 ) -> Result<Json<Vec<MemoryGroup>>, ApiError> {
     let screen = screen(&state, &query.token).await?;
+    let today = crate::library::today(query.today.as_deref());
 
-    Ok(Json(memory_groups(&state, screen.library).await?))
+    let mut groups = memory_groups(&state, screen.library, today).await?;
+    // The screen shows pictures. Where they were taken is for members.
+    for group in &mut groups {
+        group.items = std::mem::take(&mut group.items)
+            .into_iter()
+            .map(crate::view::ItemView::for_outsider)
+            .collect();
+    }
+
+    Ok(Json(groups))
 }
 
 /// `GET /api/v1/tv/thumbnail?token=&item=`

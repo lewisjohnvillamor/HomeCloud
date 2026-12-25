@@ -79,13 +79,16 @@ GET    /api/v1/libraries/{library}/trash                      what is in the tra
 GET    /api/v1/libraries/{library}/scan                       how the scan is going
 POST   /api/v1/libraries/{library}/scan                       start one
 POST   /api/v1/libraries/{library}/folders                    make a folder
-GET    /api/v1/libraries/{library}/memories                   on this day, trips, recently added
+GET    /api/v1/libraries/{library}/memories?today=            on this day, trips, recently added
 GET    /api/v1/libraries/{library}/memories/hidden            memories this library dismissed
 POST   /api/v1/libraries/{library}/memories/hidden            dismiss one, never the photos
 DELETE /api/v1/libraries/{library}/memories/hidden/{key}      show it again
 GET    /api/v1/libraries/{library}/ai                         the private AI level, and what the server can do
 PUT    /api/v1/libraries/{library}/ai                         change it (owner)
 ```
+
+`today` (`YYYY-MM-DD`) is the date where the person is, for "on this day". It is
+ignored if it is not today anywhere. Asking a question takes it in the body.
 
 A search result says why it matched. `matched: "objects"` comes with the labels
 the model gave, so an interface can call it an inference rather than a fact.
@@ -186,6 +189,9 @@ POST   /api/v1/libraries/{library}/backup/devices/{device}/check      which of t
 POST   /api/v1/libraries/{library}/backup/devices/{device}/finish     record what was sent
 ```
 
+A check answers with `missing_at`, the positions of the files to send, because
+two photos can share a name.
+
 ## Television
 
 A paired screen has its own credential, which shows one library's photos and
@@ -197,7 +203,7 @@ GET    /api/v1/tv/pairings/{poll_token}                open   has anyone approve
 POST   /api/v1/tv/pairings/{code}/approve                     approve the code on a screen
 GET    /api/v1/libraries/{library}/tv                         paired screens
 DELETE /api/v1/tv/devices/{device}                            disconnect one
-GET    /api/v1/tv/memories?token=                      open   what the screen shows
+GET    /api/v1/tv/memories?token=&today=               open   what the screen shows
 GET    /api/v1/tv/thumbnail?token=&item=               open   a preview
 GET    /api/v1/tv/content?token=&item=                 open   the full picture
 ```

@@ -527,11 +527,11 @@ pub async fn send(
     drop(room);
 
     let item = record_uploaded_file(&state, capability.library, &destination).await?;
-    allowance::credit(&state, item.id, maker).await?;
+    allowance::credit_new(&state, item.id, maker).await?;
 
     tracing::info!(bytes = received, "a file arrived through an upload link");
 
-    Ok(Json(ItemView::from(&item)))
+    Ok(Json(ItemView::from(&item).for_outsider()))
 }
 
 fn full() -> ApiError {
