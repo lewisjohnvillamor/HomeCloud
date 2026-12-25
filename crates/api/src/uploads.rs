@@ -78,6 +78,46 @@ pub struct UploadSessionView {
     pub expires_at: String,
 }
 
+/// Which request may write to each resumable upload: the newest.
+///
+/// Two could before, when a phone lost its connection and tried again
+/// while the server was still reading the first attempt. Both added to one
+/// file, and the size came out right with the contents wrong.
+///
+/// The newest wins, rather than the first, because the first is usually
+/// the one whose connection is dead.
+#[derive(Debug, Default)]
+pub struct Writers(std::sync::Mutex<std::collections::HashMap<String, Turn>>);
+
+type Turn = std::sync::Arc<tokio::sync::Mutex<u64>>;
+
+impl Writers {
+    /// Waits for the turn to change the file at this path. Held from the
+    /// last look at what is there until the change is recorded, so of two
+    /// saves based on one version the second is told.
+    pub(crate) async fn at(
+        &self,
+        library: LibraryId,
+        path: &homecloud_storage::LibraryPath,
+    ) -> tokio::sync::OwnedMutexGuard<u64> {
+        self.of(format!("{library}/{path}")).lock_owned().await
+    }
+
+    fn of(&self, what: String) -> Turn {
+        let mut writers = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Those nobody holds are finished with.
+        writers.retain(|id, turn| *id == what || std::sync::Arc::strong_count(turn) > 1);
+        writers.entry(what).or_default().clone()
+    }
+}
+
+fn overtaken() -> ApiError {
+    ApiError::conflict("This upload is being continued by a newer request.")
+}
+
 /// `POST /api/v1/uploads` — open a session.
 pub async fn create(
     State(state): State<AppState>,
@@ -177,6 +217,11 @@ pub async fn append(
     let session = load(&state, user, &id).await?;
     let storage = storage_for(&state, session.library).await?;
 
+    let writer = state.writers().of(session.id.to_string());
+    let mut turn = writer.lock().await;
+    // Again, now that nothing else can finish or abandon it.
+    let session = load(&state, user, &id).await?;
+
     let offset = storage.staged_bytes(&session.staging_name).await;
     if query.offset != offset {
         return Err(ApiError::conflict(format!(
@@ -194,6 +239,11 @@ pub async fn append(
         // Never accept more than the file was declared to be: a client
         // that keeps sending must not be able to fill the disk.
         .with_limit(declared.min(MAX_RESUMABLE_BYTES));
+
+    *turn += 1;
+    let mine = *turn;
+    // Held only while writing, never while waiting for the network.
+    drop(turn);
 
     let mut stream = body.into_data_stream();
     let mut written = 0u64;
@@ -217,14 +267,22 @@ pub async fn append(
             ));
         }
 
-        if let Err(error) = staged.write_chunk(&chunk).await {
-            return Err(storage_error(error));
+        let turn = writer.lock().await;
+        if *turn != mine {
+            return Err(overtaken());
         }
+        staged.write_chunk(&chunk).await.map_err(storage_error)?;
+        // Out of this handle before anyone else may measure the file.
+        staged.flush().await.map_err(storage_error)?;
     }
 
     // Durable before acknowledged: the client is about to be told this
     // much arrived, and will continue from there rather than send it
     // again.
+    let turn = writer.lock().await;
+    if *turn != mine {
+        return Err(overtaken());
+    }
     staged.persist().await.map_err(storage_error)?;
 
     let offset = storage.staged_bytes(&session.staging_name).await;
@@ -259,8 +317,19 @@ pub async fn complete(
     CurrentUser(user): CurrentUser,
     Path(id): Path<String>,
 ) -> Result<Json<ItemView>, ApiError> {
+    crate::items::unbroken(finish(state, user, id)).await
+}
+
+async fn finish(state: AppState, user: UserId, id: String) -> Result<Json<ItemView>, ApiError> {
     let session = load(&state, user, &id).await?;
     let storage = storage_for(&state, session.library).await?;
+
+    // Held to the end, so a second request to finish waits and then finds
+    // it finished.
+    let writer = state.writers().of(session.id.to_string());
+    let mut turn = writer.lock().await;
+    *turn += 1;
+    let session = load(&state, user, &id).await?;
 
     let offset = storage.staged_bytes(&session.staging_name).await;
     let declared = session.declared_size.max(0) as u64;
@@ -301,7 +370,7 @@ pub async fn complete(
         })?;
 
     let item = record_uploaded_file(&state, session.library, &destination).await?;
-    allowance::credit(&state, item.id, user).await?;
+    allowance::credit_new(&state, item.id, user).await?;
 
     tracing::info!(bytes = offset, "a resumable upload finished");
 
@@ -316,6 +385,10 @@ pub async fn abort(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let session = load(&state, user, &id).await?;
     let storage = storage_for(&state, session.library).await?;
+
+    let writer = state.writers().of(session.id.to_string());
+    let mut turn = writer.lock().await;
+    *turn += 1;
 
     // The bytes go first: a session row without its staging file is
     // recoverable, a staging file nobody remembers is not.
@@ -450,5 +523,17 @@ pub async fn purge_expired(pool: &PgPool, state: &AppState) -> Result<u64, sqlx:
         }
     }
 
-    Ok(expired.len() as u64)
+    let libraries: Vec<uuid::Uuid> = sqlx::query_scalar("SELECT id FROM libraries")
+        .fetch_all(pool)
+        .await?;
+    let mut removed = expired.len() as u64;
+    for library in libraries {
+        if let Ok(storage) = storage_for(state, LibraryId::from_uuid(library)).await {
+            removed += storage
+                .sweep_staging(std::time::Duration::from_secs(48 * 60 * 60))
+                .await;
+        }
+    }
+
+    Ok(removed)
 }

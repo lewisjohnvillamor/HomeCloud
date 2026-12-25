@@ -688,3 +688,52 @@ async fn deleting_forever_removes_that_and_nothing_else() {
 
     world.app.cleanup().await;
 }
+
+#[tokio::test]
+async fn saving_over_a_file_does_not_make_it_yours_to_destroy() {
+    let Some(world) = Guest::invited_as("member").await else {
+        return;
+    };
+    world.as_owner();
+    let id = world.send_file("will.txt", 3).await.1["id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+
+    world.as_guest();
+    let replace = Request::builder()
+        .method("PUT")
+        .uri(format!("/api/v1/items/{id}/content"))
+        .body(Body::from("x"))
+        .expect("request");
+    assert_eq!(world.app.send(replace).await.status, StatusCode::OK);
+    let item = format!("/api/v1/items/{id}");
+    assert_eq!(
+        world.call("DELETE", &item, json!({})).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        world
+            .call("DELETE", &format!("{item}/forever"), json!({}))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+
+    // Their own, edited by nobody else, still is.
+    let own = world.send_file("own.txt", 3).await.1["id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    let own = format!("/api/v1/items/{own}");
+    world.call("DELETE", &own, json!({})).await;
+    assert_eq!(
+        world
+            .call("DELETE", &format!("{own}/forever"), json!({}))
+            .await
+            .0,
+        StatusCode::NO_CONTENT
+    );
+
+    world.app.cleanup().await;
+}

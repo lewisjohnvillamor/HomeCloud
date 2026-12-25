@@ -308,6 +308,36 @@ async fn rename_or_move(source: &Path, target: &Path) -> io::Result<()> {
     }
 }
 
+/// Renames `source` to `target` without ever replacing what is there.
+///
+/// `rename` silently replaces a file, so one that appeared between a check
+/// and the move was lost. Linux can refuse in the same step.
+#[cfg(target_os = "linux")]
+async fn move_into_new(source: &Path, target: &Path) -> io::Result<()> {
+    use rustix::fs::{renameat_with, RenameFlags, CWD};
+    use rustix::io::Errno;
+
+    let (from, to) = (source.to_path_buf(), target.to_path_buf());
+    let result = tokio::task::spawn_blocking(move || {
+        renameat_with(CWD, &from, CWD, &to, RenameFlags::NOREPLACE)
+    })
+    .await
+    .map_err(io::Error::other)?;
+
+    match result {
+        Ok(()) => Ok(()),
+        Err(Errno::XDEV) => move_across(source.to_path_buf(), target.to_path_buf()).await,
+        // Some filesystems (network ones, mostly) cannot do it in one step.
+        Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => rename_or_move(source, target).await,
+        Err(error) => Err(error.into()),
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+async fn move_into_new(source: &Path, target: &Path) -> io::Result<()> {
+    rename_or_move(source, target).await
+}
+
 /// A staging file that is removed when it is let go, unless it is kept.
 ///
 /// In `Drop` rather than at the end of the work: when a client
@@ -372,6 +402,11 @@ impl StagedUpload {
     pub async fn persist(&mut self) -> Result<(), StorageError> {
         self.file.flush().await.map_err(map_io_error)?;
         self.file.sync_all().await.map_err(map_io_error)
+    }
+
+    /// Hands what was written to the system, so others see it.
+    pub async fn flush(&mut self) -> Result<(), StorageError> {
+        self.file.flush().await.map_err(map_io_error)
     }
 
     /// Abandons the upload and removes the temporary file.
@@ -509,6 +544,36 @@ impl FilesystemStorage {
     pub async fn discard_staged(&self, name: &str) {
         let path = self.root.join(UPLOAD_DIRECTORY).join(name);
         let _ = fs::remove_file(&path).await;
+    }
+
+    /// Removes single-request uploads that nobody is writing any more.
+    ///
+    /// They are removed as the request ends, but not when the server is
+    /// stopped in the middle of one. Resumable uploads have names of their
+    /// own and are swept with their sessions.
+    pub async fn sweep_staging(&self, older_than: std::time::Duration) -> u64 {
+        let Ok(mut entries) = fs::read_dir(self.root.join(UPLOAD_DIRECTORY)).await else {
+            return 0;
+        };
+        let mut removed = 0;
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            if !entry.file_name().to_string_lossy().starts_with("upload-") {
+                continue;
+            }
+            // Every write moves this on, so a slow upload is not old.
+            let idle = match entry.metadata().await {
+                Ok(metadata) if metadata.is_file() => {
+                    metadata.modified().ok().and_then(|at| at.elapsed().ok())
+                }
+                _ => None,
+            };
+            if idle.is_some_and(|idle| idle > older_than)
+                && fs::remove_file(entry.path()).await.is_ok()
+            {
+                removed += 1;
+            }
+        }
+        removed
     }
 
     /// Completes an upload by moving the staged file into place.
@@ -674,7 +739,14 @@ impl MutableStorage for FilesystemStorage {
             fs::create_dir_all(parent).await.map_err(map_io_error)?;
         }
 
-        rename_or_move(&source, &target).await.map_err(map_io_error)
+        // Checked above for the clear answer; refused here for certain,
+        // since something may have taken the name in between.
+        move_into_new(&source, &target)
+            .await
+            .map_err(|error| match error.kind() {
+                io::ErrorKind::AlreadyExists => StorageError::AlreadyExists,
+                _ => map_io_error(error),
+            })
     }
 
     async fn move_to_trash(&self, path: &LibraryPath) -> Result<LibraryPath, StorageError> {

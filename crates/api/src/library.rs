@@ -163,6 +163,28 @@ pub struct SearchQuery {
     pub limit: Option<i64>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct TodayQuery {
+    /// The date where the person is, as `YYYY-MM-DD`.
+    pub today: Option<String>,
+}
+
+/// The day it is for whoever is asking.
+///
+/// Cameras write the date on their own clock, so "on this day" means the
+/// person's day. The server's was used before: in Auckland it showed
+/// yesterday until noon. Anything that is not today somewhere in the
+/// world is ignored.
+pub(crate) fn today(claimed: Option<&str>) -> time::OffsetDateTime {
+    let now = time::OffsetDateTime::now_utc();
+    let format = time::macros::format_description!("[year]-[month]-[day]");
+
+    claimed
+        .and_then(|text| time::Date::parse(text, format).ok())
+        .filter(|date| (*date - now.date()).whole_days().abs() <= 1)
+        .map_or(now, |date| now.replace_date(date))
+}
+
 #[derive(Debug, Serialize)]
 pub struct MemoryGroup {
     /// Stable across requests, so hiding one keeps it hidden.
@@ -182,11 +204,14 @@ pub async fn memories(
     State(state): State<AppState>,
     CurrentUser(user): CurrentUser,
     Path(library): Path<String>,
+    Query(query): Query<TodayQuery>,
 ) -> Result<Json<Vec<MemoryGroup>>, ApiError> {
     let library = parse_library(&library)?;
     authorize(&state, user, library).await?;
 
-    Ok(Json(memory_groups(&state, library).await?))
+    Ok(Json(
+        memory_groups(&state, library, today(query.today.as_deref())).await?,
+    ))
 }
 
 /// The memory groups themselves, without an opinion about who is asking.
@@ -197,8 +222,8 @@ pub async fn memories(
 pub async fn memory_groups(
     state: &AppState,
     library: LibraryId,
+    today: time::OffsetDateTime,
 ) -> Result<Vec<MemoryGroup>, ApiError> {
-    let today = time::OffsetDateTime::now_utc();
     let mut groups = Vec::new();
     let hidden = hidden_keys(state, library).await;
 

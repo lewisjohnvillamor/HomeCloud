@@ -215,6 +215,8 @@ impl TestApp {
     pub async fn create_with(
         customise: impl FnOnce(homecloud_api::app::AppSettings) -> homecloud_api::app::AppSettings,
     ) -> Option<Self> {
+        // The tests are not the server, which is what reads PDFs.
+        homecloud_api::pdf::use_reader(env!("CARGO_BIN_EXE_homecloud-api").into());
         let db = TestDatabase::create().await?;
         let root = tempfile::TempDir::new().expect("temporary library root");
         let state = homecloud_api::app::AppState::new(
@@ -414,7 +416,7 @@ impl TestApp {
             response.text()
         );
 
-        for _ in 0..100 {
+        for _ in 0..800 {
             let status = self.get(&format!("/api/v1/libraries/{library}/scan")).await;
             if status.json()["running"] == false && !status.json()["finished_at"].is_null() {
                 return;

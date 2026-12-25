@@ -65,13 +65,16 @@ pub async fn record_move(
     from: &LibraryPath,
     to: &LibraryPath,
 ) -> Result<(), CatalogError> {
+    // The folder may be on disk and not yet in the catalog, when something
+    // else made it since the last scan. Moved into it without recording
+    // it, the item was in no folder anyone could open.
+    let parent = ensure_ancestors(pool, library, to).await?;
     let from = from.to_string();
     let to = to.to_string();
     let name = to.rsplit('/').next().unwrap_or(&to).to_owned();
 
     let mut tx = pool.begin().await?;
-
-    let parent = parent_id_in(&mut tx, library, &to).await?;
+    give_way(&mut tx, library, item, &from, &to, false).await?;
 
     sqlx::query(
         "UPDATE items
@@ -89,16 +92,22 @@ pub async fn record_move(
     .execute(&mut *tx)
     .await?;
 
-    // Descendants: rewrite the prefix. `left(...) = prefix` rather than
-    // `LIKE prefix || '%'` so a path containing `%` or `_` cannot match
-    // more than it should.
+    // What is in it, found by the folder it is in and not by its path: a
+    // folder of the same name may be in the trash, and what is in that one
+    // stays there. `left(...) = prefix` rather than `LIKE prefix || '%'`
+    // so a path containing `%` or `_` cannot match more than it should.
     let prefix = format!("{from}/");
     sqlx::query(
-        "UPDATE items
+        "WITH RECURSIVE inside AS (
+             SELECT id FROM items WHERE parent_id = $2
+             UNION
+             SELECT i.id FROM items i JOIN inside ON i.parent_id = inside.id
+         )
+         UPDATE items
          SET relative_path = $4 || substring(relative_path from (length($3) + 1)),
              indexed_at = now()
          WHERE library_id = $1
-           AND id <> $2
+           AND id IN (SELECT id FROM inside)
            AND left(relative_path, length($3)) = $3",
     )
     .bind(library.as_uuid())
@@ -118,7 +127,6 @@ pub async fn record_trash(
     pool: &PgPool,
     library: LibraryId,
     item: ItemId,
-    original: &LibraryPath,
     trash_path: &LibraryPath,
 ) -> Result<(), CatalogError> {
     let mut tx = pool.begin().await?;
@@ -133,15 +141,18 @@ pub async fn record_trash(
     .execute(&mut *tx)
     .await?;
 
-    let prefix = format!("{original}/");
     sqlx::query(
-        "UPDATE items SET trashed_at = now()
-         WHERE library_id = $1
-           AND trashed_at IS NULL
-           AND left(relative_path, length($2)) = $2",
+        "WITH RECURSIVE inside AS (
+             SELECT id FROM items WHERE parent_id = $2 AND trashed_at IS NULL
+             UNION
+             SELECT i.id FROM items i JOIN inside ON i.parent_id = inside.id
+              WHERE i.trashed_at IS NULL
+         )
+         UPDATE items SET trashed_at = now()
+         WHERE library_id = $1 AND id IN (SELECT id FROM inside)",
     )
     .bind(library.as_uuid())
-    .bind(&prefix)
+    .bind(item.as_uuid())
     .execute(&mut *tx)
     .await?;
 
@@ -169,12 +180,13 @@ pub async fn record_restore(
     original: &LibraryPath,
     destination: &LibraryPath,
 ) -> Result<(), CatalogError> {
+    let parent = ensure_ancestors(pool, library, destination).await?;
     let to = destination.to_string();
     let name = to.rsplit('/').next().unwrap_or(&to).to_owned();
 
     let mut tx = pool.begin().await?;
-
-    let parent = parent_id_in(&mut tx, library, &to).await?;
+    let from = original.to_string();
+    give_way(&mut tx, library, item, &from, &to, true).await?;
 
     sqlx::query(
         "UPDATE items
@@ -191,13 +203,18 @@ pub async fn record_restore(
     .await?;
 
     sqlx::query(
-        "UPDATE items
+        "WITH RECURSIVE inside AS (
+             SELECT id FROM items
+              WHERE parent_id = $2 AND trashed_at IS NOT NULL AND trash_path IS NULL
+             UNION
+             SELECT i.id FROM items i JOIN inside ON i.parent_id = inside.id
+              WHERE i.trashed_at IS NOT NULL AND i.trash_path IS NULL
+         )
+         UPDATE items
          SET trashed_at = NULL, indexed_at = now(),
              relative_path = $4 || substring(relative_path from (length($3) + 1))
          WHERE library_id = $1
-           AND id <> $2
-           AND trashed_at IS NOT NULL
-           AND trash_path IS NULL
+           AND id IN (SELECT id FROM inside)
            AND left(relative_path, length($3)) = $3",
     )
     .bind(library.as_uuid())
@@ -237,27 +254,41 @@ pub struct Trashed {
     pub items: Vec<uuid::Uuid>,
     /// Names of earlier versions kept of any of them.
     pub versions: Vec<String>,
-    /// Who added each file; `None` when that is not known.
-    added_by: Vec<Option<uuid::Uuid>>,
+    /// For each file, who added it and who wrote what it holds now;
+    /// `None` when that is not known.
+    people: Vec<[Option<uuid::Uuid>; 2]>,
 }
 
 impl Trashed {
+    /// Whether nobody else has had a part in any of it.
     pub fn all_added_by(&self, user: homecloud_domain::identity::UserId) -> bool {
-        self.added_by.iter().all(|by| *by == Some(user.as_uuid()))
+        self.people
+            .iter()
+            .flatten()
+            .all(|by| *by == Some(user.as_uuid()))
     }
 }
+
+/// An item, who added it, who last wrote it, its kind, and its versions.
+type TrashedRow = (
+    uuid::Uuid,
+    Option<uuid::Uuid>,
+    Option<uuid::Uuid>,
+    String,
+    Vec<String>,
+);
 
 /// What a trashed item holds, leaving out anything inside it that was
 /// trashed on its own beforehand: that has its own place in the trash.
 pub async fn trashed_with(pool: &PgPool, item: ItemId) -> Result<Trashed, CatalogError> {
-    let rows: Vec<(uuid::Uuid, Option<uuid::Uuid>, String, Vec<String>)> = sqlx::query_as(
+    let rows: Vec<TrashedRow> = sqlx::query_as(
         "WITH RECURSIVE inside AS (
-             SELECT id, added_by, kind FROM items WHERE id = $1 AND trashed_at IS NOT NULL
+             SELECT id, first_added_by, added_by, kind FROM items WHERE id = $1 AND trashed_at IS NOT NULL
              UNION ALL
-             SELECT i.id, i.added_by, i.kind FROM items i JOIN inside ON i.parent_id = inside.id
+             SELECT i.id, i.first_added_by, i.added_by, i.kind FROM items i JOIN inside ON i.parent_id = inside.id
              WHERE i.trashed_at IS NOT NULL AND i.trash_path IS NULL
          )
-         SELECT inside.id, inside.added_by, inside.kind,
+         SELECT inside.id, inside.first_added_by, inside.added_by, inside.kind,
                 ARRAY(SELECT storage_name FROM content_versions v WHERE v.item_id = inside.id)
          FROM inside",
     )
@@ -268,13 +299,13 @@ pub async fn trashed_with(pool: &PgPool, item: ItemId) -> Result<Trashed, Catalo
     let mut trashed = Trashed {
         items: Vec::with_capacity(rows.len()),
         versions: Vec::new(),
-        added_by: Vec::new(),
+        people: Vec::new(),
     };
-    for (id, added_by, kind, versions) in rows {
+    for (id, first, last, kind, versions) in rows {
         // An empty folder is nobody's: anyone who can change the library
         // may delete it.
         if kind == ItemKind::File.as_str() {
-            trashed.added_by.push(added_by);
+            trashed.people.push([first, last]);
         }
         trashed.items.push(id);
         trashed.versions.extend(versions);
@@ -298,6 +329,81 @@ pub async fn forget(pool: &PgPool, trashed: &Trashed) -> Result<(), CatalogError
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
+    Ok(())
+}
+
+/// Clears the names an item, and what is in it, is about to take of
+/// records of files that are gone.
+///
+/// A file removed outside HomeCloud is remembered as missing and keeps its
+/// path, which nothing else could then be recorded under: the move had
+/// happened on disk and was reported as a database failure. What takes
+/// the name takes over the history, whose bytes are still kept.
+async fn give_way(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    library: LibraryId,
+    item: ItemId,
+    from: &str,
+    to: &str,
+    restoring: bool,
+) -> Result<(), CatalogError> {
+    let pairs: Vec<(uuid::Uuid, uuid::Uuid)> = sqlx::query_as(
+        "WITH RECURSIVE inside AS (
+             SELECT id FROM items WHERE id = $2
+             UNION
+             SELECT i.id FROM items i JOIN inside ON i.parent_id = inside.id
+              WHERE (i.trashed_at IS NOT NULL) = $5 AND i.trash_path IS NULL
+         )
+         SELECT gone.id, moving.id
+           FROM inside
+           JOIN items moving ON moving.id = inside.id
+           JOIN items gone
+             ON gone.library_id = moving.library_id
+            AND gone.trashed_at IS NULL
+            AND gone.missing_since IS NOT NULL
+            AND gone.relative_path = $4 || substring(moving.relative_path from (length($3) + 1))
+          WHERE moving.library_id = $1
+            AND (moving.id = $2 OR left(moving.relative_path, length($3) + 1) = $3 || '/')
+            AND gone.id <> moving.id",
+    )
+    .bind(library.as_uuid())
+    .bind(item.as_uuid())
+    .bind(from)
+    .bind(to)
+    .bind(restoring)
+    .fetch_all(&mut **tx)
+    .await?;
+    if pairs.is_empty() {
+        return Ok(());
+    }
+
+    let (gone, moving): (Vec<_>, Vec<_>) = pairs.into_iter().unzip();
+    for sql in [
+        // With a history that is not only its own, it is not only the
+        // property of whoever added it either.
+        "UPDATE items SET first_added_by = NULL
+           FROM unnest($1::uuid[], $2::uuid[]) AS pair(gone, moving)
+          WHERE items.id = pair.moving
+            AND EXISTS (SELECT 1 FROM content_versions v WHERE v.item_id = pair.gone)
+            AND first_added_by IS DISTINCT FROM
+                (SELECT g.first_added_by FROM items g WHERE g.id = pair.gone)",
+        "UPDATE content_versions SET item_id = pair.moving
+           FROM unnest($1::uuid[], $2::uuid[]) AS pair(gone, moving)
+          WHERE item_id = pair.gone",
+        "UPDATE items SET parent_id = pair.moving
+           FROM unnest($1::uuid[], $2::uuid[]) AS pair(gone, moving)
+          WHERE parent_id = pair.gone",
+    ] {
+        sqlx::query(sql)
+            .bind(&gone)
+            .bind(&moving)
+            .execute(&mut **tx)
+            .await?;
+    }
+    sqlx::query("DELETE FROM items WHERE id = ANY($1)")
+        .bind(&gone)
+        .execute(&mut **tx)
+        .await?;
     Ok(())
 }
 
@@ -341,25 +447,4 @@ async fn ensure_ancestors(
     }
 
     Ok(parent)
-}
-
-async fn parent_id_in(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    library: LibraryId,
-    path: &str,
-) -> Result<Option<ItemId>, CatalogError> {
-    let Some((parent_path, _)) = path.rsplit_once('/') else {
-        return Ok(None);
-    };
-
-    let id: Option<uuid::Uuid> = sqlx::query_scalar(
-        "SELECT id FROM items
-         WHERE library_id = $1 AND relative_path = $2 AND trashed_at IS NULL",
-    )
-    .bind(library.as_uuid())
-    .bind(parent_path)
-    .fetch_optional(&mut **tx)
-    .await?;
-
-    Ok(id.map(ItemId::from_uuid))
 }

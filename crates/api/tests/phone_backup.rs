@@ -361,3 +361,79 @@ async fn another_members_phone_is_not_reachable() {
 
     app.db.cleanup().await;
 }
+
+#[tokio::test]
+async fn two_photographs_of_one_name_are_each_sent_once() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let library = library(&app).await;
+    let (device, folder) = phone(&app, &library, "Ada's phone").await;
+    let place = format!("{folder}/IMG_0001.jpg");
+    app.upload(&library, &place, b"first").await;
+
+    let roll = json!([
+        { "name": "IMG_0001.jpg", "size_bytes": 5 },
+        { "name": "IMG_0001.jpg", "size_bytes": 12 },
+    ]);
+    let path = format!("/api/v1/libraries/{library}/backup/devices/{device}/check");
+    let answer = app
+        .post_json(&path, json!({ "files": roll.clone() }))
+        .await
+        .json();
+    // Which one, not only what it is called.
+    assert_eq!(answer["missing_at"], json!([1]), "{answer}");
+
+    // It is stored beside the first, and recognised there afterwards.
+    let stored = app.upload(&library, &place, b"second photo").await;
+    assert_ne!(stored.json()["name"], "IMG_0001.jpg");
+    let again = app.post_json(&path, json!({ "files": roll })).await.json();
+    assert_eq!(again["missing_at"], json!([]), "{again}");
+    assert_eq!(again["already_here"], 2);
+
+    app.cleanup().await;
+}
+
+#[tokio::test]
+async fn a_photograph_the_server_has_lost_is_asked_for_again() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let library = library(&app).await;
+    let (device, folder) = phone(&app, &library, "Ada's phone").await;
+    let place = format!("{folder}/IMG_0001.jpg");
+    app.upload(&library, &place, b"first").await;
+    std::fs::remove_file(app.root_path().join(&place)).expect("lost");
+    app.scan(&library).await;
+
+    let answer = check(
+        &app,
+        &library,
+        &device,
+        json!([{ "name": "IMG_0001.jpg", "size_bytes": 5 }]),
+    )
+    .await;
+    assert_eq!(answer.missing, ["IMG_0001.jpg"]);
+
+    app.cleanup().await;
+}
+
+#[tokio::test]
+async fn two_people_with_phones_of_one_name_are_told_so() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    let library = library(&app).await;
+    phone(&app, &library, "iPhone").await;
+    join_as(&app, &library, "Grace").await;
+
+    let second = app
+        .post_json(
+            &format!("/api/v1/libraries/{library}/backup/devices"),
+            json!({ "name": "iPhone" }),
+        )
+        .await;
+    assert_eq!(second.status, StatusCode::CONFLICT, "{}", second.text());
+
+    app.cleanup().await;
+}

@@ -53,7 +53,7 @@ pub async fn index_after(
                 pool,
                 library,
                 &document,
-                &unreadable(Status::Unsupported),
+                &extract::Extraction::unreadable(Status::Unsupported),
                 &mut summary,
             )
             .await;
@@ -72,7 +72,7 @@ pub async fn index_after(
                     pool,
                     library,
                     &document,
-                    &unreadable(Status::TooLarge),
+                    &extract::Extraction::unreadable(Status::TooLarge),
                     &mut summary,
                 )
                 .await;
@@ -83,6 +83,12 @@ pub async fn index_after(
                 continue;
             }
         };
+
+        if crate::pdf::is_pdf(&source) {
+            let extraction = crate::pdf::read(source).await;
+            record(pool, library, &document, &extraction, &mut summary).await;
+            continue;
+        }
 
         let content_type = document.content_type.clone();
         let name = document.name.clone();
@@ -109,14 +115,6 @@ pub async fn index_after(
     }
 
     (summary, last)
-}
-
-fn unreadable(status: Status) -> extract::Extraction {
-    extract::Extraction {
-        text: String::new(),
-        status,
-        truncated: false,
-    }
 }
 
 async fn record(

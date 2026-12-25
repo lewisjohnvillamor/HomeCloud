@@ -401,3 +401,26 @@ async fn a_non_member_cannot_list_or_unpair_screens() {
         StatusCode::OK
     );
 }
+
+#[tokio::test]
+async fn a_screen_is_not_told_where_photos_were_taken_or_kept() {
+    let Some(app) = TestApp::create().await else {
+        return;
+    };
+    app.sign_up_owner().await;
+    let library = app.library_id().await;
+    app.upload(&library, "Family/Home/p.png", b"\x89PNG\r\n\x1a\n")
+        .await;
+    sqlx::query("UPDATE items SET latitude = 51.5, longitude = -0.12 WHERE name = 'p.png'")
+        .execute(&app.db.pool)
+        .await
+        .expect("locate");
+    let token = paired_screen(&app, &library).await;
+
+    let shown = app.get(&format!("/api/v1/tv/memories?token={token}")).await;
+    assert!(shown.text().contains("p.png"), "{}", shown.text());
+    assert!(!shown.text().contains("51.5"), "{}", shown.text());
+    assert!(!shown.text().contains("Family"), "{}", shown.text());
+
+    app.cleanup().await;
+}

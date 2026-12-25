@@ -477,3 +477,215 @@ async fn a_copied_file_keeps_its_date() {
 
     drive.app.cleanup().await;
 }
+
+/// A save whose body ends only when told to, as on a slow connection.
+fn slowly(
+    drive: &Drive,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &'static str,
+) -> (
+    tokio::task::JoinHandle<axum::response::Response>,
+    tokio::sync::oneshot::Receiver<()>,
+    tokio::sync::oneshot::Sender<()>,
+) {
+    use futures::StreamExt;
+    use tower::ServiceExt;
+
+    let (started, has_started) = tokio::sync::oneshot::channel();
+    let (finish, finished) = tokio::sync::oneshot::channel::<()>();
+    // Asked for only once the conditions have been looked at.
+    let body = futures::stream::once(async move {
+        let _ = started.send(());
+        Ok::<_, std::io::Error>(axum::body::Bytes::new())
+    })
+    .chain(futures::stream::once(async move {
+        let _ = finished.await;
+        Ok(axum::body::Bytes::from_static(body.as_bytes()))
+    }));
+    let mut request = Request::builder()
+        .method("PUT")
+        .uri(format!("/dav{path}"))
+        .header("authorization", &drive.credentials);
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    let request = request
+        .body(axum::body::Body::from_stream(body))
+        .expect("request");
+    let router = drive.app.router();
+    let running = tokio::spawn(async move { router.oneshot(request).await.expect("answer") });
+    (running, has_started, finish)
+}
+
+#[tokio::test]
+async fn a_slow_save_does_not_land_on_a_newer_one() {
+    let Some(drive) = Drive::create().await else {
+        return;
+    };
+    let first = drive.send("PUT", "/Home/a.txt", &[], b"one").await;
+    let etag = first.headers["etag"].to_str().expect("etag").to_owned();
+    let based_on = [("if-match", etag.as_str())];
+
+    let (slow, started, finish) = slowly(&drive, "/Home/a.txt", &based_on, "from the slow one");
+    started.await.expect("started");
+    let quick = drive.send("PUT", "/Home/a.txt", &based_on, b"newer").await;
+    assert_eq!(quick.status, StatusCode::NO_CONTENT);
+    let _ = finish.send(());
+
+    let answer = slow.await.expect("finished");
+    assert_eq!(answer.status(), StatusCode::PRECONDITION_FAILED);
+    assert_eq!(drive.disk("a.txt").as_deref(), Some(&b"newer"[..]));
+
+    drive.app.cleanup().await;
+}
+
+#[tokio::test]
+async fn two_new_files_of_one_name_do_not_pass_for_each_other() {
+    let Some(drive) = Drive::create().await else {
+        return;
+    };
+    let new = [("if-none-match", "*"), ("x-oc-mtime", "1000000000")];
+
+    let (slow, started, finish) = slowly(&drive, "/Home/n.txt", &new, "slow");
+    started.await.expect("started");
+    assert_eq!(
+        drive.put("/Home/n.txt", b"quick").await,
+        StatusCode::CREATED
+    );
+    let _ = finish.send(());
+
+    // Refused, rather than told that the other file is its own.
+    let answer = slow.await.expect("finished");
+    assert_eq!(answer.status(), StatusCode::PRECONDITION_FAILED);
+    assert_eq!(drive.disk("n.txt").as_deref(), Some(&b"quick"[..]));
+    assert_eq!(drive.disk("n (2).txt"), None);
+
+    drive.app.cleanup().await;
+}
+
+#[tokio::test]
+async fn a_save_cut_off_at_any_moment_leaves_the_file_there() {
+    use tower::ServiceExt;
+
+    let Some(drive) = Drive::create().await else {
+        return;
+    };
+    for attempt in 0..60u64 {
+        let path = format!("/Home/{attempt}.txt");
+        drive.put(&path, b"before").await;
+        let request = Request::builder()
+            .method("PUT")
+            .uri(format!("/dav{path}"))
+            .header("authorization", &drive.credentials)
+            .body(axum::body::Body::from(vec![b'x'; 200_000]))
+            .expect("request");
+        let router = drive.app.router();
+        // Dropped part-way, which is what a closed connection does.
+        let _ = tokio::time::timeout(
+            std::time::Duration::from_micros(attempt * 400),
+            router.oneshot(request),
+        )
+        .await;
+    }
+    // Whatever had begun is allowed to end.
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+
+    for attempt in 0..60 {
+        let held = drive.disk(&format!("{attempt}.txt"));
+        assert!(
+            held.as_ref()
+                .is_some_and(|bytes| bytes == b"before" || bytes.len() == 200_000),
+            "{attempt} is gone or half written"
+        );
+    }
+    let replaced = (0..60)
+        .filter(|attempt| {
+            drive
+                .disk(&format!("{attempt}.txt"))
+                .is_some_and(|bytes| bytes.len() == 200_000)
+        })
+        .count() as i64;
+    assert!(
+        (1..60).contains(&replaced),
+        "nothing was cut off: {replaced}"
+    );
+    assert_eq!(
+        drive.count("SELECT count(*) FROM content_versions").await,
+        replaced
+    );
+
+    drive.app.cleanup().await;
+}
+
+#[tokio::test]
+async fn a_draft_moved_over_a_file_brings_its_history() {
+    let Some(drive) = Drive::create().await else {
+        return;
+    };
+    drive.put("/Home/final.txt", b"final").await;
+    for draft in ["one", "two", "three"] {
+        drive.put("/Home/draft.txt", draft.as_bytes()).await;
+    }
+    let moved = drive
+        .send(
+            "MOVE",
+            "/Home/draft.txt",
+            &[("destination", "/dav/Home/final.txt")],
+            b"",
+        )
+        .await;
+    assert_eq!(moved.status, StatusCode::NO_CONTENT);
+
+    // Two drafts and what was there: reachable, and counted.
+    assert_eq!(
+        drive
+            .count(
+                "SELECT count(*) FROM content_versions v JOIN items i ON i.id = v.item_id
+                  WHERE i.name = 'final.txt'"
+            )
+            .await,
+        3
+    );
+
+    drive.app.cleanup().await;
+}
+
+#[tokio::test]
+async fn a_name_whose_file_is_missing_can_be_used_again() {
+    let Some(drive) = Drive::create().await else {
+        return;
+    };
+    drive.put("/Home/old.txt", b"older").await;
+    drive.put("/Home/old.txt", b"old").await;
+    drive.put("/Home/new.txt", b"new").await;
+    std::fs::remove_file(drive.app.root_path().join("old.txt")).expect("remove");
+    sqlx::query("UPDATE items SET missing_since = now() WHERE name = 'old.txt'")
+        .execute(&drive.app.db.pool)
+        .await
+        .expect("missing");
+
+    let moved = drive
+        .send(
+            "MOVE",
+            "/Home/new.txt",
+            &[("destination", "/dav/Home/old.txt")],
+            b"",
+        )
+        .await;
+    assert_eq!(moved.status, StatusCode::CREATED, "{}", moved.text());
+
+    assert_eq!(drive.disk("old.txt").as_deref(), Some(&b"new"[..]));
+    let found = drive.send("GET", "/Home/old.txt", &[], b"").await;
+    assert_eq!(found.body, b"new");
+    assert_eq!(drive.count("SELECT count(*) FROM items").await, 1);
+    // What the missing file used to hold is still kept, and reachable.
+    assert_eq!(
+        drive
+            .count("SELECT count(*) FROM content_versions v JOIN items i ON i.id = v.item_id")
+            .await,
+        1
+    );
+
+    drive.app.cleanup().await;
+}

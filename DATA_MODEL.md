@@ -73,6 +73,7 @@ Each index answers a query the app makes. The ones that matter at a million file
 | Words in names, documents and labels | `items_name_search`, `item_text_search`, `item_objects_search` |
 | Duplicates | `items_by_content_hash` |
 | Someone's storage use | `items_added_by` |
+| Move, trash, restore or delete a folder with what is in it | `items_children` |
 
 Most are partial: they leave out trashed and missing files, which no page shows.
 

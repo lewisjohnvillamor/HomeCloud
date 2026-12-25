@@ -9,8 +9,21 @@ use homecloud_api::{db, SERVICE_NAME};
 use tokio::net::TcpListener;
 use tokio::signal;
 
+fn main() -> ExitCode {
+    // Before anything is set up: this process may be here only to read one
+    // file that could take it down.
+    if std::env::args().nth(1).as_deref() == Some(homecloud_api::pdf::ARGUMENT) {
+        return if homecloud_api::pdf::answer() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
+    serve()
+}
+
 #[tokio::main]
-async fn main() -> ExitCode {
+async fn serve() -> ExitCode {
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()

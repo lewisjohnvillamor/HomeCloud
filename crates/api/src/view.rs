@@ -68,6 +68,14 @@ impl ItemView {
         }
     }
 
+    /// What someone with no place in the library may know of an item: not
+    /// where it was taken, and not which folders it is in.
+    pub fn for_outsider(self) -> Self {
+        let mut view = self.without_location();
+        view.path = view.name.clone();
+        view
+    }
+
     /// The same item with its location removed.
     ///
     /// Everything a share link produces goes through this. Where a photo

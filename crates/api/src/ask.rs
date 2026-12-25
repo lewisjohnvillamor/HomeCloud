@@ -16,7 +16,6 @@ use axum::Json;
 use homecloud_ai::remote::{Interpretation, KindFilter, RemoteError, MAX_QUESTION_CHARS};
 use homecloud_domain::identity::UserId;
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
 
 use crate::app::AppState;
 use crate::auth::CurrentUser;
@@ -37,6 +36,8 @@ const MAX_TRACKED: usize = 4096;
 #[derive(Debug, Deserialize)]
 pub struct AskRequest {
     pub question: String,
+    /// The date where the person is, so "yesterday" is theirs.
+    pub today: Option<String>,
 }
 
 /// What was understood, in the words the interface shows.
@@ -87,7 +88,7 @@ pub async fn ask(
 
     state.ask_limiter().allow(user)?;
 
-    let today = OffsetDateTime::now_utc().date();
+    let today = crate::library::today(request.today.as_deref()).date();
     let started = Instant::now();
     let interpretation = reader.interpret(question, today).await.map_err(|error| {
         // The outcome and timing, never the question or the reply.

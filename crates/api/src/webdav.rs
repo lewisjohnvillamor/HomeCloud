@@ -17,7 +17,6 @@ use axum::Json;
 use homecloud_catalog::{guess_content_type, mutation, repository, Item, ItemKind};
 use homecloud_domain::identity::{LibraryId, UserId};
 use homecloud_storage::{Entry, FilesystemStorage, LibraryPath, ReadOnlyStorage, StorageError};
-use time::OffsetDateTime;
 
 use crate::app::AppState;
 use crate::auth::CurrentUser;
@@ -85,6 +84,7 @@ fn challenge() -> Response {
 }
 
 /// Something in a library: which one, and where in it.
+#[derive(Clone)]
 struct Place {
     user: UserId,
     library: LibraryId,
@@ -368,7 +368,7 @@ async fn propfind(
 }
 
 fn describe(entry: &Entry) -> xml::Resource {
-    let modified = entry.modified.map(OffsetDateTime::from);
+    let modified = entry.modified.and_then(homecloud_catalog::timestamp);
     if entry.is_directory() {
         xml::Resource::folder(&entry.name, modified)
     } else {
@@ -429,8 +429,8 @@ async fn get(place: &Place, headers: &HeaderMap) -> Result<Response, ApiError> {
     };
     let out = response.headers_mut();
     out.insert(header::ETAG, HeaderValue::from_str(&etag).expect("ascii"));
-    if let Some(modified) = entry.modified {
-        if let Ok(value) = HeaderValue::from_str(&xml::http_date(modified.into())) {
+    if let Some(modified) = entry.modified.and_then(homecloud_catalog::timestamp) {
+        if let Ok(value) = HeaderValue::from_str(&xml::http_date(modified)) {
             out.insert(header::LAST_MODIFIED, value);
         }
     }
@@ -484,23 +484,18 @@ async fn refused(
     }
 }
 
-async fn put(
+/// Whether a file may be saved here now: what is there, or a refusal.
+async fn may_save(
     state: &AppState,
     place: &Place,
     headers: &HeaderMap,
-    body: Body,
-) -> Result<Response, ApiError> {
-    place.writable()?;
+) -> Result<Result<Option<Entry>, Response>, ApiError> {
     if let Some(refusal) = refused(state, place, headers).await? {
-        return Ok(refusal);
+        return Ok(Err(refusal));
     }
-    if headers.contains_key(header::CONTENT_RANGE) {
-        return Err(ApiError::bad_request("Send the whole file."));
-    }
-
     let existing = place.entry().await?;
     if existing.as_ref().is_some_and(Entry::is_directory) {
-        return Ok(StatusCode::METHOD_NOT_ALLOWED.into_response());
+        return Ok(Err(StatusCode::METHOD_NOT_ALLOWED.into_response()));
     }
     let current = existing.as_ref().map(etag);
     let current = current.as_deref().unwrap_or("none");
@@ -508,24 +503,71 @@ async fn put(
         || (headers.contains_key(header::IF_MATCH) && existing.is_none())
         || (existing.is_some() && matches(headers, header::IF_NONE_MATCH, current) == Some(true))
     {
-        return Ok(precondition_failed());
+        return Ok(Err(precondition_failed()));
     }
+    if existing.is_none() {
+        place.parent_exists().await?;
+    }
+    Ok(Ok(existing))
+}
+
+async fn put(
+    state: &AppState,
+    place: &Place,
+    headers: &HeaderMap,
+    body: Body,
+) -> Result<Response, ApiError> {
+    place.writable()?;
+    if headers.contains_key(header::CONTENT_RANGE) {
+        return Err(ApiError::bad_request("Send the whole file."));
+    }
+    // Before taking the body, so a refusal does not cost the upload.
+    if let Err(refusal) = may_save(state, place, headers).await? {
+        return Ok(refusal);
+    }
+    let staged = crate::transfers::receive(
+        state,
+        &place.storage,
+        place.user,
+        place.library,
+        body,
+        MAX_FILE_BYTES,
+    )
+    .await?;
+
+    let (state, place, headers) = (state.clone(), place.clone(), headers.clone());
+    items::unbroken(async move { save(&state, &place, &headers, staged).await }).await
+}
+
+/// Puts a file that has arrived in its place.
+async fn save(
+    state: &AppState,
+    place: &Place,
+    headers: &HeaderMap,
+    staged: homecloud_storage::filesystem::StagedUpload,
+) -> Result<Response, ApiError> {
+    let _turn = state.writers().at(place.library, &place.path).await;
+    // Asked again. The body can take an hour, and someone else may have
+    // saved, or opened the file, in that time.
+    let existing = match may_save(state, place, headers).await? {
+        Ok(existing) => existing,
+        Err(refusal) => return Ok(refusal),
+    };
 
     let status = if existing.is_some() {
         let item = place.item(state).await?;
-        crate::versions::replace_contents(state, place.user, &item, body, MAX_FILE_BYTES).await?;
+        crate::versions::replace_contents(state, place.user, &item, staged).await?;
         StatusCode::NO_CONTENT
     } else {
-        place.parent_exists().await?;
-        crate::transfers::store(
+        let put = crate::transfers::put_new(
             state,
+            &place.storage,
             place.user,
             place.library,
             &place.path,
-            body,
-            MAX_FILE_BYTES,
-        )
-        .await?;
+            staged,
+        );
+        put.await?;
         StatusCode::CREATED
     };
 
@@ -563,7 +605,11 @@ fn sent_time(value: &str) -> Option<SystemTime> {
         return None;
     }
     let nanos = format!("{fraction:0<9}").parse().ok()?;
-    SystemTime::UNIX_EPOCH.checked_add(std::time::Duration::new(seconds.parse().ok()?, nanos))
+    SystemTime::UNIX_EPOCH
+        .checked_add(std::time::Duration::new(seconds.parse().ok()?, nanos))
+        // Milliseconds sent as seconds, usually. Better no date than the
+        // year 55000.
+        .filter(|at| homecloud_catalog::timestamp(*at).is_some())
 }
 
 async fn set_modified(
@@ -704,7 +750,12 @@ async fn relocate(
         // the document keeps its links, albums and history.
         Some(target) if is_move && !source.is_directory() && !target.is_directory() => {
             let target = to.item(state).await?;
-            crate::versions::replace_by_moving(state, from.user, &target, &item).await?;
+            let (state_, user) = (state.clone(), from.user);
+            items::unbroken(async move {
+                let _turn = state_.writers().at(target.library, &target.path).await;
+                crate::versions::replace_by_moving(&state_, user, &target, &item).await
+            })
+            .await?;
             state.locks().forget(&from.key());
             return Ok(status.into_response());
         }
@@ -802,18 +853,37 @@ async fn lock(
     // Locking a name nothing has yet reserves it with an empty file,
     // which is how macOS begins every copy.
     if !existed {
-        if let Err(error) = crate::transfers::store(
+        let (state_, place_) = (state.clone(), place.clone());
+        let empty = crate::transfers::receive(
             state,
+            &place.storage,
             place.user,
             place.library,
-            &place.path,
             Body::empty(),
             0,
-        )
-        .await
-        {
-            state.locks().forget(&place.key());
-            return Err(error);
+        );
+        let reserved = match empty.await {
+            Ok(empty) => {
+                items::unbroken(async move {
+                    let Place {
+                        storage,
+                        user,
+                        library,
+                        path,
+                        ..
+                    } = &place_;
+                    crate::transfers::put_new(&state_, storage, *user, *library, path, empty).await
+                })
+                .await
+            }
+            Err(error) => Err(error),
+        };
+        // Something arriving there first is as good as an empty file.
+        if let Err(error) = reserved {
+            if place.entry().await?.is_none() {
+                state.locks().forget(&place.key());
+                return Err(error);
+            }
         }
     }
     let status = if existed {
@@ -857,6 +927,7 @@ mod tests {
             "5.x",
             "5.1234567890",
             "99999999999999999999",
+            "1700000000000",
         ] {
             assert_eq!(sent_time(bad), None, "{bad}");
         }

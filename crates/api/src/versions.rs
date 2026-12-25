@@ -76,20 +76,28 @@ pub async fn replace(
     let item = readable(&state, user, &item).await?;
     authorize_change(&state, user, item.library).await?;
 
-    let refreshed = replace_contents(&state, user, &item, body, MAX_UPLOAD_BYTES).await?;
+    let storage = storage_for(&state, item.library).await?;
+    replaceable(&item)?;
 
-    Ok(Json(ItemView::from(&refreshed)))
+    // The new contents are staged first: if the upload fails there must
+    // still be a file where the old one was.
+    let staged =
+        crate::transfers::receive(&state, &storage, user, item.library, body, MAX_UPLOAD_BYTES)
+            .await?;
+
+    crate::items::unbroken(async move {
+        // As it is now: it may have been moved while the body arrived.
+        let item = repository::item_for_user(state.db(), user, item.id)
+            .await
+            .map_err(catalog_error)?;
+        let _turn = state.writers().at(item.library, &item.path).await;
+        let refreshed = replace_contents(&state, user, &item, staged).await?;
+        Ok(Json(ItemView::from(&refreshed)))
+    })
+    .await
 }
 
-/// Streams a body over an existing file, keeping what it held as a
-/// version. The caller has established that `user` may change it.
-pub(crate) async fn replace_contents(
-    state: &AppState,
-    user: UserId,
-    item: &homecloud_catalog::Item,
-    body: Body,
-    limit: u64,
-) -> Result<homecloud_catalog::Item, ApiError> {
+fn replaceable(item: &homecloud_catalog::Item) -> Result<(), ApiError> {
     if item.is_folder() {
         return Err(ApiError::bad_request(
             "A folder has no contents to replace.",
@@ -100,16 +108,25 @@ pub(crate) async fn replace_contents(
             "Restore this file before replacing its contents.",
         ));
     }
+    Ok(())
+}
 
+/// Puts what has arrived in place of an existing file, keeping what it
+/// held as a version.
+///
+/// The caller has established that `user` may change it, holds the turn
+/// to change that path, and runs this through [`crate::items::unbroken`].
+pub(crate) async fn replace_contents(
+    state: &AppState,
+    user: UserId,
+    item: &homecloud_catalog::Item,
+    staged: homecloud_storage::filesystem::StagedUpload,
+) -> Result<homecloud_catalog::Item, ApiError> {
+    replaceable(item)?;
     let storage = storage_for(state, item.library).await?;
 
-    // The new contents are staged first: if the upload fails there must
-    // still be a file where the old one was.
-    let staged =
-        crate::transfers::receive(state, &storage, user, item.library, body, limit).await?;
-
-    // Only now is the old file moved aside, leaving the path free for
-    // the replacement.
+    // The old file is moved aside, leaving the path free for the
+    // replacement.
     let kept = storage.keep_version(&item.path).await.map_err(|error| {
         tracing::warn!(error = %error, "could not keep a version");
         storage_error(error)
@@ -136,7 +153,9 @@ pub(crate) async fn replace_contents(
 /// saves by writing a new file and moving it over the old.
 ///
 /// `target` stays the same item, with its links and albums, and gains a
-/// version; `source` is gone, having become the contents of `target`.
+/// version; `source` is gone, having become the contents of `target`, and
+/// what `source` held before that is part of the history too. Like
+/// [`replace_contents`], run through [`crate::items::unbroken`].
 pub(crate) async fn replace_by_moving(
     state: &AppState,
     user: UserId,
@@ -154,15 +173,33 @@ pub(crate) async fn replace_by_moving(
         return Err(storage_error(error));
     }
 
-    sqlx::query("DELETE FROM items WHERE id = $1 AND library_id = $2")
+    let closed = async {
+        let mut tx = state.db().begin().await?;
+        sqlx::query("UPDATE content_versions SET item_id = $1 WHERE item_id = $2")
+            .bind(target.id.as_uuid())
+            .bind(source.id.as_uuid())
+            .execute(&mut *tx)
+            .await?;
+        // Made of two people's work, it is not either's to destroy.
+        sqlx::query(
+            "UPDATE items SET first_added_by = NULL WHERE id = $1 AND first_added_by IS DISTINCT FROM
+                 (SELECT source.first_added_by FROM items source WHERE source.id = $2)",
+        )
+        .bind(target.id.as_uuid())
         .bind(source.id.as_uuid())
-        .bind(source.library.as_uuid())
-        .execute(state.db())
-        .await
-        .map_err(|error| {
-            tracing::warn!(error = %error, "could not close a file that was moved over another");
-            ApiError::dependency_unavailable("database")
-        })?;
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("DELETE FROM items WHERE id = $1 AND library_id = $2")
+            .bind(source.id.as_uuid())
+            .bind(source.library.as_uuid())
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await
+    };
+    closed.await.map_err(|error: sqlx::Error| {
+        tracing::warn!(error = %error, "could not close a file that was moved over another");
+        ApiError::dependency_unavailable("database")
+    })?;
     keep(state, target, &kept, user, &storage).await?;
     allowance::credit(state, target.id, user).await?;
     refresh(state, target).await.map(|_| ())
@@ -258,8 +295,18 @@ pub async fn restore(
     CurrentUser(user): CurrentUser,
     Path((item, version)): Path<(String, String)>,
 ) -> Result<Json<ItemView>, ApiError> {
+    crate::items::unbroken(put_back(state, user, item, version)).await
+}
+
+async fn put_back(
+    state: AppState,
+    user: UserId,
+    item: String,
+    version: String,
+) -> Result<Json<ItemView>, ApiError> {
     let item = readable(&state, user, &item).await?;
     authorize_change(&state, user, item.library).await?;
+    let _turn = state.writers().at(item.library, &item.path).await;
     let version = load_version(&state, item.id, &version).await?;
     let storage = storage_for(&state, item.library).await?;
 

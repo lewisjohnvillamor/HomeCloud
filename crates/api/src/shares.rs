@@ -833,21 +833,15 @@ async fn public_album(
         }),
         item: match cover {
             Some(item) => {
-                let mut view = ItemView::from(&item).without_location();
                 // A visitor sees the album's name, never where its
                 // pictures sit in somebody's library.
-                view.path = view.name.clone();
-                view
+                ItemView::from(&item).for_outsider()
             }
             None => ItemView::empty_album(&name),
         },
         items: items
             .iter()
-            .map(|item| {
-                let mut view = ItemView::from(item).without_location();
-                view.path = view.name.clone();
-                view
-            })
+            .map(|item| ItemView::from(item).for_outsider())
             .collect(),
         relative_path: String::new(),
     }))
