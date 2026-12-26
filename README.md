@@ -9,7 +9,7 @@ ordinary files in ordinary folders: delete HomeCloud tomorrow and nothing is
 lost or locked in a format only it can read.
 
 **Status:** usable end to end for a household. Pre-1.0: expect breaking changes
-between releases, and keep your own backup of the library folder.
+between releases, and turn on the [server backup](deploy/README.md#back-up).
 
 ![The photo timeline: photographs grouped by when they were taken, with favourites ringed in red pencil](docs/screenshots/photos.jpg)
 
@@ -91,6 +91,10 @@ choosing a different object model.
 - **Folder sync:** `homecloud-sync` keeps a folder on your computer the same as
   one in HomeCloud, offline included. A file changed in both places is kept
   twice. See [how to set it up](deploy/README.md#keeping-a-folder-in-sync).
+- **Server backup:** once a day, copies files, accounts and albums to another
+  disk as ordinary files, restores the database into an empty one to check it,
+  and reads files back. One command brings it all back on a new machine. See
+  [how to turn it on](deploy/README.md#back-up).
 
 **Search**
 - Finds files by name, by the text inside documents (plain text and PDF), and
@@ -151,7 +155,7 @@ choosing a different object model.
 
 ## Not built yet
 
-Scheduled backups, access to single folders, search by meaning ("sunset by the
+Access to single folders, search by meaning ("sunset by the
 lake"), faces, two-step sign-in, editing office documents, converting video for
 playback, a phone app, and ARM (Raspberry Pi) images. [`ROADMAP.md`](ROADMAP.md) has
 the order.
@@ -233,6 +237,7 @@ All settings are environment variables, documented in `.env.example`:
 | `HOMECLOUD_TRUSTED_ORIGINS` | — | Extra origins, for a proxy that rewrites `Host` |
 | `HOMECLOUD_DATABASE_MAX_CONNECTIONS` | `8` | Pool size, 1–128 |
 | `HOMECLOUD_SCAN_INTERVAL_HOURS` | `24` | How often to look for files that arrived without HomeCloud, and once at startup. `0` turns it off |
+| `HOMECLOUD_BACKUP_ROOT` | — | A folder on another disk to back the server up to. Turned on in Settings ([how](deploy/README.md#back-up)) |
 | `HOMECLOUD_WEB_ORIGIN` | — | The web server to fetch pages from, when the API is the address people use. Needed for files over 10 MB by drive or upload link (ADR 0009) |
 | `HOMECLOUD_OBJECT_MODEL` | — | Object model file. See [photo understanding](docs/photo-understanding.md) |
 | `HOMECLOUD_ONNXRUNTIME` | system loader | ONNX Runtime library, if not installed system-wide |
@@ -274,6 +279,7 @@ crates/
   storage/           filesystem access, confined to the library root
   media/             EXIF, thumbnails, video posters
   search/            text extraction and the ranked search query
+  backup/            backing a server up to another disk, and restoring it
   sync/              homecloud-sync, the folder sync program for computers
   ai/                optional local AI: OCR, object labels
   domain/            shared identifiers and invariants

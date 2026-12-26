@@ -55,17 +55,58 @@ instead of `latest`.
 
 ## Back up
 
-- **Your files** are the library folder. Back it up the way you back up any
-  folder.
-- **HomeCloud's own records** (accounts, albums, favourites, share links,
-  file history) are in the database:
+HomeCloud can copy everything (files, accounts, albums, favourites, share links,
+file history) to another disk once a day, and try the copy out each time.
 
-  ```bash
-  docker compose exec postgres pg_dump -U homecloud homecloud > homecloud-$(date +%F).sql
-  ```
+1. Make a folder on a disk that is **not** the one your library is on, owned by the
+   same person as the library:
 
-Search text, thumbnails and AI labels are rebuilt by a rescan, so they don't
-need backing up.
+   ```bash
+   sudo mkdir -p /mnt/backup && sudo chown "$(id -u):$(id -g)" /mnt/backup
+   ```
+
+2. Set `HOMECLOUD_BACKUP=/mnt/backup` in `.env`, and run `docker compose up -d`.
+3. In **Settings → Server backup**, turn on daily backup. The first one starts at
+   once.
+
+The page says "Backed up and checked" only once the database was restored into an
+empty one and no file had a problem. If the backup stops working for a few days,
+Home says so.
+
+Good to know:
+
+- `homecloud-backup/files` on that disk is your library as ordinary files. To get one
+  file back, copy it. Older versions and deleted files are kept for 30 days unless
+  you choose otherwise.
+- It is **not encrypted**. Keep the disk as safe as the server.
+- Your `.env` file is not in it. Keep a copy somewhere else.
+- One disk in the same house does not survive a fire. Take a second copy elsewhere
+  now and then; any program that copies folders will do.
+- If the disk is mounted after HomeCloud starts, restart it
+  (`docker compose restart api`). Until then the backup says that its disk is not
+  there, and writes nothing.
+
+## Restore
+
+On a new machine, or with an empty library folder and a new database:
+
+1. Install as above, with your old `.env` (or a new one) and `HOMECLOUD_BACKUP`
+   pointing at the backup disk. **Do not create an account.**
+2. Bring everything back, then start:
+
+   ```bash
+   docker compose run --rm api restore
+   docker compose up -d
+   ```
+
+3. Sign in as before.
+
+`docker compose run --rm api restore --list` shows which backups there are, and
+`--from 2026-12-26T03-00-00Z` takes one of them instead of the newest.
+
+A restore writes only into an empty library folder and a database without accounts,
+so it cannot replace anything. If it is interrupted, run it again. A share link you
+ended after the backup was made works again, so look through Shared links afterwards.
 
 ## Opening it as a network drive
 
