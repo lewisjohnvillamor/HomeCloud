@@ -19,7 +19,120 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         };
     }
+    if std::env::args().nth(1).as_deref() == Some("restore") {
+        return restore();
+    }
     serve()
+}
+
+const RESTORE_HELP: &str = "\
+Brings a whole HomeCloud back from a backup, into an empty library folder and an
+unused database. It never replaces anything.
+
+  homecloud-api restore               the newest backup
+  homecloud-api restore --list        which backups there are
+  homecloud-api restore --from WHEN   one of those
+
+The backup is looked for in HOMECLOUD_BACKUP_ROOT.";
+
+#[tokio::main]
+async fn restore() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(2).collect();
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let outcome = match arguments.as_slice() {
+        [] => restore_from(None).await,
+        ["--from", which] => restore_from(Some((*which).to_owned())).await,
+        ["--list"] => list_backups().await,
+        _ => {
+            println!("{RESTORE_HELP}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match outcome {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(error) => {
+            eprintln!("{error:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn backup_root(config: &ServerConfig) -> anyhow::Result<std::path::PathBuf> {
+    config.backup_root.clone().ok_or_else(|| {
+        anyhow::anyhow!("Set HOMECLOUD_BACKUP_ROOT to the folder that has homecloud-backup in it.")
+    })
+}
+
+async fn list_backups() -> anyhow::Result<bool> {
+    let config = ServerConfig::from_env()?;
+    let (_, backups) = homecloud_api::server_backup::list(backup_root(&config)?).await?;
+    if backups.is_empty() {
+        println!("There is no finished backup yet.");
+    }
+    for backup in backups {
+        println!(
+            "{}  {} files, {}{}",
+            backup.name,
+            backup.files,
+            homecloud_backup::size(backup.bytes),
+            if backup.database_checked {
+                ""
+            } else {
+                "  (its accounts and albums were never tried out)"
+            }
+        );
+    }
+    Ok(true)
+}
+
+/// Returns whether everything came back.
+async fn restore_from(which: Option<String>) -> anyhow::Result<bool> {
+    let config = ServerConfig::from_env()?;
+    let from = backup_root(&config)?;
+    tokio::fs::create_dir_all(&config.storage_root).await?;
+    let library = tokio::fs::canonicalize(&config.storage_root).await?;
+    let database: sqlx::postgres::PgConnectOptions = config.database.database_url().parse()?;
+
+    let progress = std::sync::Arc::new(homecloud_backup::Progress::default());
+    let watched = progress.clone();
+    let watcher = tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            match watched.now() {
+                (homecloud_backup::Phase::Records, ..) => println!("accounts and albums..."),
+                (_, done, total) => println!(
+                    "{} of {}",
+                    homecloud_backup::size(done),
+                    homecloud_backup::size(total)
+                ),
+            }
+        }
+    });
+    println!("Restoring. If this is interrupted, run it again and it carries on.");
+    let outcome =
+        homecloud_api::server_backup::restore(from, which, library, &database, progress).await;
+    watcher.abort();
+    let restored = outcome?;
+
+    println!(
+        "Restored the backup from {}: {} files, {}, and {} records of accounts, albums and settings.",
+        restored.name,
+        restored.files.files,
+        homecloud_backup::size(restored.files.bytes),
+        restored.records
+    );
+    if restored.files.problems.count > 0 {
+        println!(
+            "{} files could not be brought back:",
+            restored.files.problems.count
+        );
+        for problem in &restored.files.problems.first {
+            println!("  {problem}");
+        }
+    }
+    println!("Start HomeCloud and sign in as before.");
+    Ok(restored.files.problems.count == 0)
 }
 
 #[tokio::main]
@@ -82,6 +195,7 @@ async fn run() -> anyhow::Result<()> {
         pool.clone(),
         homecloud_api::app::AppSettings {
             storage_root,
+            backup_root: config.backup_root.clone(),
             production: config.environment.is_production(),
             trusted_origins: config.trusted_origins.clone(),
             public_origin: config.public_origin.clone(),
@@ -94,6 +208,8 @@ async fn run() -> anyhow::Result<()> {
     // not just the database.
     spawn_maintenance(pool, state.clone());
     spawn_library_care(state.clone(), config.scan_interval);
+    homecloud_api::server_backup::keep(state.clone());
+    let stopping = state.clone();
 
     let app = match config.web_origin.clone() {
         Some(web) => {
@@ -112,7 +228,11 @@ async fn run() -> anyhow::Result<()> {
         }
     });
     axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal())
+        .with_graceful_shutdown(async move {
+            shutdown_signal().await;
+            // It would hold the process open; the next one carries on.
+            stopping.server_backup().stop();
+        })
         .await?;
 
     Ok(())

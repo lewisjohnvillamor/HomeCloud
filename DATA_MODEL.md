@@ -59,6 +59,8 @@ they were read from. When those no longer match the file, they are read again.
 | `tv_pairings`, `tv_devices` | Codes waiting for approval, and paired screens |
 | `ai_settings` | What a library's owner has turned on |
 | `deployment` | One row: that this server was set up |
+| `server_backup_settings` | One row: when to back up, how long to keep, and which backup folder is ours |
+| `server_backup_runs` | What each backup did, for 90 days |
 
 ## Indexes
 
@@ -86,7 +88,13 @@ library, and what an older version of the server does if it meets the new schema
 
 ## Backing up
 
-Back up the library folder and a `pg_dump` together. The commands are in
-[`deploy/README.md`](deploy/README.md#back-up). The folder includes
+The server backup writes every table except the ones in `LEFT_OUT`
+(`crates/backup/src/database.rs`), and a restore loads them into the layout they came
+from before running newer migrations (ADR 0012). So a new table is backed up without
+anything being done. When you add one, decide whether it should be: leave out what can
+be made again or must not outlive a restore, such as a session. A migration that has
+shipped must keep working on old data, because a restore runs it.
+
+By hand, take the library folder and a `pg_dump` together. The folder includes
 `.homecloud-versions` and `.homecloud-trash`, which hold real data. The
-`.homecloud-derivatives` folder is a cache of thumbnails and can be left out.
+`.homecloud-derivatives` folder is a cache and can be left out.

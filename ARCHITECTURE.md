@@ -29,6 +29,7 @@ round: the Next.js server proxies `/api` to the API.
 | `auth` | Passwords, sessions, passkeys, recovery codes | `domain` |
 | `catalog` | The database's picture of the files: scanning, moving, hashing, trips | `domain`, `storage` |
 | `search` | Text extraction and the ranked query | `domain` |
+| `backup` | Copying a server to another disk, checking the copy, restoring it | nothing |
 | `api` | HTTP, WebDAV, sharing, the scan pipeline; joins the rest | all of the above |
 | `sync` | `homecloud-sync`, a separate program for people's computers | none; it speaks WebDAV |
 

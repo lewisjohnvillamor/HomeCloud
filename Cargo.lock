@@ -1187,6 +1187,7 @@ dependencies = [
  "futures",
  "homecloud-ai",
  "homecloud-auth",
+ "homecloud-backup",
  "homecloud-catalog",
  "homecloud-domain",
  "homecloud-media",
@@ -1235,6 +1236,25 @@ dependencies = [
  "url",
  "uuid",
  "webauthn-rs",
+]
+
+[[package]]
+name = "homecloud-backup"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "flate2",
+ "futures",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "thiserror 2.0.20",
+ "time",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

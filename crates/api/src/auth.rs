@@ -126,6 +126,9 @@ pub struct SessionResponse {
     pub user_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
+    /// Whether this is the person whose server it is, so the pages only
+    /// they can use are only offered to them. The server decides again.
+    pub server_owner: bool,
 }
 
 /// `POST /api/v1/setup` — creates the owner account on a fresh
@@ -257,6 +260,7 @@ pub async fn logout(State(state): State<AppState>, parts: Parts) -> Response {
         authenticated: false,
         user_id: None,
         display_name: None,
+        server_owner: false,
     })
     .into_response();
     response
@@ -277,6 +281,7 @@ pub async fn session_status(
         authenticated: false,
         user_id: None,
         display_name: None,
+        server_owner: false,
     };
 
     let Some(token) = parts
@@ -299,8 +304,8 @@ pub async fn session_status(
         return Ok(Json(anonymous));
     };
 
-    let display_name: Option<String> =
-        sqlx::query_scalar("SELECT display_name FROM users WHERE id = $1")
+    let user: Option<(String, bool)> =
+        sqlx::query_as("SELECT display_name, is_deployment_owner FROM users WHERE id = $1")
             .bind(session.user.as_uuid())
             .fetch_optional(state.db())
             .await
@@ -312,7 +317,8 @@ pub async fn session_status(
     Ok(Json(SessionResponse {
         authenticated: true,
         user_id: Some(session.user.to_string()),
-        display_name,
+        server_owner: user.as_ref().is_some_and(|(_, owner)| *owner),
+        display_name: user.map(|(name, _)| name),
     }))
 }
 
@@ -338,10 +344,20 @@ pub(crate) async fn issue_session_with(
         ApiError::internal()
     })?;
 
+    let server_owner = sqlx::query_scalar("SELECT is_deployment_owner FROM users WHERE id = $1")
+        .bind(user.as_uuid())
+        .fetch_one(state.db())
+        .await
+        .map_err(|error| {
+            tracing::warn!(error = %error, "user lookup failed");
+            ApiError::dependency_unavailable("database")
+        })?;
+
     let mut body = serde_json::to_value(SessionResponse {
         authenticated: true,
         user_id: Some(user.to_string()),
         display_name: Some(display_name),
+        server_owner,
     })
     .map_err(|_| ApiError::internal())?;
 
