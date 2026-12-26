@@ -27,3 +27,4 @@ blob-report/
 
 # Playwright full-stack run artefacts
 apps/web/.playwright-library/
+apps/web/.playwright-backup/

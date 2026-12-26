@@ -7,7 +7,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -1212,6 +1212,27 @@ test("asking with the owner's key sends only the question, and is off until turn
     "aria-pressed",
     "false",
   );
+
+  await owner.close();
+});
+
+test("the owner turns on the server backup, and it is tried out before it is called one", async ({
+  browser,
+}) => {
+  const { owner, ownerPage } = await signedInPage(browser, "worth-keeping.txt");
+
+  await ownerPage.goto("/settings/backup");
+  const backup = ownerPage.getByRole("region", { name: "Server backup" });
+  await expect(backup).toContainText("has not been backed up yet");
+
+  await backup.getByRole("button", { name: "Turn on daily backup" }).click();
+  await expect(backup).toContainText("Backed up and checked on", { timeout: 60_000 });
+  await expect(backup).toContainText("restored into an empty database");
+  await expect(backup.getByRole("button", { name: "Turn off daily backup" })).toBeVisible();
+
+  // Ordinary files, readable without HomeCloud.
+  const copies = join(__dirname, "../.playwright-backup/homecloud-backup/files");
+  expect(existsSync(join(copies, "worth-keeping.txt"))).toBe(true);
 
   await owner.close();
 });

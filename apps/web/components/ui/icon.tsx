@@ -8,6 +8,7 @@
  * is what is read out. The rules are in `.claude/skills/taste/SKILL.md`.
  */
 import {
+  ArchiveRestore,
   ArrowLeft,
   Check,
   ChevronDown,
@@ -104,6 +105,7 @@ const ICONS = {
   people: Users,
   library: Library,
   devices: HardDrive,
+  backup: ArchiveRestore,
   phone: Smartphone,
   ai: Sparkles,
   info: Info,

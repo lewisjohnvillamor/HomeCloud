@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { useActiveLibrary, useCanChange } from "@/components/session/session-provider";
+import { BackupNotice } from "@/components/backup/backup-notice";
+import { useActiveLibrary, useCanChange, useServerOwner } from "@/components/session/session-provider";
 import { MemoriesSection } from "@/components/memories/memories-section";
 import { buttonStyles } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -32,6 +33,7 @@ const SHARES_SHOWN = 5;
 export default function HomePage() {
   const library = useActiveLibrary();
   const canChange = useCanChange();
+  const serverOwner = useServerOwner();
   const [glance, setGlance] = useState<Glance>({
     folders: [],
     shares: [],
@@ -82,6 +84,8 @@ export default function HomePage() {
               </Link>
             ) : null}
           </PageHeader>
+
+          {serverOwner ? <BackupNotice /> : null}
 
           <section aria-labelledby="memories-heading">
             <h2 id="memories-heading">

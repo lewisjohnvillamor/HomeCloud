@@ -54,5 +54,5 @@ e2e-full: ## Run the full-stack journeys (API + PostgreSQL + web)
 	# A fresh database each run: these journeys start at first-run setup.
 	psql "$(HOMECLOUD_E2E_ADMIN_URL)" -c 'DROP DATABASE IF EXISTS homecloud_e2e'
 	psql "$(HOMECLOUD_E2E_ADMIN_URL)" -c 'CREATE DATABASE homecloud_e2e'
-	rm -rf apps/web/.playwright-library
+	rm -rf apps/web/.playwright-library apps/web/.playwright-backup
 	pnpm --filter @homecloud/web test:e2e:full

@@ -143,6 +143,13 @@ export function useActiveLibrary(): Library | null {
   return state.phase === "signed-in" ? (state.libraries[0] ?? null) : null;
 }
 
+/** Whether this is the person whose server it is. The server decides. */
+export function useServerOwner(): boolean {
+  const session = useContext(SessionContext);
+
+  return session?.state.phase === "signed-in" && session.state.session.serverOwner;
+}
+
 /**
  * Whether this person may change the library, or only look.
  *

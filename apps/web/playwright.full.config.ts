@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 /**
@@ -18,6 +20,10 @@ const fakeRemotePort = Number(process.env.FAKE_REMOTE_AI_PORT ?? 8091);
 // The API is the door, as deployed: pages reach the browser through it.
 const baseURL = `http://localhost:${apiPort}`;
 const apiOrigin = `http://127.0.0.1:${apiPort}`;
+
+// Stands in for the second disk, which has to be there already.
+const backupRoot = join(__dirname, ".playwright-backup");
+mkdirSync(backupRoot, { recursive: true });
 
 const databaseUrl =
   process.env.HOMECLOUD_E2E_DATABASE_URL ??
@@ -57,6 +63,7 @@ export default defineConfig({
         HOMECLOUD_DATABASE_URL: databaseUrl,
         HOMECLOUD_LISTEN_ADDR: `127.0.0.1:${apiPort}`,
         HOMECLOUD_STORAGE_ROOT: "./apps/web/.playwright-library",
+        HOMECLOUD_BACKUP_ROOT: backupRoot,
         // Passkeys are bound to an origin, so the journeys need the one
         // the browser actually visits.
         HOMECLOUD_PUBLIC_ORIGIN: baseURL,

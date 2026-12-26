@@ -45,6 +45,8 @@ export type Session = {
   authenticated: boolean;
   userId: string | null;
   displayName: string | null;
+  /** Whether this is the person whose server it is. */
+  serverOwner: boolean;
   /**
    * Present only on the response that creates or recovers an account.
    * Shown once and never returned again, so the UI has to display it
@@ -186,6 +188,7 @@ export function parseSession(value: unknown): Session | undefined {
     authenticated: raw.authenticated,
     userId: text(raw.user_id),
     displayName: text(raw.display_name),
+    serverOwner: raw.server_owner === true,
     recoveryCode: text(raw.recovery_code),
   };
 }
@@ -1009,5 +1012,105 @@ export function parseBackupCheck(value: unknown): BackupCheck | undefined {
     missingAt: raw.missing_at as number[],
     alreadyHere: typeof raw.already_here === "number" ? raw.already_here : 0,
     folder: typeof raw.folder === "string" ? raw.folder : "",
+  };
+}
+
+/** One backup of the whole server, finished or not. */
+export type BackupRun = {
+  state: "running" | "done" | "problems" | "failed" | "interrupted";
+  startedAt: string;
+  finishedAt: string | null;
+  files: number;
+  bytes: number;
+  copiedFiles: number;
+  copiedBytes: number;
+  leftOut: number;
+  /** Read back from the backup disk this time, and never yet. */
+  checkedFiles: number;
+  uncheckedFiles: number;
+  problemCount: number;
+  /** The first few problems, in words. */
+  problems: string[];
+  error: string | null;
+  errorKind: string | null;
+};
+
+export type ServerBackup = {
+  place: "unset" | "new" | "ready" | "missing" | "unusable";
+  placeDetail: string | null;
+  path: string | null;
+  /** On the very disk it should protect against losing. */
+  sameDisk: boolean;
+  freeBytes: number | null;
+  enabled: boolean;
+  /** When it runs, in minutes after midnight UTC. */
+  minuteUtc: number;
+  keepDays: number;
+  running: { phase: string; doneBytes: number; totalBytes: number } | null;
+  last: BackupRun | null;
+  lastGoodAt: string | null;
+  kept: number;
+  oldest: string | null;
+};
+
+function amount(value: unknown): number {
+  return typeof value === "number" ? value : 0;
+}
+
+function oneOf<T extends string>(value: unknown, known: readonly T[], otherwise: T): T {
+  return known.find((one) => one === value) ?? otherwise;
+}
+
+function parseBackupRun(value: unknown): BackupRun | null {
+  const raw = record(value);
+  if (!raw) {
+    return null;
+  }
+  return {
+    state: oneOf(raw.state, ["running", "done", "problems", "interrupted"], "failed"),
+    startedAt: text(raw.started_at) ?? "",
+    finishedAt: text(raw.finished_at),
+    files: amount(raw.files),
+    bytes: amount(raw.bytes),
+    copiedFiles: amount(raw.copied_files),
+    copiedBytes: amount(raw.copied_bytes),
+    leftOut: amount(raw.left_out),
+    checkedFiles: amount(raw.checked_files),
+    uncheckedFiles: amount(raw.unchecked_files),
+    problemCount: amount(raw.problem_count),
+    problems: Array.isArray(raw.problems)
+      ? raw.problems.filter((one): one is string => typeof one === "string")
+      : [],
+    error: text(raw.error),
+    errorKind: text(raw.error_kind),
+  };
+}
+
+export function parseServerBackup(value: unknown): ServerBackup | undefined {
+  const raw = record(value);
+  if (!raw || typeof raw.enabled !== "boolean") {
+    return undefined;
+  }
+  const running = record(raw.running);
+  return {
+    place: oneOf(raw.place, ["unset", "new", "ready", "missing"], "unusable"),
+    placeDetail: text(raw.place_detail),
+    path: text(raw.path),
+    sameDisk: raw.same_disk === true,
+    freeBytes: typeof raw.free_bytes === "number" ? raw.free_bytes : null,
+    enabled: raw.enabled,
+    minuteUtc: amount(raw.minute_utc),
+    keepDays: amount(raw.keep_days),
+    running: running
+      ? {
+          phase: text(running.phase) ?? "",
+          doneBytes: amount(running.done_bytes),
+          totalBytes: amount(running.total_bytes),
+        }
+      : null,
+    last: parseBackupRun(raw.last),
+    lastGoodAt: text(raw.last_good_at),
+    kept: amount(raw.kept),
+    oldest: text(raw.oldest),
   };
 }
