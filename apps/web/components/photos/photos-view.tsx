@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { useCanChange } from "@/components/session/session-provider";
+import { useCanManage } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { askFor, confirmThat } from "@/components/ui/ask";
 import { Dialog } from "@/components/ui/dialog";
@@ -158,7 +158,7 @@ function TimelineView({
   favorites: ReadonlySet<string>;
   onToggleFavorite: (photo: Item) => void;
 }) {
-  const canChange = useCanChange();
+  const canManage = useCanManage();
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [problem, setProblem] = useState<ApiProblem | null>(null);
@@ -262,7 +262,7 @@ function TimelineView({
       ) : (
         <div className={styles.toolbar}>
           {views}
-          {canChange ? (
+          {canManage ? (
             <Button onClick={() => setSelecting(true)}>
               <Icon name="check" />
               Select photos
@@ -295,7 +295,7 @@ function AlbumsView({
   library: string;
   onOpen: (album: string) => void;
 }) {
-  const canChange = useCanChange();
+  const canManage = useCanManage();
   const [problem, setProblem] = useState<ApiProblem | null>(null);
 
   const load = useCallback(
@@ -322,7 +322,7 @@ function AlbumsView({
     <>
       <div className={styles.toolbar}>
         {views}
-        {canChange ? (
+        {canManage ? (
           <Button variant="primary" onClick={() => void onCreate()}>
             <Icon name="album-new" />
             New album
@@ -345,7 +345,7 @@ function AlbumsView({
         <EmptyState
           title="No albums yet"
           description={
-            canChange
+            canManage
               ? "An album is a set of pictures you arrange yourself. Make one here, then add photos from the timeline."
               : "Albums made by people in this library appear here."
           }
@@ -398,7 +398,7 @@ function AlbumView({
   onToggleFavorite: (photo: Item) => void;
   onClose: () => void;
 }) {
-  const canChange = useCanChange();
+  const canManage = useCanManage();
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const [sharing, setSharing] = useState(false);
   const [link, setLink] = useState<string | null>(null);
@@ -512,7 +512,7 @@ function AlbumView({
         title={details.name}
         lead={`${items.length} ${items.length === 1 ? "photo" : "photos"}`}
       >
-        {canChange ? (
+        {canManage ? (
           <>
             <Button variant="quiet" onClick={() => void onDelete(details.name)}>
               <Icon name="trash" />
@@ -562,7 +562,7 @@ function AlbumView({
         <EmptyState
           title="This album is empty"
           description={
-            canChange
+            canManage
               ? "Add photos to it from the timeline: choose Select photos, pick some, then add them here."
               : "Nothing has been added to it yet."
           }
@@ -578,7 +578,7 @@ function AlbumView({
               onToggleFavorite={onToggleFavorite}
               onOpen={(opened) => setViewing(opened.id)}
               action={
-                canChange
+                canManage
                   ? { label: "Remove from this album:", onAction: (item) => void onRemove(item) }
                   : undefined
               }

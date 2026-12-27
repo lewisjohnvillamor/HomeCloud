@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useCanChange } from "@/components/session/session-provider";
+import { useCanChange, useSeesAll } from "@/components/session/session-provider";
 import { Button, buttonStyles } from "@/components/ui/button";
 import { ActionMenu, type MenuAction } from "@/components/ui/action-menu";
 import { askFor } from "@/components/ui/ask";
@@ -100,7 +100,6 @@ function count(items: readonly Item[]): string {
  * bespoke focus management.
  */
 export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
-  const canChange = useCanChange();
   const [busy, setBusy] = useState<string | null>(null);
   const [sharing, setSharing] = useState<Item | null>(null);
   const [requesting, setRequesting] = useState<Item | null>(null);
@@ -145,6 +144,11 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
     [library, path],
   );
   const { state, reload } = useAsyncData<Browse>(load);
+  // Someone with only some folders passes through others to reach them,
+  // where there is nothing for them to change.
+  const seesAll = useSeesAll();
+  const mayChange = useCanChange();
+  const canChange = mayChange && (state.phase === "ready" ? state.data.canChange : seesAll);
   const listed = state.phase === "ready" ? state.data.items : null;
   // For a moment after going into a folder, what is held is still what was
   // in the last one. The tree must not take that for what is in this one.
@@ -266,11 +270,13 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
   // Files dragged anywhere over the page, not only over a target the size
   // of the list, which in an empty folder is nearly nothing.
   const drop = useRef<(files: File[]) => void>(() => {});
-  const refusal = !canChange
+  const refusal = !mayChange
     ? "You can look at this library but not add to it."
-    : uploading
-      ? "Wait for the current upload to finish, then drop these."
-      : null;
+    : !canChange
+      ? "Open one of your folders to add files to it."
+      : uploading
+        ? "Wait for the current upload to finish, then drop these."
+        : null;
   useEffect(() => {
     drop.current = (dropped) => void onUpload(dropped);
   });
@@ -596,11 +602,13 @@ export function FileBrowser({ library, path, onNavigate }: FileBrowserProps) {
 
         {state.phase === "ready" && items.length === 0 ? (
           <EmptyState
-            title="This folder is empty"
+            title={path === "" && !seesAll ? "No folders for you here" : "This folder is empty"}
             description={
-              canChange
-                ? "Drop files anywhere on this page, or choose Upload files."
-                : "Nothing has been added here yet."
+              path === "" && !seesAll
+                ? "The folders you were given are not here any more. Ask the library’s owner to choose them again."
+                : canChange
+                  ? "Drop files anywhere on this page, or choose Upload files."
+                  : "Nothing has been added here yet."
             }
           />
         ) : null}

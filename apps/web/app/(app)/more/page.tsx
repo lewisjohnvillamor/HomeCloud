@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCanChange, useSession } from "@/components/session/session-provider";
+import { useCanManage, useSession } from "@/components/session/session-provider";
 import { useSettingsSections } from "@/components/settings/sections";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { PageHeader } from "@/components/ui/page-header";
@@ -13,14 +13,14 @@ import styles from "./more.module.css";
  */
 export default function MorePage() {
   const { state, signOut } = useSession();
-  const canChange = useCanChange();
+  const canManage = useCanManage();
   const settings = useSettingsSections();
 
   const library: { href: string; label: string; icon: IconName }[] = [
     { href: "/shared", label: "Shared links", icon: "link" },
     { href: "/trash", label: "Trash", icon: "trash" },
   ];
-  if (canChange) {
+  if (canManage) {
     library.unshift({ href: "/backup", label: "Back up this phone", icon: "phone" });
   }
 

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { DriveSection } from "@/components/drive/drive-section";
 import {
   useActiveLibrary,
-  useCanChange,
+  useCanManage,
+  useSeesAll,
   useSession,
 } from "@/components/session/session-provider";
 import { NoLibrary, Panel } from "@/components/settings/panel";
@@ -16,7 +17,8 @@ import rows from "@/components/ui/rows.module.css";
 export default function DevicesPage() {
   const { state } = useSession();
   const library = useActiveLibrary();
-  const canChange = useCanChange();
+  const canManage = useCanManage();
+  const seesAll = useSeesAll();
 
   return (
     <>
@@ -30,7 +32,7 @@ export default function DevicesPage() {
         />
       </Panel>
 
-      {canChange ? (
+      {canManage ? (
         <Panel
           id="backup"
           title="Phone backup"
@@ -43,25 +45,27 @@ export default function DevicesPage() {
         </Panel>
       ) : null}
 
-      <Panel
-        id="televisions"
-        title="Televisions"
-        detail="Your photos on a big screen, driven with a remote. Open this address followed by /tv in the television’s browser, then connect it with the code it shows."
-      >
-        {library ? <TvSection library={library.id} /> : <NoLibrary />}
-        <div className={rows.actions}>
-          {canChange ? (
-            <Link className={buttonStyles.button} href="/pair">
-              <Icon name="plus" />
-              Connect a television
-            </Link>
-          ) : null}
-          <a className={buttonStyles.button} href="/tv">
-            <Icon name="tv" />
-            Open the TV view here
-          </a>
-        </div>
-      </Panel>
+      {seesAll ? (
+        <Panel
+          id="televisions"
+          title="Televisions"
+          detail="Your photos on a big screen, driven with a remote. Open this address followed by /tv in the television’s browser, then connect it with the code it shows."
+        >
+          {library ? <TvSection library={library.id} /> : <NoLibrary />}
+          <div className={rows.actions}>
+            {canManage ? (
+              <Link className={buttonStyles.button} href="/pair">
+                <Icon name="plus" />
+                Connect a television
+              </Link>
+            ) : null}
+            <a className={buttonStyles.button} href="/tv">
+              <Icon name="tv" />
+              Open the TV view here
+            </a>
+          </div>
+        </Panel>
+      ) : null}
     </>
   );
 }

@@ -6,8 +6,6 @@ not exist yet.
 ## Next
 
 - **A first published release**, so installing needs no build.
-- **Access to single folders.** Today a person can see a whole library or none of
-  it.
 - **Search by meaning, and faces.** Both local, both off until chosen; faces with a
   switch of their own. See `AI_AND_SEARCH.md`.
 - **Two-step sign-in, and a record of who did what.**

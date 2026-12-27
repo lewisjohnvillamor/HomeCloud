@@ -57,6 +57,7 @@ beforeEach(() => {
     data: {
       folder: path === "" ? null : item(path, "folder"),
       breadcrumb: [],
+      canChange: true,
       items: LIBRARY[path] ?? [],
     },
   }));

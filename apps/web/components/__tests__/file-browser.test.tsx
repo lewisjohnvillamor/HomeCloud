@@ -49,7 +49,7 @@ function file(name: string, overrides: Partial<Item> = {}): Item {
 }
 
 function listing(items: Item[], breadcrumb: Browse["breadcrumb"] = []): Browse {
-  return { folder: null, breadcrumb, items };
+  return { canChange: true, folder: null, breadcrumb, items };
 }
 
 function renderBrowser(onNavigate = vi.fn()) {

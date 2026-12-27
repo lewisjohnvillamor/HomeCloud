@@ -2,13 +2,14 @@
 
 import { DuplicateSection } from "@/components/files/duplicate-section";
 import { HiddenMemoriesSection } from "@/components/memories/hidden-memories-section";
-import { useActiveLibrary, useCanChange } from "@/components/session/session-provider";
+import { useActiveLibrary, useCanChange, useSeesAll } from "@/components/session/session-provider";
 import { NoLibrary, Panel } from "@/components/settings/panel";
 import { ScanSection } from "@/components/settings/scan-section";
 
 export default function LibraryPage() {
   const library = useActiveLibrary();
   const canChange = useCanChange();
+  const seesAll = useSeesAll();
 
   if (!library) {
     return (
@@ -28,10 +29,12 @@ export default function LibraryPage() {
             <>
               Kept in <code>{library.rootPath}</code> on the server.
             </>
-          ) : null
+          ) : seesAll ? null : (
+            "You can see some of its folders. Its owner decides which."
+          )
         }
       >
-        <ScanSection library={library.id} />
+        {seesAll ? <ScanSection library={library.id} /> : null}
       </Panel>
       {canChange ? (
         <Panel
@@ -42,13 +45,15 @@ export default function LibraryPage() {
           <DuplicateSection library={library.id} />
         </Panel>
       ) : null}
-      <Panel
-        id="hidden-memories"
-        title="Hidden memories"
-        detail="Memories you hid from Home. The photos in them never went anywhere."
-      >
-        <HiddenMemoriesSection library={library.id} />
-      </Panel>
+      {seesAll ? (
+        <Panel
+          id="hidden-memories"
+          title="Hidden memories"
+          detail="Memories you hid from Home. The photos in them never went anywhere."
+        >
+          <HiddenMemoriesSection library={library.id} />
+        </Panel>
+      ) : null}
     </>
   );
 }

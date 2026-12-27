@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useCanChange } from "@/components/session/session-provider";
+import { useCanManage } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import rows from "@/components/ui/rows.module.css";
@@ -17,7 +17,7 @@ const SCAN_POLL_MS = 1500;
 
 /** Finding what was put in the library's folder without HomeCloud. */
 export function ScanSection({ library }: { library: string }) {
-  const canChange = useCanChange();
+  const canManage = useCanManage();
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const load = useCallback(
     (signal: AbortSignal) => fetchScanStatus(library, { signal }),
@@ -74,7 +74,7 @@ export function ScanSection({ library }: { library: string }) {
       ) : null}
       {scan?.error ? <ErrorState title="The last scan failed" description={scan.error} /> : null}
       {problem ? <ErrorState title="That did not work" description={problem.detail} /> : null}
-      {canChange ? (
+      {canManage ? (
         <Button onClick={() => void onScan()} disabled={scan?.running}>
           <Icon name="scan" />
           {scan?.running ? "Scanning…" : "Scan library"}

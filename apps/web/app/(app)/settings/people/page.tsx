@@ -14,7 +14,7 @@ export default function PeoplePage() {
       title="People"
       detail={
         isOwner
-          ? "Who can open this library, what they can do in it, and how much they may store."
+          ? "Who can open this library, how much of it they see, what they can do in it, and how much they may store."
           : "Who can open this library. Its owner decides who that is."
       }
     >

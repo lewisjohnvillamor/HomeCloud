@@ -459,6 +459,53 @@ test("someone who may only look sees the files and none of the controls", async 
   await owner.close();
 });
 
+test("someone invited into one folder sees that folder and nothing beside it", async ({
+  browser,
+}) => {
+  const { owner, ownerPage } = await signedInPage(browser, "secret-plan.txt");
+  await ownerPage.getByRole("button", { name: "New folder" }).click();
+  await answer(ownerPage, "Create folder", "For Hedy");
+  await expect(ownerPage.getByRole("row").filter({ hasText: "For Hedy" })).toBeVisible();
+
+  await ownerPage.goto("/settings/people");
+  await ownerPage.getByRole("button", { name: /^Sees the whole library/ }).click();
+  await ownerPage.getByLabel("Only some folders").check();
+  await ownerPage.getByRole("button", { name: "Add a folder" }).click();
+  await ownerPage.getByRole("button", { name: "For Hedy" }).click();
+  await ownerPage.getByRole("button", { name: "Add this folder" }).click();
+  await ownerPage.getByRole("button", { name: "Save" }).click();
+  await ownerPage.getByRole("button", { name: "Invite someone" }).click();
+  const invitation = await ownerPage.getByLabel("Invitation link").inputValue();
+
+  const guest = await browser.newContext();
+  const guestPage = await guest.newPage();
+  await guestPage.goto(invitation);
+  await guestPage.getByLabel("Your name").fill("Hedy");
+  await guestPage.getByLabel("Password").fill("a passphrase of her own");
+  await guestPage.getByRole("button", { name: "Join the library" }).click();
+  await expect(guestPage.getByRole("heading", { level: 1 })).toHaveText("Home");
+
+  // The top of the library leads to the folder and takes no files.
+  await guestPage.goto("/files");
+  const folder = guestPage.getByRole("row").filter({ hasText: "For Hedy" });
+  await expect(folder).toBeVisible();
+  await expect(guestPage.getByText("secret-plan.txt")).toHaveCount(0);
+  await expect(guestPage.getByRole("button", { name: "Upload files" })).toHaveCount(0);
+
+  // The folder does.
+  await folder.getByRole("button", { name: /For Hedy/ }).first().click();
+  await guestPage.getByLabel("Choose files to upload").setInputFiles(tempFile("hers.txt", "hers"));
+  await expect(guestPage.getByRole("row").filter({ hasText: "hers.txt" })).toBeVisible();
+
+  // And the owner can see who sees what.
+  await ownerPage.reload();
+  const person = ownerPage.getByRole("listitem").filter({ hasText: "Hedy" }).first();
+  await expect(person).toContainText("Sees only For Hedy");
+
+  await guest.close();
+  await owner.close();
+});
+
 test("something in the trash can be deleted forever", async ({ browser }) => {
   const { owner, ownerPage, row } = await signedInPage(browser, "throw-away.txt");
   await chooseRowAction(row, "Delete");

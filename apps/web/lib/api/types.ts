@@ -32,6 +32,8 @@ export type Browse = {
   folder: Item | null;
   breadcrumb: Breadcrumb[];
   items: Item[];
+  /** False where this person may only look, or only pass through. */
+  canChange: boolean;
 };
 
 export type Library = {
@@ -39,6 +41,8 @@ export type Library = {
   name: string;
   role: string;
   rootPath: string | null;
+  /** False for someone who can see only some of its folders. */
+  whole: boolean;
 };
 
 export type Session = {
@@ -153,7 +157,7 @@ export function parseBrowse(value: unknown): Browse | undefined {
     }
   }
 
-  return { folder, breadcrumb, items };
+  return { folder, breadcrumb, items, canChange: raw.can_change === true };
 }
 
 export function parseLibraries(value: unknown): Library[] | undefined {
@@ -172,6 +176,7 @@ export function parseLibraries(value: unknown): Library[] | undefined {
       name: raw.name,
       role: typeof raw.role === "string" ? raw.role : "member",
       rootPath: text(raw.root_path),
+      whole: raw.whole === true,
     });
   }
 
@@ -305,7 +310,23 @@ export type Member = {
   storageLimitBytes: number | null;
   /** Null when it is not this person's to know. */
   usedBytes: number | null;
+  /** The only folders they see. Null for all, or when it is not this person's to know. */
+  folders: FolderRef[] | null;
 };
+
+export type FolderRef = { id: string; path: string };
+
+function parseFolderRefs(value: unknown): FolderRef[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  return value.flatMap((entry) => {
+    const raw = record(entry);
+    return raw && typeof raw.id === "string" && typeof raw.path === "string"
+      ? [{ id: raw.id, path: raw.path }]
+      : [];
+  });
+}
 
 /** `viewer` may look and change nothing. */
 type MemberRole = "owner" | "member" | "viewer";
@@ -331,6 +352,7 @@ export function parseMembers(value: unknown): Member[] | undefined {
       storageLimitBytes:
         typeof raw.storage_limit_bytes === "number" ? raw.storage_limit_bytes : null,
       usedBytes: typeof raw.used_bytes === "number" ? raw.used_bytes : null,
+      folders: parseFolderRefs(raw.folders),
     });
   }
 
@@ -345,6 +367,8 @@ export type Invitation = {
   expiresAt: string;
   /** Present only on the response that created it. */
   token: string | null;
+  /** The only folders it opens; null for the whole library. */
+  folders: FolderRef[] | null;
 };
 
 export function parseInvitation(value: unknown): Invitation | undefined {
@@ -360,6 +384,7 @@ export function parseInvitation(value: unknown): Invitation | undefined {
     createdAt: text(raw.created_at) ?? "",
     expiresAt: text(raw.expires_at) ?? "",
     token: text(raw.token),
+    folders: parseFolderRefs(raw.folders),
   };
 }
 

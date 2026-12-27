@@ -112,8 +112,9 @@ choosing a different object model.
   without an account, without seeing what's already there, and up to a limit
   you set.
 - **People:** invite with a one-time link. Let each person change files or
-  only look, and set how much they may store. Only the owner manages
-  membership. Removing someone ends their sessions
+  only look, in the whole library or in the folders you choose, and set how much
+  they may store. What is outside those folders is missing from search, photos,
+  albums and the network drive too. Only the owner manages membership. Removing someone ends their sessions
   immediately.
 
 **Living room**
@@ -155,8 +156,7 @@ choosing a different object model.
 
 ## Not built yet
 
-Access to single folders, search by meaning ("sunset by the
-lake"), faces, two-step sign-in, editing office documents, converting video for
+Search by meaning ("sunset by the lake"), faces, two-step sign-in, editing office documents, converting video for
 playback, a phone app, and ARM (Raspberry Pi) images. [`ROADMAP.md`](ROADMAP.md) has
 the order.
 

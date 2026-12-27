@@ -6,7 +6,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
 import { ErrorState, PendingState } from "@/components/ui/states";
 import { browse } from "@/lib/api/endpoints";
-import type { Browse } from "@/lib/api/types";
+import type { Browse, Item } from "@/lib/api/types";
 import { parentOf } from "@/lib/format";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import styles from "./folder-picker.module.css";
@@ -35,7 +35,8 @@ export function FolderPicker({
   unavailable?: ReadonlySet<string>;
   /** Whether the folder they are already in is an answer. */
   allowSame?: boolean;
-  onChoose: (path: string) => void;
+  /** The folder is null at the top of the library. */
+  onChoose: (path: string, folder: Item | null) => void;
   onClose: () => void;
 }) {
   const [path, setPath] = useState(from);
@@ -88,8 +89,10 @@ export function FolderPicker({
         <Button onClick={onClose}>Cancel</Button>
         <Button
           variant="primary"
-          disabled={state.phase !== "ready" || (!allowSame && path === from)}
-          onClick={() => onChoose(path)}
+          disabled={
+            state.phase !== "ready" || !state.data.canChange || (!allowSame && path === from)
+          }
+          onClick={() => onChoose(path, state.phase === "ready" ? state.data.folder : null)}
         >
           {action}
         </Button>

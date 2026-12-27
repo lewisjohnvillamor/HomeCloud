@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { useCanChange } from "@/components/session/session-provider";
+import { useCanManage } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PendingState } from "@/components/ui/states";
 import { Hidden } from "@/components/ui/visually-hidden";
@@ -20,7 +20,7 @@ import styles from "@/components/ui/rows.module.css";
  * connected and when it last asked for anything.
  */
 export function TvSection({ library }: { library: string }) {
-  const canChange = useCanChange();
+  const canManage = useCanManage();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<ApiProblem | null>(null);
 
@@ -67,7 +67,7 @@ export function TvSection({ library }: { library: string }) {
                     : "not used yet"}
                 </span>
               </span>
-              {canChange ? (
+              {canManage ? (
                 <Button variant="quiet" onClick={() => void onUnpair(device)} disabled={busy}>
                   Disconnect<Hidden> {device.name}</Hidden>
                 </Button>

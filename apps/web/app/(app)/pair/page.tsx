@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/states";
-import { useActiveLibrary, useCanChange } from "@/components/session/session-provider";
+import { useActiveLibrary, useCanManage } from "@/components/session/session-provider";
 import { approvePairing } from "@/lib/api/endpoints";
 import type { ApiProblem } from "@/lib/api/problem";
 import formStyles from "@/components/ui/form.module.css";
@@ -39,7 +39,7 @@ function PairFromLink() {
  */
 function PairForm({ initialCode }: { initialCode: string }) {
   const library = useActiveLibrary();
-  const canChange = useCanChange();
+  const canManage = useCanManage();
   const codeId = useId();
   const nameId = useId();
 
@@ -78,11 +78,11 @@ function PairForm({ initialCode }: { initialCode: string }) {
     );
   }
 
-  if (!canChange) {
+  if (!canManage) {
     return (
       <EmptyState
         title="Ask someone else to pair this television"
-        description="You can look at this library but not let anything else into it. Its owner can pair the television, or let you."
+        description="A television shows the whole library, so pairing one is for people who can see and change all of it. Its owner can pair it, or let you."
       />
     );
   }

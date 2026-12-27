@@ -160,3 +160,21 @@ export function useCanChange(): boolean {
 
   return session?.state.phase !== "signed-in" || session.state.libraries[0]?.role !== "viewer";
 }
+
+/** Whether this person sees the whole library, or only some folders. */
+export function useSeesAll(): boolean {
+  const session = useContext(SessionContext);
+
+  return session?.state.phase !== "signed-in" || session.state.libraries[0]?.whole !== false;
+}
+
+/**
+ * Whether this person may change what belongs to the library and not to a
+ * folder in it: its albums, memories, televisions, scans and phone backups.
+ */
+export function useCanManage(): boolean {
+  const canChange = useCanChange();
+  const seesAll = useSeesAll();
+
+  return canChange && seesAll;
+}

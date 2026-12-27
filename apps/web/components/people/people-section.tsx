@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { FolderAccessDialog } from "@/components/people/folder-access-dialog";
 import { askFor, confirmThat } from "@/components/ui/ask";
 import { Button } from "@/components/ui/button";
 import { ErrorState, PendingState } from "@/components/ui/states";
@@ -12,10 +13,11 @@ import {
   removeMember,
   revokeInvitation,
   updateMember,
+  updateMemberFolders,
 } from "@/lib/api/endpoints";
 import type { ApiResult } from "@/lib/api/client";
 import type { ApiProblem } from "@/lib/api/problem";
-import type { Invitation, Member } from "@/lib/api/types";
+import type { FolderRef, Invitation, Member } from "@/lib/api/types";
 import { useAsyncData } from "@/lib/hooks/use-async-data";
 import { formatBytes, formatDate } from "@/lib/format";
 import formStyles from "@/components/ui/form.module.css";
@@ -39,6 +41,9 @@ type People = { members: Member[]; invitations: Invitation[] };
  */
 export function PeopleSection({ library, isOwner }: { library: string; isOwner: boolean }) {
   const [inviteRole, setInviteRole] = useState<"member" | "viewer">("member");
+  const [inviteFolders, setInviteFolders] = useState<FolderRef[] | null>(null);
+  // Whose folders are being chosen: a member's, or those of the next invitation.
+  const [choosing, setChoosing] = useState<Member | "invitation" | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -74,7 +79,7 @@ export function PeopleSection({ library, isOwner }: { library: string; isOwner: 
     setProblem(null);
     setCopied(false);
 
-    const result = await createInvitation(library, INVITATION_DAYS, inviteRole);
+    const result = await createInvitation(library, INVITATION_DAYS, inviteRole, idsOf(inviteFolders));
 
     if (result.ok && result.data.token) {
       setLink(`${window.location.origin}/invite/${result.data.token}`);
@@ -129,6 +134,28 @@ export function PeopleSection({ library, isOwner }: { library: string; isOwner: 
       return;
     }
     void onUpdate(member, { role });
+  }
+
+  async function onFolders(folders: FolderRef[] | null) {
+    const who = choosing;
+    setChoosing(null);
+    if (who === "invitation") {
+      setInviteFolders(folders);
+      // The link on screen opens what was chosen before.
+      setLink(null);
+      return;
+    }
+    if (!who) {
+      return;
+    }
+    setBusy(true);
+    setProblem(null);
+    const result = await updateMemberFolders(library, who.userId, idsOf(folders));
+    if (!result.ok) {
+      setProblem(result.problem);
+    }
+    await reload();
+    setBusy(false);
   }
 
   async function onLimit(member: Member) {
@@ -237,6 +264,9 @@ export function PeopleSection({ library, isOwner }: { library: string; isOwner: 
                   <option value="member">{ROLE_LABELS.member}</option>
                   <option value="viewer">{ROLE_LABELS.viewer}</option>
                 </select>
+                <Button variant="quiet" onClick={() => setChoosing(member)} disabled={busy}>
+                  Folders<Hidden> {member.displayName} can see</Hidden>
+                </Button>
                 <Button variant="quiet" onClick={() => void onLimit(member)} disabled={busy}>
                   Limit<Hidden> what {member.displayName} stores</Hidden>
                 </Button>
@@ -263,7 +293,13 @@ export function PeopleSection({ library, isOwner }: { library: string; isOwner: 
               <option value="member">{ROLE_LABELS.member}</option>
               <option value="viewer">{ROLE_LABELS.viewer}</option>
             </select>
-            <Button onClick={() => void onInvite()} disabled={busy}>
+            <Button onClick={() => setChoosing("invitation")} disabled={busy}>
+              {inviteFolders === null
+                ? "Sees the whole library"
+                : `Sees ${inviteFolders.length} folder${inviteFolders.length === 1 ? "" : "s"}`}
+              <Hidden>, change</Hidden>
+            </Button>
+            <Button variant="primary" onClick={() => void onInvite()} disabled={busy}>
               Invite someone
             </Button>
           </div>
@@ -294,6 +330,7 @@ export function PeopleSection({ library, isOwner }: { library: string; isOwner: 
                   <span className={styles.meta}>
                     Invitation sent {formatDate(invitation.createdAt)} · expires{" "}
                     {formatDate(invitation.expiresAt)} · not used yet
+                    {invitation.folders ? ` · ${onlySees(invitation.folders)}` : ""}
                   </span>
                   <Button variant="quiet" onClick={() => void onRevoke(invitation)} disabled={busy}>
                     Revoke
@@ -305,9 +342,28 @@ export function PeopleSection({ library, isOwner }: { library: string; isOwner: 
         </>
       ) : null}
 
+      {choosing ? (
+        <FolderAccessDialog
+          library={library}
+          who={choosing === "invitation" ? null : choosing.displayName}
+          initial={choosing === "invitation" ? inviteFolders : choosing.folders}
+          onSave={(folders) => void onFolders(folders)}
+          onClose={() => setChoosing(null)}
+        />
+      ) : null}
       {problem ? <ErrorState title="That did not work" description={problem.detail} /> : null}
     </>
   );
+}
+
+function idsOf(folders: FolderRef[] | null): string[] | null {
+  return folders?.map((folder) => folder.id) ?? null;
+}
+
+function onlySees(folders: FolderRef[]): string {
+  return folders.length === 0
+    ? "sees nothing: the folders chosen are gone"
+    : `sees only ${folders.map((folder) => folder.path).join(", ")}`;
 }
 
 /** What to say beside a name, leaving out what the controls below say. */
@@ -319,10 +375,14 @@ function describe(member: Member, isOwner: boolean): string {
   if (member.isYou) {
     parts.push("you");
   }
+  if (member.folders) {
+    parts.push(onlySees(member.folders));
+  }
   if (member.usedBytes !== null && member.role !== "owner") {
     const limit =
       member.storageLimitBytes === null ? "" : ` of ${formatBytes(member.storageLimitBytes)}`;
     parts.push(`${formatBytes(member.usedBytes)}${limit} stored`);
   }
-  return parts.join(" · ");
+  const line = parts.join(" · ");
+  return line.charAt(0).toUpperCase() + line.slice(1);
 }

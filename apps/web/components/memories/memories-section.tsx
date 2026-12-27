@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { useCanChange } from "@/components/session/session-provider";
+import { useCanManage } from "@/components/session/session-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState, ErrorState, PendingState } from "@/components/ui/states";
@@ -30,7 +30,7 @@ const SHOWN = 8;
  * be reminded of — and hiding hides the memory, never the photographs.
  */
 export function MemoriesSection({ library }: { library: string }) {
-  const canChange = useCanChange();
+  const canManage = useCanManage();
   const [problem, setProblem] = useState<ApiProblem | null>(null);
   const [busy, setBusy] = useState(false);
   const [viewing, setViewing] = useState<{ memory: string; item: string } | null>(null);
@@ -89,7 +89,7 @@ export function MemoriesSection({ library }: { library: string }) {
               {memory.title}
               <span className={styles.subtitle}>{memory.subtitle}</span>
             </h3>
-            {canChange ? (
+            {canManage ? (
               <Button variant="quiet" disabled={busy} onClick={() => void onHide(memory)}>
                 <Icon name="close" />
                 Hide

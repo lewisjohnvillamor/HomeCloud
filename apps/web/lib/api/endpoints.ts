@@ -420,15 +420,31 @@ export function updateMember(
   );
 }
 
+/** The folders someone sees, by id; null for the whole library. */
+export function updateMemberFolders(
+  library: string,
+  member: string,
+  folders: string[] | null,
+  options?: RequestOptions,
+): Promise<ApiResult<unknown>> {
+  return putJson(
+    `/api/v1/libraries/${encodeURIComponent(library)}/members/${encodeURIComponent(member)}/folders`,
+    { folders },
+    asUnknown,
+    options,
+  );
+}
+
 export function createInvitation(
   library: string,
   expiresInDays: number,
   role: "member" | "viewer",
+  folders: string[] | null,
   options?: RequestOptions,
 ): Promise<ApiResult<Invitation>> {
   return postJson(
     `/api/v1/libraries/${encodeURIComponent(library)}/invitations`,
-    { expires_in_days: expiresInDays, role },
+    { expires_in_days: expiresInDays, role, folders },
     parseInvitation,
     options,
   );
