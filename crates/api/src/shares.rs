@@ -12,6 +12,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use axum::Json;
 use homecloud_auth::token::{self, Token};
+use homecloud_catalog::reach::within;
 use homecloud_catalog::repository::{self};
 use homecloud_catalog::Item;
 use homecloud_domain::identity::{ItemId, LibraryId, UserId};
@@ -23,7 +24,9 @@ use time::{Duration, OffsetDateTime};
 use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
-use crate::library::{authorize, authorize_change, catalog_error, parse_item, storage_for};
+use crate::library::{
+    authorize, authorize_change, authorize_sharing, catalog_error, parse_item, storage_for,
+};
 use crate::view::ItemView;
 
 /// Longest expiry a client may ask for. A link that outlives the memory
@@ -192,7 +195,7 @@ pub async fn create(
     let item = repository::item_for_user(state.db(), user, item_id)
         .await
         .map_err(catalog_error)?;
-    authorize_change(&state, user, item.library).await?;
+    authorize_sharing(&state, user, &item).await?;
 
     if item.trashed_at.is_some() {
         return Err(ApiError::conflict("Restore this item before sharing it."));
@@ -294,32 +297,35 @@ pub async fn revoke(
 ) -> Result<StatusCode, ApiError> {
     let share = uuid::Uuid::parse_str(&share).map_err(|_| ApiError::not_found())?;
 
-    // Membership is part of the statement: a share belonging to someone
-    // else's library must not even be revocable.
-    let affected = sqlx::query(
-        "UPDATE shares s
-         SET revoked_at = now()
-         WHERE s.id = $1
-           AND s.revoked_at IS NULL
-           AND EXISTS (
-               SELECT 1 FROM library_members m
-               WHERE m.library_id = s.library_id AND m.user_id = $2
-                 AND m.role <> 'viewer'
-           )",
-    )
-    .bind(share)
-    .bind(user.as_uuid())
-    .execute(state.db())
-    .await
-    .map_err(|error| {
+    let failed = |error: sqlx::Error| {
         tracing::warn!(error = %error, "share revocation failed");
         ApiError::dependency_unavailable("database")
-    })?
-    .rows_affected();
+    };
+    let (library, item): (uuid::Uuid, Option<uuid::Uuid>) = sqlx::query_as(
+        "SELECT library_id, item_id FROM shares WHERE id = $1 AND revoked_at IS NULL",
+    )
+    .bind(share)
+    .fetch_optional(state.db())
+    .await
+    .map_err(failed)?
+    .ok_or_else(ApiError::not_found)?;
 
-    if affected == 0 {
-        return Err(ApiError::not_found());
+    // Whatever the reason it is not theirs to end, the answer is the one
+    // for a link that does not exist.
+    let access = authorize(&state, user, LibraryId::from_uuid(library)).await?;
+    access.change().map_err(|_| ApiError::not_found())?;
+    if !access.reach.is_whole() {
+        let item = item.ok_or_else(ApiError::not_found)?;
+        repository::item_for_user(state.db(), user, ItemId::from_uuid(item))
+            .await
+            .map_err(catalog_error)?;
     }
+
+    sqlx::query("UPDATE shares SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL")
+        .bind(share)
+        .execute(state.db())
+        .await
+        .map_err(failed)?;
 
     Ok(StatusCode::NO_CONTENT)
 }
@@ -332,7 +338,7 @@ pub async fn list_for_library(
     Path(library): Path<String>,
 ) -> Result<Json<Vec<ShareView>>, ApiError> {
     let library = crate::library::parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    let access = authorize(&state, user, library).await?;
 
     /// One row of the library-wide share listing.
     type LibraryShareRow = (
@@ -349,7 +355,7 @@ pub async fn list_for_library(
     // Links to albums too: an inner join on items left them out, and a
     // link whose creation response was lost could then never be found to
     // revoke.
-    let rows: Vec<LibraryShareRow> = sqlx::query_as(
+    let rows: Vec<LibraryShareRow> = sqlx::query_as(&format!(
         "SELECT s.id, s.item_id, s.album_id, COALESCE(i.name, a.name, ''),
                 s.created_at, s.expires_at, s.access_count,
                 s.password_hash IS NOT NULL
@@ -357,9 +363,12 @@ pub async fn list_for_library(
          LEFT JOIN items i ON i.id = s.item_id
          LEFT JOIN albums a ON a.id = s.album_id
          WHERE s.library_id = $1 AND s.revoked_at IS NULL
+           AND ($2::text[] IS NULL OR (i.trashed_at IS NULL AND {}))
          ORDER BY s.created_at DESC",
-    )
+        within("i", 2)
+    ))
     .bind(library.as_uuid())
+    .bind(access.reach.bind())
     .fetch_all(state.db())
     .await
     .map_err(|error| {

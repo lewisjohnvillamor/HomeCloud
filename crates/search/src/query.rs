@@ -5,6 +5,7 @@
 //! the word is in the file name or on page two — and a person looking for
 //! "dog" does not care whether anyone typed the word at all.
 
+use homecloud_catalog::reach::{within, Reach};
 use homecloud_domain::identity::{ItemId, LibraryId};
 use sqlx::{PgPool, Row};
 
@@ -48,10 +49,11 @@ pub const MAX_RESULTS: i64 = 200;
 pub async fn search(
     pool: &PgPool,
     library: LibraryId,
+    reach: &Reach,
     query: &str,
     limit: i64,
 ) -> Result<Vec<Hit>, IndexError> {
-    search_filtered(pool, library, query, &Filters::default(), limit).await
+    search_filtered(pool, library, reach, query, &Filters::default(), limit).await
 }
 
 /// What sort of file a filtered search is limited to.
@@ -92,11 +94,11 @@ impl Filters {
 }
 
 /// Items matching the words in any of the ways search looks, one index
-/// each. `$7` is [`contains_pattern`].
+/// each. `$8` is [`contains_pattern`].
 const CANDIDATES: &str = ",
          candidates AS (
              SELECT id FROM items
-             WHERE library_id = $1 AND lower(name) LIKE lower($7)
+             WHERE library_id = $1 AND lower(name) LIKE lower($8)
              UNION
              SELECT id FROM items
              WHERE library_id = $1
@@ -136,6 +138,7 @@ fn contains_pattern(words: &str) -> String {
 pub async fn search_filtered(
     pool: &PgPool,
     library: LibraryId,
+    reach: &Reach,
     query: &str,
     filters: &Filters,
     limit: i64,
@@ -156,6 +159,7 @@ pub async fn search_filtered(
         (CANDIDATES, "candidates c JOIN items i ON i.id = c.id")
     };
 
+    let within = within("i", 7);
     let sql = format!(
         "WITH q AS (SELECT websearch_to_tsquery('simple', $2) AS tsquery){candidates}
          SELECT
@@ -189,6 +193,7 @@ pub async fn search_filtered(
                     AND i.content_type NOT LIKE 'audio/%'))
            AND ($5::timestamptz IS NULL OR COALESCE(i.taken_at, i.modified_at) >= $5)
            AND ($6::timestamptz IS NULL OR COALESCE(i.taken_at, i.modified_at) < $6)
+           AND {within}
          ORDER BY
              -- With no words to rank by, newest first, like the timeline.
              CASE WHEN $2 = '' THEN COALESCE(i.taken_at, i.modified_at) END DESC NULLS LAST,
@@ -209,7 +214,8 @@ pub async fn search_filtered(
         .bind(limit)
         .bind(filters.kind.map(KindFilter::as_str))
         .bind(filters.from)
-        .bind(filters.until);
+        .bind(filters.until)
+        .bind(reach.bind());
     if !query.is_empty() {
         statement = statement.bind(contains_pattern(query));
     }

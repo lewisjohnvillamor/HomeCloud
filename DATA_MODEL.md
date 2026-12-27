@@ -24,8 +24,10 @@ the schema; this is a map of it.
 | `credentials` | Passkeys (public keys only) |
 | `device_passwords` | Passwords for the network drive, one per device |
 | `libraries` | A library and its folder |
-| `library_members` | Who is in a library, as `owner`, `member` or `viewer`, and their storage limit |
+| `library_members` | Who is in a library, as `owner`, `member` or `viewer`, their storage limit, and whether they see all of it |
+| `member_folders` | The only folders someone sees, when it is not the whole library |
 | `invitations` | One-time links that add someone |
+| `invitation_folders` | The only folders an invitation opens |
 
 The database itself allows one owner per server and one per library.
 

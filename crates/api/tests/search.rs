@@ -433,6 +433,7 @@ async fn the_indexes_find_exactly_what_reading_every_file_would() {
         let mut found: Vec<uuid::Uuid> = homecloud_search::query::search_filtered(
             &app.db.pool,
             library_id,
+            &homecloud_catalog::Reach::Whole,
             words,
             &Default::default(),
             100,

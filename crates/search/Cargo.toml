@@ -8,6 +8,7 @@ repository.workspace = true
 description = "Text extraction and search for HomeCloud."
 
 [dependencies]
+homecloud-catalog.workspace = true
 homecloud-domain.workspace = true
 
 pdf-extract.workspace = true

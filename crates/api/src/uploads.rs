@@ -16,6 +16,7 @@ use axum::extract::{Path, Query, State};
 use axum::Json;
 use futures::StreamExt;
 use homecloud_domain::identity::{LibraryId, UserId};
+use homecloud_storage::LibraryPath;
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
@@ -25,7 +26,7 @@ use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
 use crate::items::{parse_path, record_uploaded_file, storage_error};
-use crate::library::{authorize, authorize_change, parse_library, storage_for};
+use crate::library::{authorize, parse_library, storage_for, Access};
 use crate::view::ItemView;
 
 /// Largest resumable upload. Far beyond a single request's limit,
@@ -125,7 +126,12 @@ pub async fn create(
     Json(request): Json<CreateUploadRequest>,
 ) -> Result<Json<UploadSessionView>, ApiError> {
     let library = parse_library(&request.library_id)?;
-    authorize_change(&state, user, library).await?;
+    // Validated now so a client learns about a bad path before sending
+    // gigabytes, and again at completion because names can be taken.
+    let destination = parse_path(&request.path)?;
+    authorize(&state, user, library)
+        .await?
+        .change_at(&destination)?;
 
     if request.size_bytes > MAX_RESUMABLE_BYTES {
         return Err(ApiError::new(
@@ -135,10 +141,6 @@ pub async fn create(
     }
 
     allowance::ensure(&state, user, library, request.size_bytes, None).await?;
-
-    // Validated now so a client learns about a bad path before sending
-    // gigabytes, and again at completion because names can be taken.
-    let destination = parse_path(&request.path)?;
 
     let staging_name = format!("session-{}", uuid::Uuid::new_v4().simple());
     let expires_at = OffsetDateTime::now_utc() + Duration::hours(SESSION_TTL_HOURS);
@@ -413,7 +415,7 @@ pub async fn list(
     Path(library): Path<String>,
 ) -> Result<Json<Vec<UploadSessionView>>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    let access = authorize(&state, user, library).await?;
 
     let rows: Vec<(uuid::Uuid, String, i64, i64, OffsetDateTime)> = sqlx::query_as(
         "SELECT id, destination_path, received_bytes, declared_size, expires_at
@@ -433,6 +435,7 @@ pub async fn list(
 
     Ok(Json(
         rows.into_iter()
+            .filter(|(_, path, ..)| reaches(&access, path))
             .map(
                 |(id, path, received, declared, expires_at)| UploadSessionView {
                     id: id.to_string(),
@@ -457,6 +460,11 @@ struct Session {
     expires_at: OffsetDateTime,
 }
 
+/// Whether an upload to `path` is still somewhere the caller may write.
+fn reaches(access: &Access, path: &str) -> bool {
+    LibraryPath::parse(path).is_ok_and(|path| access.reach.is_inside(&path))
+}
+
 /// Loads a session belonging to this person.
 ///
 /// Someone else's session is a "not found", including another member of
@@ -471,15 +479,7 @@ async fn load(state: &AppState, user: UserId, id: &str) -> Result<Session, ApiEr
             "SELECT id, library_id, destination_path, declared_size, staging_name, expires_at
              FROM upload_sessions
              WHERE id = $1 AND created_by = $2
-               AND completed_at IS NULL AND expires_at > now()
-               -- Still a member: an upload begun before removal must not
-               -- be finishable after it.
-               AND EXISTS (
-                   SELECT 1 FROM library_members m
-                   WHERE m.library_id = upload_sessions.library_id
-                     AND m.user_id = upload_sessions.created_by
-                     AND m.role <> 'viewer'
-               )",
+               AND completed_at IS NULL AND expires_at > now()",
         )
         .bind(id)
         .bind(user.as_uuid())
@@ -494,9 +494,17 @@ async fn load(state: &AppState, user: UserId, id: &str) -> Result<Session, ApiEr
         return Err(ApiError::not_found());
     };
 
+    // Asked every time: an upload begun before someone was removed, or
+    // lost the folder it goes in, must not be finishable after it.
+    let library = LibraryId::from_uuid(library);
+    let access = authorize(state, user, library).await?;
+    if access.change().is_err() || !reaches(&access, &destination_path) {
+        return Err(ApiError::not_found());
+    }
+
     Ok(Session {
         id,
-        library: LibraryId::from_uuid(library),
+        library,
         destination_path,
         declared_size,
         staging_name,

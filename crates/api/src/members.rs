@@ -81,6 +81,26 @@ pub struct MemberView {
     pub storage_limit_bytes: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub used_bytes: Option<i64>,
+    /// The folders this person can see, when that is not the whole
+    /// library. Told to the same two people.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folders: Option<Vec<FolderView>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FolderView {
+    pub id: String,
+    pub path: String,
+}
+
+/// SQL for some folders as [`FolderView`]s, given the query that finds
+/// their ids. Those in the trash give nobody access, and are left out.
+fn folders_sql(ids: &str) -> String {
+    format!(
+        "(SELECT COALESCE(json_agg(json_build_object('id', f.id, 'path', f.relative_path)
+                                   ORDER BY f.relative_path), '[]')
+            FROM items f WHERE f.trashed_at IS NULL AND f.id IN ({ids}))"
+    )
 }
 
 /// `GET /api/v1/libraries/{library}/members`
@@ -93,7 +113,7 @@ pub async fn list_members(
     Path(library): Path<String>,
 ) -> Result<Json<Vec<MemberView>>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    authorize(&state, user, library).await?.any();
 
     let is_owner = role_of(&state, user, library).await? == Some(LibraryRole::Owner);
 
@@ -104,16 +124,22 @@ pub async fn list_members(
         OffsetDateTime,
         Option<i64>,
         Option<i64>,
+        Option<sqlx::types::Json<Vec<FolderView>>>,
     );
     let rows: Vec<Row> = sqlx::query_as(&format!(
         "SELECT u.id, u.display_name, m.role, m.added_at,
                 CASE WHEN $3 OR m.user_id = $4 THEN m.storage_limit_bytes END,
-                CASE WHEN $3 OR m.user_id = $4 THEN ({})::bigint END
+                CASE WHEN $3 OR m.user_id = $4 THEN ({})::bigint END,
+                CASE WHEN NOT m.whole_library AND ($3 OR m.user_id = $4) THEN {} END
          FROM library_members m
          JOIN users u ON u.id = m.user_id
          WHERE m.library_id = $1
          ORDER BY (m.role = 'owner') DESC, lower(u.display_name)",
-        allowance::USED
+        allowance::USED,
+        folders_sql(
+            "SELECT folder_id FROM member_folders g
+              WHERE g.library_id = m.library_id AND g.user_id = m.user_id"
+        )
     ))
     .bind(library.as_uuid())
     .bind(None::<uuid::Uuid>)
@@ -129,17 +155,20 @@ pub async fn list_members(
     Ok(Json(
         rows.into_iter()
             .map(
-                |(id, display_name, role, added_at, storage_limit_bytes, used_bytes)| MemberView {
-                    user_id: id.to_string(),
-                    display_name,
-                    // Anything unknown is shown as the least it could be.
-                    role: LibraryRole::parse(&role)
-                        .unwrap_or(LibraryRole::Viewer)
-                        .as_str(),
-                    added_at: rfc3339(added_at),
-                    is_you: id == user.as_uuid(),
-                    storage_limit_bytes,
-                    used_bytes,
+                |(id, display_name, role, added_at, storage_limit_bytes, used_bytes, folders)| {
+                    MemberView {
+                        user_id: id.to_string(),
+                        display_name,
+                        // Anything unknown is shown as the least it could be.
+                        role: LibraryRole::parse(&role)
+                            .unwrap_or(LibraryRole::Viewer)
+                            .as_str(),
+                        added_at: rfc3339(added_at),
+                        is_you: id == user.as_uuid(),
+                        storage_limit_bytes,
+                        used_bytes,
+                        folders: folders.map(|folders| folders.0),
+                    }
                 },
             )
             .collect(),
@@ -291,6 +320,134 @@ pub async fn update_member(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Debug, Deserialize)]
+pub struct MemberFoldersRequest {
+    /// Ids of the folders someone can see; `null` for the whole library.
+    /// Always sent, so that leaving it out by mistake opens nothing.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub folders: Option<Vec<String>>,
+}
+
+/// `PUT /api/v1/libraries/{library}/members/{user}/folders`
+pub async fn update_member_folders(
+    State(state): State<AppState>,
+    CurrentUser(user): CurrentUser,
+    Path((library, member)): Path<(String, String)>,
+    Json(request): Json<MemberFoldersRequest>,
+) -> Result<StatusCode, ApiError> {
+    let library = parse_library(&library)?;
+    require_owner(&state, user, library).await?;
+    let member = uuid::Uuid::parse_str(&member).map_err(|_| ApiError::not_found())?;
+    let folders = existing_folders(&state, library, request.folders).await?;
+
+    let failed = |error: sqlx::Error| {
+        tracing::warn!(error = %error, "member folder update failed");
+        ApiError::dependency_unavailable("database")
+    };
+    let mut transaction = state.db().begin().await.map_err(failed)?;
+    // Locked, so of two changes at once one is made after the other.
+    let had_whole: bool = sqlx::query_scalar(
+        "SELECT whole_library FROM library_members
+         WHERE library_id = $1 AND user_id = $2 AND role <> 'owner' FOR UPDATE",
+    )
+    .bind(library.as_uuid())
+    .bind(member)
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(failed)?
+    .ok_or_else(ApiError::not_found)?;
+
+    sqlx::query(
+        "UPDATE library_members SET whole_library = $3 WHERE library_id = $1 AND user_id = $2",
+    )
+    .bind(library.as_uuid())
+    .bind(member)
+    .bind(folders.is_none())
+    .execute(&mut *transaction)
+    .await
+    .map_err(failed)?;
+    let removed: Vec<uuid::Uuid> = sqlx::query_scalar(
+        "DELETE FROM member_folders WHERE library_id = $1 AND user_id = $2 RETURNING folder_id",
+    )
+    .bind(library.as_uuid())
+    .bind(member)
+    .fetch_all(&mut *transaction)
+    .await
+    .map_err(failed)?;
+    if let Some(folders) = &folders {
+        sqlx::query(
+            "INSERT INTO member_folders (library_id, user_id, folder_id)
+             SELECT $1, $2, unnest($3::uuid[])",
+        )
+        .bind(library.as_uuid())
+        .bind(member)
+        .bind(folders)
+        .execute(&mut *transaction)
+        .await
+        .map_err(failed)?;
+
+        // Someone who can see less than before must not go on showing it
+        // to others through a link or a screen they set up when they could.
+        if had_whole || removed.iter().any(|folder| !folders.contains(folder)) {
+            end_what_they_set_up(&mut transaction, library, member)
+                .await
+                .map_err(failed)?;
+        }
+    }
+    transaction.commit().await.map_err(failed)?;
+
+    tracing::info!(
+        whole = folders.is_none(),
+        "what a member can see was changed"
+    );
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Most folders one person may be given. Past this, give them a folder
+/// that holds them.
+const MAX_FOLDERS: usize = 100;
+
+/// Checks a choice of folders: some, each a folder in this library now.
+async fn existing_folders(
+    state: &AppState,
+    library: LibraryId,
+    asked: Option<Vec<String>>,
+) -> Result<Option<Vec<uuid::Uuid>>, ApiError> {
+    let Some(asked) = asked else {
+        return Ok(None);
+    };
+    if asked.is_empty() || asked.len() > MAX_FOLDERS {
+        return Err(ApiError::bad_request(format!(
+            "Choose between 1 and {MAX_FOLDERS} folders."
+        )));
+    }
+    let mut ids = asked
+        .iter()
+        .map(|id| uuid::Uuid::parse_str(id).map_err(|_| ApiError::not_found()))
+        .collect::<Result<Vec<_>, _>>()?;
+    ids.sort_unstable();
+    ids.dedup();
+    let found: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM items
+         WHERE library_id = $1 AND id = ANY($2) AND kind = 'folder'
+           AND trashed_at IS NULL AND missing_since IS NULL",
+    )
+    .bind(library.as_uuid())
+    .bind(&ids)
+    .fetch_one(state.db())
+    .await
+    .map_err(|error| {
+        tracing::warn!(error = %error, "folder lookup failed");
+        ApiError::dependency_unavailable("database")
+    })?;
+    if found != ids.len() as i64 {
+        return Err(ApiError::bad_request(
+            "One of those folders is not there any more. Choose again.",
+        ));
+    }
+    Ok(Some(ids))
+}
+
 /// A role the owner may give someone.
 fn grantable(raw: &str) -> Result<LibraryRole, ApiError> {
     match LibraryRole::parse(raw) {
@@ -303,6 +460,8 @@ fn grantable(raw: &str) -> Result<LibraryRole, ApiError> {
 pub struct CreateInvitationRequest {
     /// `member`, which is also what leaving it out means, or `viewer`.
     pub role: Option<String>,
+    /// Ids of the only folders they will see. Left out for all of them.
+    pub folders: Option<Vec<String>>,
     pub expires_in_days: Option<i64>,
 }
 
@@ -316,6 +475,9 @@ pub struct InvitationView {
     /// Only on the response that creates it; the token is not stored.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
+    /// The only folders it opens; absent for the whole library.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folders: Option<Vec<FolderView>>,
 }
 
 /// `POST /api/v1/libraries/{library}/invitations`
@@ -336,6 +498,7 @@ pub async fn create_invitation(
     }
 
     let role = grantable(request.role.as_deref().unwrap_or("member"))?;
+    let folders = existing_folders(&state, library, request.folders).await?;
 
     let token = Token::generate().map_err(|_| {
         tracing::error!("no entropy available for an invitation token");
@@ -343,11 +506,16 @@ pub async fn create_invitation(
     })?;
     let expires_at = OffsetDateTime::now_utc() + Duration::days(days);
 
+    // One statement, so there is never an invitation without its limits.
     let row: (uuid::Uuid, OffsetDateTime, String, String) = sqlx::query_as(
         "WITH inserted AS (
-             INSERT INTO invitations (library_id, created_by, token_hash, role, expires_at)
-             VALUES ($1, $2, $3, $5, $4)
+             INSERT INTO invitations
+                 (library_id, created_by, token_hash, role, expires_at, whole_library)
+             VALUES ($1, $2, $3, $5, $4, $6::uuid[] IS NULL)
              RETURNING id, created_at, library_id, created_by
+         ), folders AS (
+             INSERT INTO invitation_folders (invitation_id, folder_id)
+             SELECT inserted.id, folder FROM inserted, unnest($6::uuid[]) AS folder
          )
          SELECT inserted.id, inserted.created_at, l.name, u.display_name
          FROM inserted
@@ -359,6 +527,7 @@ pub async fn create_invitation(
     .bind(token::hash(token.expose()))
     .bind(expires_at)
     .bind(role.as_str())
+    .bind(&folders)
     .fetch_one(state.db())
     .await
     .map_err(|error| {
@@ -375,6 +544,7 @@ pub async fn create_invitation(
         created_at: rfc3339(row.1),
         expires_at: rfc3339(expires_at),
         token: Some(token.expose().to_owned()),
+        folders: None,
     }))
 }
 
@@ -387,8 +557,17 @@ pub async fn list_invitations(
     let library = parse_library(&library)?;
     require_owner(&state, user, library).await?;
 
-    let rows: Vec<(uuid::Uuid, OffsetDateTime, OffsetDateTime, String, String)> = sqlx::query_as(
-        "SELECT i.id, i.created_at, i.expires_at, l.name, u.display_name
+    type Row = (
+        uuid::Uuid,
+        OffsetDateTime,
+        OffsetDateTime,
+        String,
+        String,
+        Option<sqlx::types::Json<Vec<FolderView>>>,
+    );
+    let rows: Vec<Row> = sqlx::query_as(&format!(
+        "SELECT i.id, i.created_at, i.expires_at, l.name, u.display_name,
+                CASE WHEN NOT i.whole_library THEN {} END
          FROM invitations i
          JOIN libraries l ON l.id = i.library_id
          JOIN users u ON u.id = i.created_by
@@ -397,7 +576,8 @@ pub async fn list_invitations(
            AND i.revoked_at IS NULL
            AND i.expires_at > now()
          ORDER BY i.created_at DESC",
-    )
+        folders_sql("SELECT folder_id FROM invitation_folders g WHERE g.invitation_id = i.id")
+    ))
     .bind(library.as_uuid())
     .fetch_all(state.db())
     .await
@@ -409,13 +589,14 @@ pub async fn list_invitations(
     Ok(Json(
         rows.into_iter()
             .map(
-                |(id, created_at, expires_at, library_name, invited_by)| InvitationView {
+                |(id, created_at, expires_at, library_name, invited_by, folders)| InvitationView {
                     id: id.to_string(),
                     library_name,
                     invited_by,
                     created_at: rfc3339(created_at),
                     expires_at: rfc3339(expires_at),
                     token: None,
+                    folders: folders.map(|folders| folders.0),
                 },
             )
             .collect(),
@@ -561,11 +742,11 @@ pub async fn accept_invitation(
         }
     };
 
-    let claimed: Option<(uuid::Uuid, String)> = sqlx::query_as(
+    let claimed: Option<(uuid::Uuid, String, bool)> = sqlx::query_as(
         "UPDATE invitations
          SET accepted_at = now(), accepted_by = $2
          WHERE id = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()
-         RETURNING library_id, role",
+         RETURNING library_id, role, whole_library",
     )
     .bind(invitation)
     .bind(user.as_uuid())
@@ -576,18 +757,27 @@ pub async fn accept_invitation(
         ApiError::internal()
     })?;
 
-    let Some((library, role)) = claimed else {
+    let Some((library, role, whole)) = claimed else {
         return Err(ApiError::not_found());
     };
 
+    // Someone who is a member already keeps exactly what they had.
     sqlx::query(
-        "INSERT INTO library_members (library_id, user_id, role)
-         VALUES ($1, $2, $3)
-         ON CONFLICT (library_id, user_id) DO NOTHING",
+        "WITH joined AS (
+             INSERT INTO library_members (library_id, user_id, role, whole_library)
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (library_id, user_id) DO NOTHING
+             RETURNING library_id, user_id
+         )
+         INSERT INTO member_folders (library_id, user_id, folder_id)
+         SELECT joined.library_id, joined.user_id, g.folder_id
+         FROM joined, invitation_folders g WHERE g.invitation_id = $5",
     )
     .bind(library)
     .bind(user.as_uuid())
     .bind(role)
+    .bind(whole)
+    .bind(invitation)
     .execute(&mut *tx)
     .await
     .map_err(|error| {

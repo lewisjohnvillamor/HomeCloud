@@ -17,6 +17,7 @@ use homecloud_storage::{FilesystemStorage, LibraryPath};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 
+use crate::reach::{within, Reach};
 use crate::CatalogError;
 
 /// Bytes read at a time. Large enough that hashing is not syscall-bound,
@@ -152,28 +153,32 @@ pub struct DuplicateGroup {
 pub async fn duplicates(
     pool: &PgPool,
     library: LibraryId,
+    reach: &Reach,
     limit: i64,
 ) -> Result<Vec<DuplicateGroup>, CatalogError> {
-    let hashes: Vec<(Vec<u8>, i64)> = sqlx::query_as(
-        "SELECT content_hash, size_bytes FROM items
+    let hashes: Vec<(Vec<u8>, i64)> = sqlx::query_as(&format!(
+        "SELECT content_hash, size_bytes FROM items i
          WHERE library_id = $1
            AND content_hash IS NOT NULL
            AND trashed_at IS NULL
            AND missing_since IS NULL
+           AND {}
          GROUP BY content_hash, size_bytes
          HAVING count(*) > 1
          ORDER BY size_bytes * (count(*) - 1) DESC
          LIMIT $2",
-    )
+        within("i", 3)
+    ))
     .bind(library.as_uuid())
     .bind(limit)
+    .bind(reach.bind())
     .fetch_all(pool)
     .await?;
 
     let mut groups = Vec::with_capacity(hashes.len());
 
     for (hash, size_bytes) in hashes {
-        let items = crate::repository::items_with_hash(pool, library, &hash).await?;
+        let items = crate::repository::items_with_hash(pool, library, reach, &hash).await?;
 
         // A group of one is not a duplicate: something may have been
         // trashed between the two queries.

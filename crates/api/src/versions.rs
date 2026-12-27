@@ -28,7 +28,7 @@ use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
 use crate::items::storage_error;
-use crate::library::{authorize_change, catalog_error, parse_item, storage_for};
+use crate::library::{authorize_item_change, catalog_error, parse_item, storage_for};
 use crate::transfers::MAX_UPLOAD_BYTES;
 use crate::view::ItemView;
 
@@ -74,7 +74,7 @@ pub async fn replace(
     body: Body,
 ) -> Result<Json<ItemView>, ApiError> {
     let item = readable(&state, user, &item).await?;
-    authorize_change(&state, user, item.library).await?;
+    authorize_item_change(&state, user, &item).await?;
 
     let storage = storage_for(&state, item.library).await?;
     replaceable(&item)?;
@@ -305,7 +305,7 @@ async fn put_back(
     version: String,
 ) -> Result<Json<ItemView>, ApiError> {
     let item = readable(&state, user, &item).await?;
-    authorize_change(&state, user, item.library).await?;
+    authorize_item_change(&state, user, &item).await?;
     let _turn = state.writers().at(item.library, &item.path).await;
     let version = load_version(&state, item.id, &version).await?;
     let storage = storage_for(&state, item.library).await?;

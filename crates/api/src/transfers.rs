@@ -21,7 +21,7 @@ use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
 use crate::items::{parse_path, record_uploaded_file, storage_error};
-use crate::library::{authorize_change, catalog_error, parse_item, parse_library, storage_for};
+use crate::library::{authorize, catalog_error, parse_item, parse_library, storage_for};
 use crate::view::ItemView;
 
 /// Largest single upload accepted. Bounded so one request cannot fill
@@ -68,9 +68,10 @@ pub async fn upload(
     body: Body,
 ) -> Result<Json<ItemView>, ApiError> {
     let library = parse_library(&library)?;
-    authorize_change(&state, user, library).await?;
-
     let requested = parse_path(&query.path)?;
+    authorize(&state, user, library)
+        .await?
+        .change_at(&requested)?;
     let item = store(&state, user, library, &requested, body, MAX_UPLOAD_BYTES).await?;
 
     Ok(Json(ItemView::from(&item)))

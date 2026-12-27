@@ -16,7 +16,9 @@ use crate::allowance;
 use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
-use crate::library::{authorize_change, catalog_error, parse_item, parse_library, storage_for};
+use crate::library::{
+    authorize, authorize_item_change, catalog_error, parse_item, parse_library, storage_for,
+};
 use crate::view::ItemView;
 
 /// `GET /api/v1/items/{item}`
@@ -62,9 +64,8 @@ pub async fn create_folder(
     Json(request): Json<CreateFolderRequest>,
 ) -> Result<Json<ItemView>, ApiError> {
     let library = parse_library(&library)?;
-    authorize_change(&state, user, library).await?;
-
     let path = parse_path(&request.path)?;
+    authorize(&state, user, library).await?.change_at(&path)?;
     let storage = storage_for(&state, library).await?;
 
     storage.create_folder(&path).await.map_err(storage_error)?;
@@ -125,12 +126,15 @@ async fn move_now(
     request: MoveRequest,
 ) -> Result<Json<ItemView>, ApiError> {
     let item = load(&state, user, &item).await?;
-    authorize_change(&state, user, item.library).await?;
+    authorize_item_change(&state, user, &item).await?;
     if item.trashed_at.is_some() {
         return Err(ApiError::conflict("Restore the item before moving it."));
     }
 
     let destination = parse_path(&request.path)?;
+    authorize(&state, user, item.library)
+        .await?
+        .change_at(&destination)?;
     let storage = storage_for(&state, item.library).await?;
 
     storage
@@ -161,7 +165,7 @@ pub async fn copy_item(
     Json(request): Json<MoveRequest>,
 ) -> Result<Json<ItemView>, ApiError> {
     let item = load(&state, user, &item).await?;
-    authorize_change(&state, user, item.library).await?;
+    authorize_item_change(&state, user, &item).await?;
 
     if item.is_folder() {
         return Err(ApiError::bad_request(
@@ -173,6 +177,9 @@ pub async fn copy_item(
     }
 
     let requested = parse_path(&request.path)?;
+    authorize(&state, user, item.library)
+        .await?
+        .change_at(&requested)?;
     let storage = storage_for(&state, item.library).await?;
 
     allowance::ensure(
@@ -223,7 +230,7 @@ async fn trash_now(
     item: String,
 ) -> Result<Json<ItemView>, ApiError> {
     let item = load(&state, user, &item).await?;
-    authorize_change(&state, user, item.library).await?;
+    authorize_item_change(&state, user, &item).await?;
     if item.trashed_at.is_some() {
         return Ok(Json(ItemView::from(&item)));
     }
@@ -260,7 +267,7 @@ async fn restore_now(
     item: String,
 ) -> Result<Json<ItemView>, ApiError> {
     let item = load(&state, user, &item).await?;
-    authorize_change(&state, user, item.library).await?;
+    authorize_item_change(&state, user, &item).await?;
     if item.trashed_at.is_none() {
         return Ok(Json(ItemView::from(&item)));
     }
@@ -273,6 +280,12 @@ async fn restore_now(
             "This item was inside a trashed folder. Restore that folder instead.",
         ));
     };
+
+    // The folder it was in may have moved, or its name been given to
+    // another, since: the path it goes back to has to be theirs too.
+    authorize(&state, user, item.library)
+        .await?
+        .change_at(&item.path)?;
 
     let storage = storage_for(&state, item.library).await?;
 
@@ -311,7 +324,7 @@ pub async fn delete_forever(
     Path(item): Path<String>,
 ) -> Result<axum::http::StatusCode, ApiError> {
     let item = load(&state, user, &item).await?;
-    authorize_change(&state, user, item.library).await?;
+    authorize_item_change(&state, user, &item).await?;
     let location = mutation::trash_location(state.db(), item.library, item.id)
         .await
         .map_err(catalog_error)?

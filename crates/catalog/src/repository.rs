@@ -13,6 +13,7 @@ use sqlx::{PgPool, Row};
 use time::OffsetDateTime;
 
 use crate::item::{Item, ItemKind};
+use crate::reach::{within, Reach};
 use crate::scan::Found;
 
 #[derive(Debug, thiserror::Error)]
@@ -71,6 +72,8 @@ pub struct LibrarySummary {
     pub name: String,
     pub root_path: Option<String>,
     pub role: String,
+    /// False for someone who can see only some of its folders.
+    pub whole: bool,
 }
 
 /// Libraries the user is a member of. A user who is a member of nothing
@@ -80,7 +83,7 @@ pub async fn libraries_for_user(
     user: UserId,
 ) -> Result<Vec<LibrarySummary>, CatalogError> {
     let rows = sqlx::query(
-        "SELECT l.id, l.name, l.root_path, m.role
+        "SELECT l.id, l.name, l.root_path, m.role, m.whole_library
          FROM libraries l
          JOIN library_members m ON m.library_id = l.id
          WHERE m.user_id = $1
@@ -97,44 +100,42 @@ pub async fn libraries_for_user(
                 name: row.try_get("name")?,
                 root_path: row.try_get("root_path")?,
                 role: row.try_get("role")?,
+                whole: row.try_get("whole_library")?,
             })
         })
         .collect()
 }
 
-/// Whether the user may act inside this library. The single place that
-/// answers that question for catalog and transfer routes alike.
-pub async fn is_member(
-    pool: &PgPool,
-    user: UserId,
-    library: LibraryId,
-) -> Result<bool, CatalogError> {
-    let member: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM library_members WHERE user_id = $1 AND library_id = $2)",
-    )
-    .bind(user.as_uuid())
-    .bind(library.as_uuid())
-    .fetch_one(pool)
-    .await?;
-
-    Ok(member)
-}
-
 /// Loads an item the user is allowed to see. Membership is part of the
 /// query rather than a separate check, so a missing item and an item in
 /// someone else's library are indistinguishable to the caller.
+///
+/// For someone with only some folders, it has to be in one of them,
+/// found by climbing the folders it is in and not by its path.
 pub async fn item_for_user(
     pool: &PgPool,
     user: UserId,
     item: ItemId,
 ) -> Result<Item, CatalogError> {
     let row = sqlx::query(&format!(
-        "SELECT {ITEM_COLUMNS}
+        "WITH RECURSIVE up AS (
+             SELECT id, parent_id FROM items WHERE id = $1
+             UNION
+             SELECT p.id, p.parent_id FROM items p JOIN up ON p.id = up.parent_id
+         )
+         SELECT {ITEM_COLUMNS}
          FROM items i
          WHERE i.id = $1
            AND EXISTS (
                SELECT 1 FROM library_members m
                WHERE m.library_id = i.library_id AND m.user_id = $2
+                 AND (m.whole_library OR EXISTS (
+                     SELECT 1 FROM member_folders g
+                     JOIN up ON up.id = g.folder_id
+                     JOIN items f ON f.id = g.folder_id
+                     WHERE g.library_id = m.library_id AND g.user_id = m.user_id
+                       AND f.trashed_at IS NULL
+                 ))
            )"
     ))
     .bind(item.as_uuid())
@@ -219,21 +220,25 @@ pub async fn children(
 pub async fn visual_media(
     pool: &PgPool,
     library: LibraryId,
+    reach: &Reach,
     limit: i64,
     offset: i64,
 ) -> Result<Vec<Item>, CatalogError> {
     let rows = sqlx::query(&format!(
-        "SELECT {ITEM_COLUMNS} FROM items
+        "SELECT {ITEM_COLUMNS} FROM items i
          WHERE library_id = $1
            AND (content_type LIKE 'image/%' OR content_type LIKE 'video/%')
            AND trashed_at IS NULL
            AND missing_since IS NULL
+           AND {}
          ORDER BY COALESCE(taken_at, modified_at) DESC NULLS LAST, lower(name)
-         LIMIT $2 OFFSET $3"
+         LIMIT $2 OFFSET $3",
+        within("i", 4)
     ))
     .bind(library.as_uuid())
     .bind(limit)
     .bind(offset)
+    .bind(reach.bind())
     .fetch_all(pool)
     .await?;
 
@@ -248,60 +253,32 @@ pub async fn visual_media(
 pub async fn on_this_day(
     pool: &PgPool,
     library: LibraryId,
+    reach: &Reach,
     today: OffsetDateTime,
     limit: i64,
 ) -> Result<Vec<Item>, CatalogError> {
     let rows = sqlx::query(&format!(
-        "SELECT {ITEM_COLUMNS} FROM items
+        "SELECT {ITEM_COLUMNS} FROM items i
          WHERE library_id = $1
            AND content_type LIKE 'image/%'
            AND trashed_at IS NULL
            AND missing_since IS NULL
+           AND {}
            AND COALESCE(taken_at, modified_at) IS NOT NULL
            AND extract(month FROM COALESCE(taken_at, modified_at)) = $2
            AND extract(day FROM COALESCE(taken_at, modified_at)) = $3
            AND date_trunc('day', COALESCE(taken_at, modified_at))
                < date_trunc('day', $4::timestamptz)
          ORDER BY COALESCE(taken_at, modified_at) DESC
-         LIMIT $5"
+         LIMIT $5",
+        within("i", 6)
     ))
     .bind(library.as_uuid())
     .bind(i32::from(u8::from(today.month())))
     .bind(i32::from(today.day()))
     .bind(today)
     .bind(limit)
-    .fetch_all(pool)
-    .await?;
-
-    items_from_rows(rows)
-}
-
-/// Name search.
-///
-/// The query is a user-supplied string: it is passed as a bind parameter
-/// and matched with `websearch_to_tsquery`, which never fails on weird
-/// input, rather than being interpolated into SQL.
-pub async fn search(
-    pool: &PgPool,
-    library: LibraryId,
-    query: &str,
-    limit: i64,
-) -> Result<Vec<Item>, CatalogError> {
-    let rows = sqlx::query(&format!(
-        "SELECT {ITEM_COLUMNS} FROM items
-         WHERE library_id = $1
-           AND trashed_at IS NULL
-           AND missing_since IS NULL
-           AND (
-             to_tsvector('simple', replace(name, '.', ' ')) @@ websearch_to_tsquery('simple', $2)
-             OR strpos(lower(name), lower($2)) > 0
-           )
-         ORDER BY (kind = 'folder') DESC, lower(name)
-         LIMIT $3"
-    ))
-    .bind(library.as_uuid())
-    .bind(query)
-    .bind(limit)
+    .bind(reach.bind())
     .fetch_all(pool)
     .await?;
 
@@ -316,22 +293,26 @@ pub async fn search(
 pub async fn located_media(
     pool: &PgPool,
     library: LibraryId,
+    reach: &Reach,
     limit: i64,
     offset: i64,
 ) -> Result<Vec<Item>, CatalogError> {
     let rows = sqlx::query(&format!(
-        "SELECT {ITEM_COLUMNS} FROM items
+        "SELECT {ITEM_COLUMNS} FROM items i
          WHERE library_id = $1
            AND latitude IS NOT NULL
            AND longitude IS NOT NULL
            AND trashed_at IS NULL
            AND missing_since IS NULL
+           AND {}
          ORDER BY coalesce(taken_at, modified_at) DESC NULLS LAST
-         LIMIT $2 OFFSET $3"
+         LIMIT $2 OFFSET $3",
+        within("i", 4)
     ))
     .bind(library.as_uuid())
     .bind(limit)
     .bind(offset)
+    .bind(reach.bind())
     .fetch_all(pool)
     .await?;
 
@@ -345,18 +326,22 @@ pub async fn located_media(
 pub async fn items_with_hash(
     pool: &PgPool,
     library: LibraryId,
+    reach: &Reach,
     hash: &[u8],
 ) -> Result<Vec<Item>, CatalogError> {
     let rows = sqlx::query(&format!(
-        "SELECT {ITEM_COLUMNS} FROM items
+        "SELECT {ITEM_COLUMNS} FROM items i
          WHERE library_id = $1
            AND content_hash = $2
            AND trashed_at IS NULL
            AND missing_since IS NULL
-         ORDER BY indexed_at, relative_path"
+           AND {}
+         ORDER BY indexed_at, relative_path",
+        within("i", 3)
     ))
     .bind(library.as_uuid())
     .bind(hash)
+    .bind(reach.bind())
     .fetch_all(pool)
     .await?;
 

@@ -255,6 +255,10 @@ on, so the rules are deliberately few and enforced server-side:
   library content. Only the owner
   manages who has access. One function answers "may this caller change
   membership", and every such route goes through it.
+- **The whole library, or some folders** (ADR 0013). What is outside is not found,
+  in lists, search, albums, places and the network drive alike. Someone does see the
+  names of the folders theirs are in. If a chosen folder is deleted they see
+  nothing, never everything.
 - **One owner.** The database rejects a second owner per library, and an
   invitation can only grant `member` or `viewer` — there is no path that makes
   a second owner.
@@ -271,7 +275,7 @@ on, so the rules are deliberately few and enforced server-side:
   exists is itself private. A member who lacks a power is told plainly, because
   they already know the library exists.
 
-Not yet implemented: per-folder permissions, and an audit log of membership changes (they are logged, but not queryable).
+Not yet implemented: an audit log of membership changes (they are logged, but not queryable).
 
 ## 18. Passkeys
 

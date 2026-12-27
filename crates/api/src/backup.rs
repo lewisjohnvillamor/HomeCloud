@@ -110,7 +110,7 @@ pub async fn list(
     Path(library): Path<String>,
 ) -> Result<Json<Vec<DeviceView>>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    authorize(&state, user, library).await?.whole()?;
 
     let rows = sqlx::query_as::<_, DeviceRow>(
         "SELECT id, name, folder, last_backup_at

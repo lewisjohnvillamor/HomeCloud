@@ -310,6 +310,10 @@ pub fn router(state: AppState) -> Router {
             get(members::list_members),
         )
         .route(
+            "/api/v1/libraries/{library}/members/{member}/folders",
+            axum::routing::put(members::update_member_folders),
+        )
+        .route(
             "/api/v1/libraries/{library}/members/{member}",
             axum::routing::delete(members::remove_member).put(members::update_member),
         )

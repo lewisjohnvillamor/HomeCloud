@@ -10,6 +10,7 @@
 pub mod hashing;
 pub mod item;
 pub mod mutation;
+pub mod reach;
 pub mod repository;
 pub mod scan;
 pub mod trips;
@@ -30,6 +31,7 @@ pub fn timestamp(at: std::time::SystemTime) -> Option<time::OffsetDateTime> {
 }
 
 pub use item::{guess_content_type, Item, ItemKind};
+pub use reach::Reach;
 pub use repository::{CatalogError, LibrarySummary};
 pub use scan::{
     ScanSummary, DERIVATIVES_DIRECTORY, TRASH_DIRECTORY, UPLOAD_DIRECTORY, VERSIONS_DIRECTORY,

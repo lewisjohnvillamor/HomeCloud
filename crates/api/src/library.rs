@@ -2,9 +2,13 @@
 
 use axum::extract::{Path, Query, State};
 use axum::Json;
+use homecloud_catalog::reach;
 use homecloud_catalog::repository::{self, CatalogError};
 use homecloud_catalog::scan;
-use homecloud_domain::identity::{ItemId, LibraryId};
+use homecloud_catalog::Item;
+use homecloud_catalog::Reach;
+use homecloud_domain::identity::{ItemId, LibraryId, UserId};
+use homecloud_domain::library::LibraryRole;
 use homecloud_storage::{FilesystemStorage, LibraryPath};
 use serde::{Deserialize, Serialize};
 
@@ -38,7 +42,11 @@ pub struct LibraryView {
     pub id: String,
     pub name: String,
     pub role: String,
+    /// Where it is on the server. Not told to someone who can see only
+    /// some of it.
     pub root_path: Option<String>,
+    /// False for someone who can see only some of its folders.
+    pub whole: bool,
 }
 
 /// `GET /api/v1/libraries`
@@ -57,7 +65,8 @@ pub async fn list(
                 id: library.id.to_string(),
                 name: library.name,
                 role: library.role,
-                root_path: library.root_path,
+                root_path: library.root_path.filter(|_| library.whole),
+                whole: library.whole,
             })
             .collect(),
     ))
@@ -77,6 +86,9 @@ pub struct BrowseResponse {
     /// Ancestors from the root down to the folder, for a breadcrumb.
     pub breadcrumb: Vec<Breadcrumb>,
     pub items: Vec<ItemView>,
+    /// Whether what is in this folder is the caller's to change. False in
+    /// a folder they only pass through to reach one of theirs.
+    pub can_change: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -96,10 +108,13 @@ pub async fn browse(
     Query(query): Query<BrowseQuery>,
 ) -> Result<Json<BrowseResponse>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    let access = authorize(&state, user, library).await?;
 
     let path = LibraryPath::parse(&query.path)
         .map_err(|error| ApiError::bad_request(error.to_string()))?;
+    if !access.reach.shows(&path) {
+        return Err(ApiError::not_found());
+    }
 
     let folder = if path.is_root() {
         None
@@ -111,14 +126,18 @@ pub async fn browse(
         )
     };
 
-    let children = repository::children(state.db(), library, folder.as_ref().map(|item| item.id))
-        .await
-        .map_err(catalog_error)?;
+    let mut children =
+        repository::children(state.db(), library, folder.as_ref().map(|item| item.id))
+            .await
+            .map_err(catalog_error)?;
+    // On the way to one of someone's folders, only the way there is shown.
+    children.retain(|item| access.reach.shows(&item.path));
 
     Ok(Json(BrowseResponse {
         folder: folder.as_ref().map(ItemView::from),
         breadcrumb: breadcrumb_for(&path),
         items: view::items(&children),
+        can_change: access.role.can_change() && access.reach.covers_all_in(&path),
     }))
 }
 
@@ -148,11 +167,17 @@ pub async fn photos(
     Query(page): Query<PageQuery>,
 ) -> Result<Json<Vec<ItemView>>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    let access = authorize(&state, user, library).await?;
 
-    let items = repository::visual_media(state.db(), library, page.limit(), page.offset())
-        .await
-        .map_err(catalog_error)?;
+    let items = repository::visual_media(
+        state.db(),
+        library,
+        &access.reach,
+        page.limit(),
+        page.offset(),
+    )
+    .await
+    .map_err(catalog_error)?;
 
     Ok(Json(view::items(&items)))
 }
@@ -207,10 +232,16 @@ pub async fn memories(
     Query(query): Query<TodayQuery>,
 ) -> Result<Json<Vec<MemoryGroup>>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    let access = authorize(&state, user, library).await?;
 
     Ok(Json(
-        memory_groups(&state, library, today(query.today.as_deref())).await?,
+        memory_groups(
+            &state,
+            library,
+            &access.reach,
+            today(query.today.as_deref()),
+        )
+        .await?,
     ))
 }
 
@@ -222,12 +253,13 @@ pub async fn memories(
 pub async fn memory_groups(
     state: &AppState,
     library: LibraryId,
+    reach: &Reach,
     today: time::OffsetDateTime,
 ) -> Result<Vec<MemoryGroup>, ApiError> {
     let mut groups = Vec::new();
     let hidden = hidden_keys(state, library).await;
 
-    let on_this_day = repository::on_this_day(state.db(), library, today, DEFAULT_PAGE_SIZE)
+    let on_this_day = repository::on_this_day(state.db(), library, reach, today, DEFAULT_PAGE_SIZE)
         .await
         .map_err(catalog_error)?;
     if !on_this_day.is_empty() {
@@ -256,7 +288,7 @@ pub async fn memory_groups(
     // time and place. Deterministic arithmetic over dates and
     // coordinates, so this works with AI switched off — which the
     // memories engine is required to.
-    let located = repository::located_media(state.db(), library, MAX_TRIP_SOURCE_ITEMS, 0)
+    let located = repository::located_media(state.db(), library, reach, MAX_TRIP_SOURCE_ITEMS, 0)
         .await
         .map_err(catalog_error)?;
 
@@ -272,7 +304,7 @@ pub async fn memory_groups(
         });
     }
 
-    let recent = repository::visual_media(state.db(), library, DEFAULT_PAGE_SIZE, 0)
+    let recent = repository::visual_media(state.db(), library, reach, DEFAULT_PAGE_SIZE, 0)
         .await
         .map_err(catalog_error)?;
     if !recent.is_empty() {
@@ -399,7 +431,7 @@ pub async fn hidden_memories(
     Path(library): Path<String>,
 ) -> Result<Json<Vec<String>>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    authorize(&state, user, library).await?.whole()?;
 
     let mut keys: Vec<String> = hidden_keys(&state, library).await.into_iter().collect();
     keys.sort();
@@ -418,7 +450,7 @@ pub async fn search(
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<Vec<SearchResultView>>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    let access = authorize(&state, user, library).await?;
 
     let term = query.q.trim();
     if term.is_empty() {
@@ -429,7 +461,7 @@ pub async fn search(
         .limit
         .unwrap_or(DEFAULT_PAGE_SIZE)
         .clamp(1, MAX_PAGE_SIZE);
-    let hits = homecloud_search::query::search(state.db(), library, term, limit)
+    let hits = homecloud_search::query::search(state.db(), library, &access.reach, term, limit)
         .await
         .map_err(|error| {
             tracing::warn!(error = %error, "search failed");
@@ -504,11 +536,17 @@ pub async fn places(
     Query(page): Query<PageQuery>,
 ) -> Result<Json<Vec<ItemView>>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    let access = authorize(&state, user, library).await?;
 
-    let items = repository::located_media(state.db(), library, page.limit(), page.offset())
-        .await
-        .map_err(catalog_error)?;
+    let items = repository::located_media(
+        state.db(),
+        library,
+        &access.reach,
+        page.limit(),
+        page.offset(),
+    )
+    .await
+    .map_err(catalog_error)?;
 
     Ok(Json(view::items(&items)))
 }
@@ -525,11 +563,16 @@ pub async fn duplicates(
     Path(library): Path<String>,
 ) -> Result<Json<Vec<DuplicateGroupView>>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    let access = authorize(&state, user, library).await?;
 
-    let groups = homecloud_catalog::hashing::duplicates(state.db(), library, MAX_DUPLICATE_GROUPS)
-        .await
-        .map_err(catalog_error)?;
+    let groups = homecloud_catalog::hashing::duplicates(
+        state.db(),
+        library,
+        &access.reach,
+        MAX_DUPLICATE_GROUPS,
+    )
+    .await
+    .map_err(catalog_error)?;
 
     Ok(Json(
         groups
@@ -550,11 +593,18 @@ pub async fn trash(
     Path(library): Path<String>,
 ) -> Result<Json<Vec<ItemView>>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    let access = authorize(&state, user, library).await?;
 
-    let items = repository::trashed(state.db(), library)
+    let mut items = repository::trashed(state.db(), library)
         .await
         .map_err(catalog_error)?;
+    if !access.reach.is_whole() {
+        let ids: Vec<_> = items.iter().map(|item| item.id).collect();
+        let theirs = reach::among(state.db(), user, library, &ids)
+            .await
+            .map_err(|error| catalog_error(error.into()))?;
+        items.retain(|item| theirs.contains(&item.id));
+    }
 
     Ok(Json(view::items(&items)))
 }
@@ -585,9 +635,15 @@ pub async fn scan_status(
     Path(library): Path<String>,
 ) -> Result<Json<crate::scanjob::ScanStatusView>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    let access = authorize(&state, user, library).await?;
 
-    Ok(Json(state.scans().status(library)))
+    let status = state.scans().status(library);
+    // How many files there are is not told to someone who sees some.
+    Ok(Json(if access.reach.is_whole() {
+        status
+    } else {
+        status.without_counts()
+    }))
 }
 
 /// Opens the filesystem backend for a library.
@@ -633,39 +689,120 @@ pub fn parse_item(raw: &str) -> Result<ItemId, ApiError> {
         .map_err(|_| ApiError::not_found())
 }
 
-/// Confirms membership before any library-scoped work happens.
-pub async fn authorize(
-    state: &AppState,
-    user: homecloud_domain::identity::UserId,
-    library: LibraryId,
-) -> Result<(), ApiError> {
-    let member = repository::is_member(state.db(), user, library)
-        .await
-        .map_err(catalog_error)?;
+/// What one person may do in one library.
+///
+/// The compiler refuses to let this go unused: a handler either passes
+/// `reach` to what it reads, or says that it is only for people who can
+/// see the whole library, or that it tells nothing about what is in it.
+#[must_use = "say how much of the library this handler may use"]
+#[derive(Debug, Clone)]
+pub struct Access {
+    pub role: LibraryRole,
+    pub reach: Reach,
+}
 
-    if member {
-        Ok(())
-    } else {
-        // Not "forbidden": whether a library exists is itself something
-        // a non-member should not learn.
-        Err(ApiError::not_found())
+impl Access {
+    /// For what belongs to the library and not to a folder in it.
+    pub fn whole(self) -> Result<(), ApiError> {
+        if self.reach.is_whole() {
+            Ok(())
+        } else {
+            Err(ApiError::forbidden(
+                "This is for people who can see the whole library, and you can see some folders.",
+            ))
+        }
+    }
+
+    /// For handlers whose answer says nothing about what is in a library.
+    pub fn any(self) {}
+
+    /// Refuses someone who may only look.
+    pub fn change(&self) -> Result<(), ApiError> {
+        if self.role.can_change() {
+            Ok(())
+        } else {
+            Err(ApiError::forbidden(
+                "You can look at this library but not change it. Its owner can let you.",
+            ))
+        }
+    }
+
+    /// Refuses a change to `path`, or making it, anywhere but inside the
+    /// folders the caller has.
+    pub fn change_at(&self, path: &LibraryPath) -> Result<(), ApiError> {
+        self.change()?;
+        if self.reach.is_inside(path) {
+            Ok(())
+        } else {
+            Err(outside())
+        }
     }
 }
 
-/// Confirms the caller may change what is in a library, or let someone
-/// else see it. Every handler that does either asks this, and
-/// `tests/view_only.rs` tries each of them as someone who may not.
+fn outside() -> ApiError {
+    ApiError::forbidden("You can only change what is inside the folders you were given.")
+}
+
+/// Confirms membership before any library-scoped work happens, and says
+/// how far it goes.
+pub async fn authorize(
+    state: &AppState,
+    user: UserId,
+    library: LibraryId,
+) -> Result<Access, ApiError> {
+    // Not "forbidden": whether a library exists is itself something a
+    // non-member should not learn.
+    let role = crate::members::role_of(state, user, library)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    let reach = reach::of(state.db(), user, library)
+        .await
+        .map_err(|error| catalog_error(error.into()))?;
+    Ok(Access { role, reach })
+}
+
+/// Confirms the caller may change what belongs to a whole library: its
+/// albums, screens and scans. Every handler that changes something asks
+/// this or one of the two narrower questions, and `tests/view_only.rs` and
+/// `tests/folder_access.rs` try each of them as someone who may not.
 pub async fn authorize_change(
     state: &AppState,
-    user: homecloud_domain::identity::UserId,
+    user: UserId,
     library: LibraryId,
 ) -> Result<(), ApiError> {
-    match crate::members::role_of(state, user, library).await? {
-        Some(role) if role.can_change() => Ok(()),
-        Some(_) => Err(ApiError::forbidden(
-            "You can look at this library but not change it. Its owner can let you.",
-        )),
-        None => Err(ApiError::not_found()),
+    let access = authorize(state, user, library).await?;
+    access.change()?;
+    access.whole()
+}
+
+/// Confirms the caller may let someone else into an item they can see.
+pub async fn authorize_sharing(
+    state: &AppState,
+    user: UserId,
+    item: &Item,
+) -> Result<(), ApiError> {
+    // They have been shown the item, so it is within reach already.
+    authorize(state, user, item.library).await?.change()
+}
+
+/// Confirms the caller may change an item they can see. The folders
+/// someone was given are not theirs to rename, move or delete; what is in
+/// them is.
+pub async fn authorize_item_change(
+    state: &AppState,
+    user: UserId,
+    item: &Item,
+) -> Result<(), ApiError> {
+    let access = authorize(state, user, item.library).await?;
+    access.change()?;
+    if access.reach.is_whole() {
+        return Ok(());
+    }
+    let parent = item.parent.ok_or_else(outside)?;
+    match repository::item_for_user(state.db(), user, parent).await {
+        Ok(_) => Ok(()),
+        Err(CatalogError::NotFound) => Err(outside()),
+        Err(error) => Err(catalog_error(error)),
     }
 }
 

@@ -34,6 +34,4 @@ saver's storage count, not into their ownership. Nothing does it automatically.
 
 ## Consequences
 
-- Access is still to a whole library. Access to single folders is not built: it
-  has to hold in search, photos, memories, albums, maps, duplicates and the
-  network drive, or it only looks private.
+- Access was to a whole library until ADR 0013.

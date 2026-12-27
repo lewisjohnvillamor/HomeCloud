@@ -12,6 +12,7 @@
 
 use axum::extract::{Path, State};
 use axum::Json;
+use homecloud_catalog::reach::within;
 use homecloud_catalog::repository;
 use homecloud_domain::identity::{ItemId, LibraryId, UserId};
 use serde::{Deserialize, Serialize};
@@ -98,19 +99,22 @@ pub async fn list_favorites(
     Path(library): Path<String>,
 ) -> Result<Json<Vec<ItemView>>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    let access = authorize(&state, user, library).await?;
 
-    let ids: Vec<uuid::Uuid> = sqlx::query_scalar(
+    let ids: Vec<uuid::Uuid> = sqlx::query_scalar(&format!(
         "SELECT f.item_id FROM item_favorites f
          JOIN items i ON i.id = f.item_id
          WHERE f.user_id = $1
            AND i.library_id = $2
            AND i.trashed_at IS NULL
            AND i.missing_since IS NULL
+           AND {}
          ORDER BY f.created_at DESC",
-    )
+        within("i", 3)
+    ))
     .bind(user.as_uuid())
     .bind(library.as_uuid())
+    .bind(access.reach.bind())
     .fetch_all(state.db())
     .await
     .map_err(|error| {
@@ -181,27 +185,36 @@ pub async fn list_albums(
     Path(library): Path<String>,
 ) -> Result<Json<Vec<AlbumView>>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    let access = authorize(&state, user, library).await?;
 
     // The count and the cover come from the same pass, so listing albums
     // is one query rather than one per album.
-    let rows: Vec<(uuid::Uuid, String, OffsetDateTime, i64, Option<uuid::Uuid>)> = sqlx::query_as(
+    let rows: Vec<(uuid::Uuid, String, OffsetDateTime, i64, Option<uuid::Uuid>)> = sqlx::query_as(&format!(
         "SELECT a.id, a.name, a.created_at,
-                    count(ai.item_id) AS item_count,
+                    count(i.id) AS item_count,
                     (SELECT ai2.item_id FROM album_items ai2
                      JOIN items i2 ON i2.id = ai2.item_id
                      WHERE ai2.album_id = a.id
                        AND i2.trashed_at IS NULL
                        AND i2.missing_since IS NULL
+                       AND {}
                      ORDER BY ai2.position
                      LIMIT 1) AS cover
              FROM albums a
              LEFT JOIN album_items ai ON ai.album_id = a.id
+             LEFT JOIN items i ON i.id = ai.item_id
+                  AND ($2::text[] IS NULL OR (i.trashed_at IS NULL AND i.missing_since IS NULL AND {}))
              WHERE a.library_id = $1
              GROUP BY a.id
+             -- Someone with some folders is not told of an album that has
+             -- nothing of theirs in it.
+             HAVING $2::text[] IS NULL OR count(i.id) > 0
              ORDER BY lower(a.name)",
-    )
+        within("i2", 2),
+        within("i", 2)
+    ))
     .bind(library.as_uuid())
+    .bind(access.reach.bind())
     .fetch_all(state.db())
     .await
     .map_err(|error| {
@@ -235,22 +248,30 @@ pub async fn read_album(
     Path(album): Path<String>,
 ) -> Result<Json<AlbumContentsView>, ApiError> {
     let (album, library, name, created_at) = readable_album(&state, user, &album).await?;
+    let access = authorize(&state, user, library).await?;
 
-    let ids: Vec<uuid::Uuid> = sqlx::query_scalar(
+    let ids: Vec<uuid::Uuid> = sqlx::query_scalar(&format!(
         "SELECT ai.item_id FROM album_items ai
          JOIN items i ON i.id = ai.item_id
          WHERE ai.album_id = $1
            AND i.trashed_at IS NULL
            AND i.missing_since IS NULL
+           AND {}
          ORDER BY ai.position",
-    )
+        within("i", 2)
+    ))
     .bind(album)
+    .bind(access.reach.bind())
     .fetch_all(state.db())
     .await
     .map_err(|error| {
         tracing::warn!(error = %error, "could not read an album");
         ApiError::dependency_unavailable("database")
     })?;
+
+    if ids.is_empty() && !access.reach.is_whole() {
+        return Err(ApiError::not_found());
+    }
 
     let items = load_items(&state, library, &ids).await?;
 

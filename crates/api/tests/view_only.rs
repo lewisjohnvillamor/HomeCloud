@@ -284,7 +284,8 @@ async fn someone_who_may_only_look_is_refused_every_change() {
             // being incomplete before it is refused for who is asking.
             let (status, answer) = world.call(method, &real, json!({
                 "path": "elsewhere.txt", "name": "B", "title": "B", "items": [file], "library_id": library,
-                "size_bytes": 5, "role": "member", "storage_limit_bytes": null, "key": "trip",
+                "size_bytes": 5, "role": "member", "storage_limit_bytes": null,
+                "folders": null, "key": "trip",
                 "folder": "in", "hashes": [], "files": [], "profile": "basic", "device_name": "p",
                 "code": "ABC123", "kind": "trip", "sent": 0, "uploaded": 0, "label": "p",
             })).await;

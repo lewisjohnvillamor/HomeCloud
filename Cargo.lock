@@ -1299,6 +1299,7 @@ dependencies = [
 name = "homecloud-search"
 version = "0.1.0"
 dependencies = [
+ "homecloud-catalog",
  "homecloud-domain",
  "pdf-extract",
  "serde",

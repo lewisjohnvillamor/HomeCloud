@@ -64,7 +64,7 @@ pub async fn ask(
     Json(request): Json<AskRequest>,
 ) -> Result<Json<AskResponse>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    let access = authorize(&state, user, library).await?;
 
     let question = request.question.trim();
     if question.is_empty() {
@@ -109,6 +109,7 @@ pub async fn ask(
     let hits = homecloud_search::query::search_filtered(
         state.db(),
         library,
+        &access.reach,
         &interpretation.words,
         &filters(&interpretation),
         RESULT_LIMIT,

@@ -10,7 +10,9 @@ Every route the server answers, as of the code in `crates/api/src/app.rs`.
   address is the permission. The network drive takes device passwords instead.
 - **Authorization** is checked by the server on every route. A library you are
   not in answers "not found", never "forbidden". A viewer may read and keep
-  favourites, and is refused changes (ADR 0011).
+  favourites, and is refused changes (ADR 0011). For someone with only some
+  folders, anything outside them is "not found" or left out of a list, and
+  changes that need the whole library are 403 (ADR 0013).
 - **Changes from another website** are refused: a request that changes something
   and carries an `Origin` other than this server's gets 403.
 - **Paging** uses `limit` and `offset`, 200 rows by default and 500 at most.
@@ -171,6 +173,7 @@ POST   /api/v1/public/upload-requests/{token}/files?name=  open   send one file
 ```text
 GET    /api/v1/libraries/{library}/members                    who is in this library
 PUT    /api/v1/libraries/{library}/members/{member}           change role and storage limit (owner)
+PUT    /api/v1/libraries/{library}/members/{member}/folders   the folders they see, or null for all (owner)
 DELETE /api/v1/libraries/{library}/members/{member}           remove someone (owner)
 GET    /api/v1/libraries/{library}/invitations                invitations not yet used (owner)
 POST   /api/v1/libraries/{library}/invitations                invite someone (owner)

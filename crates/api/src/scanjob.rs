@@ -49,6 +49,20 @@ struct ScanState {
     last_error: Option<String>,
 }
 
+impl ScanStatusView {
+    /// Whether it is running, and nothing about what it found.
+    pub fn without_counts(self) -> Self {
+        Self {
+            running: self.running,
+            catching_up: self.catching_up,
+            finished_at: self.finished_at,
+            last_summary: None,
+            last_index: None,
+            last_error: None,
+        }
+    }
+}
+
 impl ScanState {
     fn view(&self) -> ScanStatusView {
         ScanStatusView {

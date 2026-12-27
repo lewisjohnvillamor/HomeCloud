@@ -22,7 +22,7 @@ use crate::app::AppState;
 use crate::auth::CurrentUser;
 use crate::error::ApiError;
 use crate::items::{self, parse_path, storage_error, MoveRequest};
-use crate::library::{authorize_change, catalog_error, storage_for, RESERVED_DIRECTORIES};
+use crate::library::{authorize, catalog_error, storage_for, Access, RESERVED_DIRECTORIES};
 
 mod locks;
 mod xml;
@@ -92,6 +92,7 @@ struct Place {
     base: String,
     path: LibraryPath,
     storage: FilesystemStorage,
+    access: Access,
 }
 
 impl Place {
@@ -183,8 +184,12 @@ async fn handle(state: AppState, user: UserId, request: Request) -> Result<Respo
 
     // Anything that is not known to only look is a change. Refusing locks
     // is also what tells macOS to mount the drive read-only.
-    if !matches!(parts.method.as_str(), "PROPFIND" | "GET" | "HEAD") {
-        authorize_change(&state, user, place.library).await?;
+    if matches!(parts.method.as_str(), "PROPFIND" | "GET" | "HEAD") {
+        if !place.access.reach.shows(&place.path) {
+            return Err(ApiError::not_found());
+        }
+    } else {
+        place.access.change_at(&place.path)?;
     }
 
     match parts.method.as_str() {
@@ -251,6 +256,7 @@ async fn locate(state: &AppState, user: UserId, raw: &str) -> Result<Target, Api
         base: format!("{MOUNT}/{}", xml::encode(name)),
         path,
         storage: storage_for(state, library).await?,
+        access: authorize(state, user, library).await?,
     })))
 }
 
@@ -359,7 +365,9 @@ async fn propfind(
             .await
             .map_err(storage_error)?
         {
-            if !(place.path.is_root() && is_reserved(&child.name)) {
+            if !(place.path.is_root() && is_reserved(&child.name))
+                && place.access.reach.shows(&child.path)
+            {
                 add(&child);
             }
         }
@@ -703,6 +711,7 @@ async fn relocate(
 
     from.writable()?;
     to.writable()?;
+    to.access.change_at(&to.path)?;
     if to.library != from.library {
         return Err(ApiError::forbidden(
             "Copy to this device first to move between libraries.",

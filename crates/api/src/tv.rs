@@ -17,7 +17,7 @@ use axum::Json;
 use homecloud_auth::password;
 use homecloud_auth::token::{self, Token};
 use homecloud_catalog::repository;
-use homecloud_catalog::Item;
+use homecloud_catalog::{Item, Reach};
 use homecloud_domain::identity::{ItemId, LibraryId};
 use homecloud_media::thumbnail::ThumbnailSize;
 use serde::{Deserialize, Serialize};
@@ -347,7 +347,7 @@ pub async fn list(
     Path(library): Path<String>,
 ) -> Result<Json<Vec<DeviceView>>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    authorize(&state, user, library).await?.whole()?;
 
     let rows: Vec<(uuid::Uuid, String, OffsetDateTime, Option<OffsetDateTime>)> = sqlx::query_as(
         "SELECT id, name, created_at, last_seen_at FROM tv_devices
@@ -497,7 +497,7 @@ pub async fn memories(
     let screen = screen(&state, &query.token).await?;
     let today = crate::library::today(query.today.as_deref());
 
-    let mut groups = memory_groups(&state, screen.library, today).await?;
+    let mut groups = memory_groups(&state, screen.library, &Reach::Whole, today).await?;
     // The screen shows pictures. Where they were taken is for members.
     for group in &mut groups {
         group.items = std::mem::take(&mut group.items)

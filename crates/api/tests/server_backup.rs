@@ -188,37 +188,25 @@ async fn a_backup_from_before_the_last_update_can_be_restored() {
     let Some((app, _)) = server(Some(disk.path())).await else {
         return;
     };
-    back_up(&app).await;
-
-    // As an older server would have written it: without the newest table.
-    let snapshot = std::fs::read_dir(disk.path().join("homecloud-backup/snapshots"))
-        .expect("list")
-        .next()
-        .expect("one")
-        .expect("entry")
-        .path();
-    let list = snapshot.join("database/tables.json");
-    let mut tables: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&list).expect("tables")).expect("json");
-    tables["schema"] = json!(33);
-    let kept: Vec<_> = tables["tables"]
-        .as_array()
-        .expect("tables")
-        .iter()
-        .filter(|table| table["name"] != "server_backup_settings")
-        .cloned()
-        .collect();
-    tables["tables"] = json!(kept);
-    std::fs::write(&list, tables.to_string()).expect("write");
+    // Its database as it was before the newest migration.
+    sqlx::raw_sql(
+        "DROP TABLE member_folders, invitation_folders;
+         ALTER TABLE library_members DROP COLUMN whole_library;
+         ALTER TABLE invitations DROP COLUMN whole_library;
+         DELETE FROM _sqlx_migrations WHERE version = 35",
+    )
+    .execute(&app.db.pool)
+    .await
+    .expect("go back");
+    let saved = disk.path().join("database");
+    homecloud_backup::database::save(&app.db.url().parse().expect("address"), &saved)
+        .await
+        .expect("saved by the older server");
 
     let elsewhere = Elsewhere::create().await;
-    homecloud_backup::database::load(
-        &elsewhere.options(),
-        &snapshot.join("database"),
-        &homecloud_api::db::MIGRATOR,
-    )
-    .await
-    .expect("loads into the layout it came from");
+    homecloud_backup::database::load(&elsewhere.options(), &saved, &homecloud_api::db::MIGRATOR)
+        .await
+        .expect("loads into the layout it came from");
     let mut connection = PgConnection::connect_with(&elsewhere.options())
         .await
         .expect("connect");
@@ -226,7 +214,12 @@ async fn a_backup_from_before_the_last_update_can_be_restored() {
         .fetch_one(&mut connection)
         .await
         .expect("version");
-    assert!(version >= 34, "and is brought up to date");
+    assert!(version >= 35, "and is brought up to date");
+    let whole: Vec<bool> = sqlx::query_scalar("SELECT whole_library FROM library_members")
+        .fetch_all(&mut connection)
+        .await
+        .expect("members");
+    assert_eq!(whole, [true], "nobody loses what they could see");
     connection.close().await.ok();
 
     elsewhere.remove().await;

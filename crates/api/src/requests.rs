@@ -19,6 +19,7 @@ use axum::extract::{Path, Query, State};
 use axum::Json;
 use futures::StreamExt;
 use homecloud_auth::token::{self, Token};
+use homecloud_catalog::reach::within;
 use homecloud_catalog::repository;
 use homecloud_domain::identity::{ItemId, LibraryId};
 use homecloud_storage::LibraryPath;
@@ -32,7 +33,7 @@ use crate::auth::CurrentUser;
 use crate::error::ApiError;
 use crate::items::{record_uploaded_file, storage_error};
 use crate::library::{
-    authorize, authorize_change, catalog_error, parse_item, parse_library, storage_for,
+    authorize, authorize_sharing, catalog_error, parse_item, parse_library, storage_for,
 };
 use crate::view::ItemView;
 
@@ -126,7 +127,7 @@ pub async fn create(
     let folder = repository::item_for_user(state.db(), user, item_id)
         .await
         .map_err(catalog_error)?;
-    authorize_change(&state, user, folder.library).await?;
+    authorize_sharing(&state, user, &folder).await?;
 
     // Files have to land somewhere: a link pointed at a file would have
     // nowhere to put anything.
@@ -232,9 +233,9 @@ pub async fn list(
     Path(library): Path<String>,
 ) -> Result<Json<Vec<RequestView>>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    let access = authorize(&state, user, library).await?;
 
-    let rows: Vec<LinkRow> = sqlx::query_as(
+    let rows: Vec<LinkRow> = sqlx::query_as(&format!(
         "SELECT r.id, r.item_id, i.name, r.title, r.created_at, r.expires_at,
                 r.max_files, r.max_bytes, r.received_files, r.received_bytes
          FROM upload_requests r
@@ -242,9 +243,12 @@ pub async fn list(
          WHERE r.library_id = $1
            AND r.revoked_at IS NULL
            AND (r.expires_at IS NULL OR r.expires_at > now())
+           AND ($2::text[] IS NULL OR (i.trashed_at IS NULL AND {}))
          ORDER BY r.created_at DESC",
-    )
+        within("i", 2)
+    ))
     .bind(library.as_uuid())
+    .bind(access.reach.bind())
     .fetch_all(state.db())
     .await
     .map_err(|error| {
@@ -279,8 +283,8 @@ pub async fn revoke(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     let id = uuid::Uuid::parse_str(&id).map_err(|_| ApiError::not_found())?;
 
-    let library: Option<uuid::Uuid> = sqlx::query_scalar(
-        "SELECT library_id FROM upload_requests WHERE id = $1 AND revoked_at IS NULL",
+    let found: Option<(uuid::Uuid, uuid::Uuid)> = sqlx::query_as(
+        "SELECT library_id, item_id FROM upload_requests WHERE id = $1 AND revoked_at IS NULL",
     )
     .bind(id)
     .fetch_optional(state.db())
@@ -290,11 +294,17 @@ pub async fn revoke(
         ApiError::dependency_unavailable("database")
     })?;
 
-    let Some(library) = library else {
+    let Some((library, folder)) = found else {
         return Err(ApiError::not_found());
     };
 
-    authorize_change(&state, user, LibraryId::from_uuid(library)).await?;
+    let access = authorize(&state, user, LibraryId::from_uuid(library)).await?;
+    access.change()?;
+    if !access.reach.is_whole() {
+        repository::item_for_user(state.db(), user, ItemId::from_uuid(folder))
+            .await
+            .map_err(catalog_error)?;
+    }
 
     sqlx::query("UPDATE upload_requests SET revoked_at = now() WHERE id = $1")
         .bind(id)

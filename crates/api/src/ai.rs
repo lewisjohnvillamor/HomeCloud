@@ -82,7 +82,7 @@ pub async fn read(
     Path(library): Path<String>,
 ) -> Result<Json<AiSettingsView>, ApiError> {
     let library = parse_library(&library)?;
-    authorize(&state, user, library).await?;
+    authorize(&state, user, library).await?.any();
 
     let choices = choices_of(state.db(), library).await?;
 
