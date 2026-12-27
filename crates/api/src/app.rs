@@ -19,8 +19,8 @@ use crate::scanjob::ScanRegistry;
 use crate::security::OriginPolicy;
 use crate::{
     ai, albums, ask, auth, backup, bootstrap, devices, health, items, library, members,
-    observability, passkeys, recovery, requests, security, shares, thumbnails, transfers, tv,
-    uploads, versions, webdav,
+    observability, passkeys, recovery, requests, security, server_backup, shares, thumbnails,
+    transfers, tv, uploads, versions, webdav,
 };
 
 /// Everything a handler is allowed to reach. Cheap to clone: the pool is
@@ -34,6 +34,8 @@ pub struct AppState {
 #[derive(Debug)]
 struct Inner {
     storage_root: PathBuf,
+    backup_root: Option<PathBuf>,
+    server_backup: server_backup::Runner,
     secure_cookies: bool,
     origin_policy: OriginPolicy,
     login_attempts: AttemptLimiter,
@@ -55,6 +57,8 @@ struct Inner {
 #[derive(Debug, Clone)]
 pub struct AppSettings {
     pub storage_root: PathBuf,
+    /// A folder on another disk to back the server up to (ADR 0012).
+    pub backup_root: Option<PathBuf>,
     /// Production tightens cookies and the cross-origin policy.
     pub production: bool,
     /// Origins allowed to make state-changing requests, for a proxy that
@@ -77,6 +81,7 @@ impl AppSettings {
     pub fn development(storage_root: PathBuf) -> Self {
         Self {
             storage_root,
+            backup_root: None,
             production: false,
             trusted_origins: Vec::new(),
             public_origin: None,
@@ -110,6 +115,8 @@ impl AppState {
             db,
             inner: Arc::new(Inner {
                 storage_root: settings.storage_root,
+                backup_root: settings.backup_root,
+                server_backup: server_backup::Runner::default(),
                 secure_cookies: cookies_are_secure(
                     settings.production,
                     settings.public_origin.as_deref(),
@@ -141,6 +148,14 @@ impl AppState {
 
     pub fn storage_root(&self) -> &std::path::Path {
         &self.inner.storage_root
+    }
+
+    pub fn backup_root(&self) -> Option<&std::path::Path> {
+        self.inner.backup_root.as_deref()
+    }
+
+    pub fn server_backup(&self) -> &server_backup::Runner {
+        &self.inner.server_backup
     }
 
     /// The configured root as text, for storing on a library row.
@@ -347,6 +362,12 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/libraries/{library}/backup/devices/{device}/finish",
             post(backup::finish),
         )
+        // Backing the whole server up. For its owner alone.
+        .route(
+            "/api/v1/server/backup",
+            get(server_backup::read).put(server_backup::change),
+        )
+        .route("/api/v1/server/backup/run", post(server_backup::start))
         // The private AI switch. Off by default, owner-only to change.
         .route(
             "/api/v1/libraries/{library}/ai",

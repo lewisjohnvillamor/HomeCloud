@@ -88,9 +88,12 @@ cost, and does not exist yet.
 [`deploy/README.md`](deploy/README.md#keeping-a-folder-in-sync) explains how to set
 it up.
 
-## This is not a backup
+## Sync is not a backup
 
-Trash and versions live on the same disk as the files, and a sync copies deletions
-too. HomeCloud does not make backups yet, and must not say that it does. Until then,
-copy the library folder and the database somewhere else, as described in
-[`deploy/README.md`](deploy/README.md#back-up).
+Sync and the network drive carry a mistake everywhere: a file deleted in one place is
+deleted in the others too. The trash and earlier versions are on the same disk as the
+files.
+
+The server backup copies everything to another disk once a day and tries the copy out
+(ADR 0012). It is off until the owner gives it a place and turns it on. HomeCloud says
+"backed up" only of a backup that passed its checks.

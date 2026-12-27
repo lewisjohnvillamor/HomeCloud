@@ -20,6 +20,7 @@ pub mod vars {
     pub const SCAN_INTERVAL_HOURS: &str = "HOMECLOUD_SCAN_INTERVAL_HOURS";
     pub const LISTEN_ADDR: &str = "HOMECLOUD_LISTEN_ADDR";
     pub const STORAGE_ROOT: &str = "HOMECLOUD_STORAGE_ROOT";
+    pub const BACKUP_ROOT: &str = "HOMECLOUD_BACKUP_ROOT";
     pub const ENVIRONMENT: &str = "HOMECLOUD_ENV";
     pub const TRUSTED_ORIGINS: &str = "HOMECLOUD_TRUSTED_ORIGINS";
     pub const PUBLIC_ORIGIN: &str = "HOMECLOUD_PUBLIC_ORIGIN";
@@ -111,6 +112,9 @@ impl DatabaseConfig {
 pub struct ServerConfig {
     pub listen_addr: SocketAddr,
     pub storage_root: PathBuf,
+    /// A folder on another disk to back the server up to. Absent, there is
+    /// no backup, and the server says so.
+    pub backup_root: Option<PathBuf>,
     pub database: DatabaseConfig,
     pub environment: Environment,
     /// Origins allowed to make state-changing requests in addition to
@@ -214,6 +218,8 @@ impl ServerConfig {
             optional(source, vars::STORAGE_ROOT).unwrap_or_else(|| DEFAULT_STORAGE_ROOT.to_owned()),
         );
 
+        let backup_root = optional(source, vars::BACKUP_ROOT).map(PathBuf::from);
+
         let environment = match optional(source, vars::ENVIRONMENT).as_deref() {
             None => Environment::default(),
             Some("development") => Environment::Development,
@@ -254,6 +260,7 @@ impl ServerConfig {
         Ok(Self {
             listen_addr,
             storage_root,
+            backup_root,
             trusted_origins,
             public_origin,
             object_model,

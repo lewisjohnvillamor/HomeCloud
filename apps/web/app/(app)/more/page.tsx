@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCanChange, useSession } from "@/components/session/session-provider";
-import { SETTINGS } from "@/components/settings/sections";
+import { useSettingsSections } from "@/components/settings/sections";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { PageHeader } from "@/components/ui/page-header";
 import styles from "./more.module.css";
@@ -14,6 +14,7 @@ import styles from "./more.module.css";
 export default function MorePage() {
   const { state, signOut } = useSession();
   const canChange = useCanChange();
+  const settings = useSettingsSections();
 
   const library: { href: string; label: string; icon: IconName }[] = [
     { href: "/shared", label: "Shared links", icon: "link" },
@@ -33,7 +34,7 @@ export default function MorePage() {
             : undefined
         }
       />
-      {[library, SETTINGS].map((links, index) => (
+      {[library, settings].map((links, index) => (
         <ul key={index} className={styles.list} aria-label={index === 0 ? "Library" : "Settings"}>
           {links.map((link) => (
             <li key={link.href}>

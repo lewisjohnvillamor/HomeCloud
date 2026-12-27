@@ -3,6 +3,7 @@ target
 **/node_modules
 **/.next
 apps/web/.playwright-library
+apps/web/.playwright-backup
 apps/web/playwright-report
 apps/web/test-results
 data

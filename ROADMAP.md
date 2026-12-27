@@ -6,8 +6,6 @@ not exist yet.
 ## Next
 
 - **A first published release**, so installing needs no build.
-- **Scheduled backup with a tested restore.** HomeCloud backs up nothing itself
-  today. It may only say "backed up" once a restore has been checked.
 - **Access to single folders.** Today a person can see a whole library or none of
   it.
 - **Search by meaning, and faces.** Both local, both off until chosen; faces with a

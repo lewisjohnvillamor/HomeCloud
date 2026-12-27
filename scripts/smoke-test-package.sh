@@ -2,7 +2,8 @@
 # Starts the packaged HomeCloud (deploy/compose.yml) from locally built
 # images and checks the things a person does first: the page loads, the
 # owner account can be created, the library is scanned, search finds a
-# file by the words in it, and photo understanding is available.
+# file by the words in it, photo understanding is available, and a backup
+# brings everything back on a new machine.
 #
 #   docker build -f docker/api.Dockerfile -t ghcr.io/lewisjohnvillamor/homecloud-api:smoke .
 #   docker build -f docker/web.Dockerfile -t ghcr.io/lewisjohnvillamor/homecloud-web:smoke .
@@ -30,9 +31,9 @@ trap cleanup EXIT
 uid="${SMOKE_UID:-$(id -u)}"
 gid="${SMOKE_GID:-$(id -g)}"
 
-mkdir -p "$work/library/notes"
+mkdir -p "$work/library/notes" "$work/backup"
 printf 'Invoice 4021 for one standby generator.\n' > "$work/library/notes/invoice.txt"
-chown -R "$uid:$gid" "$work/library" 2>/dev/null || true
+chown -R "$uid:$gid" "$work/library" "$work/backup" 2>/dev/null || true
 
 cat > "$work/.env" <<ENV
 HOMECLOUD_VERSION=$version
@@ -43,6 +44,7 @@ POSTGRES_PASSWORD=smoke-test-only
 HOMECLOUD_UID=$uid
 HOMECLOUD_GID=$gid
 HOMECLOUD_MODELS=$work/models
+HOMECLOUD_BACKUP=$work/backup
 ENV
 
 compose() { docker compose -p "$project" -f "$here/deploy/compose.yml" --env-file "$work/.env" "$@"; }
@@ -96,5 +98,29 @@ check "text recognition and photo understanding are installed (yolox_s.onnx)"
 running_as="$(compose exec -T api id -u | tr -d '[:space:]')"
 [ "$running_as" = "$uid" ] && [ "$running_as" != 0 ] || fail "the API runs as the library's owner, not root (it runs as $running_as)"
 check "the API runs as the library's owner, not root"
+
+backup() { curl -fsS -b "$jar" "$origin/api/v1/server/backup"; }
+curl -fsS -b "$jar" -H "Origin: $origin" -H 'Content-Type: application/json' -d '{}' \
+  "$origin/api/v1/server/backup/run" >/dev/null || fail "a backup starts"
+for _ in $(seq 1 60); do
+  case "$(backup)" in *'"running":null'*) break ;; esac
+  sleep 1
+done
+backup | grep -q '"state":"done"' || fail "the server is backed up and the backup checked: $(backup)"
+check "the server is backed up and the backup checked"
+
+# A new machine: no database, no files, only the backup disk.
+compose down -v >/dev/null 2>&1
+mv "$work/library" "$work/library-before"
+mkdir "$work/library"
+chown "$uid:$gid" "$work/library" 2>/dev/null || true
+compose run --rm api restore || fail "the backup is restored"
+diff -r -x '.homecloud-*' "$work/library-before" "$work/library" || fail "every file came back"
+check "every file came back"
+compose up -d --wait --wait-timeout 180
+curl -fsS -c "$jar" -H "Origin: $origin" -H 'Content-Type: application/json' \
+  -d '{"display_name":"Owner","password":"a long enough smoke-test passphrase"}' \
+  "$origin/api/v1/auth/login" >/dev/null || fail "the owner signs in to the restored server"
+check "the owner signs in to the restored server"
 
 echo "package smoke test passed"

@@ -7,6 +7,7 @@ members = [
     "crates/search",
     "crates/storage",
     "crates/auth",
+    "crates/backup",
     "crates/catalog",
     "crates/api",
     "crates/sync",
@@ -22,6 +23,7 @@ repository = "https://github.com/lewisjohnvillamor/HomeCloud"
 [workspace.dependencies]
 homecloud-domain = { path = "crates/domain" }
 homecloud-storage = { path = "crates/storage" }
+homecloud-backup = { path = "crates/backup" }
 homecloud-auth = { path = "crates/auth" }
 homecloud-catalog = { path = "crates/catalog" }
 homecloud-media = { path = "crates/media" }
@@ -34,6 +36,7 @@ argon2 = { version = "0.6", default-features = false, features = ["alloc", "pass
 base64 = "0.23"
 roxmltree = "0.21"
 blake3 = "1"
+flate2 = "1"
 mime_guess = "2"
 percent-encoding = "2.3"
 rand = "0.10"

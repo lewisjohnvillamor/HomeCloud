@@ -37,6 +37,7 @@ pub mod recovery;
 pub mod requests;
 pub mod scanjob;
 pub mod security;
+pub mod server_backup;
 pub mod shares;
 pub mod thumbnails;
 pub mod transfers;

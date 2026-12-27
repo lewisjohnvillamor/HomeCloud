@@ -192,6 +192,22 @@ POST   /api/v1/libraries/{library}/backup/devices/{device}/finish     record wha
 A check answers with `missing_at`, the positions of the files to send, because
 two photos can share a name.
 
+## Server backup
+
+For the person who set the server up; anyone else gets 403.
+
+```text
+GET    /api/v1/server/backup          where it goes, when, and how the last one went
+PUT    /api/v1/server/backup          { enabled?, minute_utc?, keep_days? }
+POST   /api/v1/server/backup/run      { accept_gone?, start_over? }; 409 if one is running
+```
+
+`place` is `unset`, `new`, `ready`, `missing` (the disk is not there) or `unusable`.
+`last.state` is `running`, `done`, `problems`, `failed` or `interrupted`; only `done`
+moves `last_good_at`, and only `last_good_at` may be shown as "backed up".
+`accept_gone` answers `last.error_kind` `mostly_gone`. `start_over` answers `missing`.
+`GET /api/v1/session` says in `server_owner` whether to offer this.
+
 ## Television
 
 A paired screen has its own credential, which shows one library's photos and

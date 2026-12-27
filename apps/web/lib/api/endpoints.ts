@@ -49,6 +49,7 @@ import {
   parsePairing,
   parsePublicUploadRequest,
   parsePairingStatus,
+  parseServerBackup,
   parseSession,
   parseShare,
   parseShares,
@@ -79,6 +80,7 @@ import {
   type FileVersion,
   type Pairing,
   type PairingStatus,
+  type ServerBackup,
   type Session,
   type Share,
   type PublicUploadRequest,
@@ -1138,3 +1140,32 @@ export function finishBackup(
   );
 }
 
+
+/** Backing the whole server up. Its owner only. */
+export function fetchServerBackup(options?: RequestOptions): Promise<ApiResult<ServerBackup>> {
+  return getJson("/api/v1/server/backup", parseServerBackup, options);
+}
+
+export function updateServerBackup(
+  change: { enabled?: boolean; minuteUtc?: number; keepDays?: number },
+  options?: RequestOptions,
+): Promise<ApiResult<ServerBackup>> {
+  return putJson(
+    "/api/v1/server/backup",
+    { enabled: change.enabled, minute_utc: change.minuteUtc, keep_days: change.keepDays },
+    parseServerBackup,
+    options,
+  );
+}
+
+export function startServerBackup(
+  answers: { acceptGone?: boolean; startOver?: boolean } = {},
+  options?: RequestOptions,
+): Promise<ApiResult<ServerBackup>> {
+  return postJson(
+    "/api/v1/server/backup/run",
+    { accept_gone: answers.acceptGone ?? false, start_over: answers.startOver ?? false },
+    parseServerBackup,
+    options,
+  );
+}

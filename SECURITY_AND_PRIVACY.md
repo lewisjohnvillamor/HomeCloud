@@ -549,3 +549,21 @@ own, and the security work is in keeping that credential narrow.
 - The credential travels as `?token=`, for the same reason a share unlock key
   does: an `<img>` on the photo wall cannot send a header. It is stored only
   as a hash, and the browser keeps it in that device's own storage.
+
+## 29. Server Backup
+
+- **Only the person whose server it is** can see or change it. Owning a library is
+  not enough: a backup holds everybody's.
+- **It holds everything, and is not encrypted.** That includes password hashes and
+  private files. The folder is readable only by the account HomeCloud runs as, which
+  protects nothing once the disk is in another computer.
+- **Sessions are left out,** so a stolen or restored backup signs nobody in. Links,
+  device passwords and paired screens come back as they were; one that was ended after
+  the backup works again. The restore guide says so.
+- **Names are never trusted.** A list on the backup disk may have been changed by
+  someone else, so a restore refuses a path that leaves the library folder, and
+  neither direction follows a symlink.
+- **A restore replaces nothing.** It writes into an empty folder and a database
+  without accounts, or not at all, and runs only from the command line.
+- **The trial copy** of the database has a name of its own, and is dropped after each
+  backup and before the next.

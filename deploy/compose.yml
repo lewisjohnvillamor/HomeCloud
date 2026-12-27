@@ -36,6 +36,8 @@ services:
       # Optional: asking in plain language with your own key (README.md).
       # Blank means not configured.
       HOMECLOUD_REMOTE_AI_PROVIDER: ${HOMECLOUD_REMOTE_AI_PROVIDER:-}
+      # Set only when a backup folder is (README.md, "Back up").
+      HOMECLOUD_BACKUP_ROOT: ${HOMECLOUD_BACKUP:+/backup}
       HOMECLOUD_SCAN_INTERVAL_HOURS: ${HOMECLOUD_SCAN_INTERVAL_HOURS:-24}
       HOMECLOUD_REMOTE_AI_KEY: ${HOMECLOUD_REMOTE_AI_KEY:-}
       HOMECLOUD_REMOTE_AI_MODEL: ${HOMECLOUD_REMOTE_AI_MODEL:-}
@@ -43,6 +45,8 @@ services:
     volumes:
       - ${HOMECLOUD_LIBRARY:?set HOMECLOUD_LIBRARY in .env}:/library
       - ${HOMECLOUD_MODELS:-./models}:/models:ro
+      # Without a backup folder this is an empty volume nothing uses.
+      - ${HOMECLOUD_BACKUP:-no-backup}:/backup
     depends_on:
       postgres:
         condition: service_healthy
@@ -66,4 +70,5 @@ services:
       start_period: 10s
 
 volumes:
+  no-backup:
   postgres-data:
